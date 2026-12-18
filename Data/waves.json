@@ -1,0 +1,190 @@
+{
+  "_source": {
+    "waveList": "src/main.js:7566-7574",
+    "storyList": "src/main.js:7526-7534",
+    "spawner": "src/main.js:7905-7988",
+    "mobSpawn": "src/main.js:7481-7493",
+    "bees": "src/main.js:7901-7904",
+    "bell": "src/main.js:7476-7476",
+    "relics": "src/main.js:8082-8101"
+  },
+  "survival": {
+    "composition": {
+      "base": {
+        "count": "round(3 + n*1.75)",
+        "each": [
+          {
+            "type": "brute",
+            "if": "n >= 3 && r < min(0.4, 0.15 + n*0.013)"
+          },
+          {
+            "type": "wisp",
+            "if": "n >= 2 && r < 0.36"
+          },
+          {
+            "type": "shambler",
+            "else": true
+          }
+        ],
+        "note": "r is one uniform random per monster; first matching row wins"
+      },
+      "hounds": {
+        "every": 5,
+        "count": "min(12, 3 + n/5*2)",
+        "insertedAtRandom": true
+      },
+      "bees": {
+        "count": "min(6, 1 + floor(n/2))",
+        "insertedAtRandom": true
+      },
+      "ruffians": {
+        "every": 5,
+        "count": "min(3, n/5)",
+        "appended": true
+      },
+      "rig": {
+        "every": 10,
+        "count": 1,
+        "appended": true
+      },
+      "spawnOrder": "the queue is popped from the end, so appended ruffians/rig come first"
+    },
+    "timing": {
+      "firstWaveDelay": 100,
+      "lullBetweenWaves": 75,
+      "warningBefore": 20,
+      "bellShortensTo": 2.5,
+      "trickleInterval": 0.7,
+      "maxAliveFormula": "5 + min(7, wave)",
+      "globalMonsterCap": 22
+    },
+    "spawnPlacement": {
+      "ringRadius": "20..30 m around (4,2)",
+      "clampX": 33,
+      "clampZ": 41,
+      "minDistanceFromPlayers": 11,
+      "tries": 12,
+      "fortBreachOffset": "4..10 m outside a breach among the 4 nearest the player, +-4.5 m along",
+      "inTown": "town spawn points"
+    }
+  },
+  "campaign": {
+    "composition": {
+      "count": "round(4 + n*1.05)",
+      "note": "per chapter c (0-based), r uniform; first row with r < threshold wins",
+      "pickTable": [
+        [
+          [
+            "shambler",
+            1
+          ]
+        ],
+        [
+          [
+            "shambler",
+            0.72
+          ],
+          [
+            "wisp",
+            1
+          ]
+        ],
+        [
+          [
+            "wisp",
+            0.3
+          ],
+          [
+            "shambler",
+            0.7
+          ],
+          [
+            "brute",
+            1
+          ]
+        ],
+        [
+          [
+            "shambler",
+            0.5
+          ],
+          [
+            "brute",
+            0.78
+          ],
+          [
+            "wisp",
+            1
+          ]
+        ]
+      ],
+      "bees": "chapter 2 (index 1): 3, otherwise 1",
+      "extras": {
+        "10": [
+          "ruffian",
+          "ruffian"
+        ],
+        "15": [
+          "brute",
+          "brute",
+          "ruffian"
+        ],
+        "18+": [
+          "ruffian"
+        ]
+      },
+      "hounds": {
+        "every": 5,
+        "count": "min(10, 3 + n/5*2)"
+      },
+      "bosses": {
+        "5": "captain",
+        "20": "colonel",
+        "note": "unshifted: spawned last"
+      }
+    },
+    "timing": {
+      "lullBetweenWaves": "max(75, narration seconds + 1.5)",
+      "narrationGap": 0.4
+    }
+  },
+  "boss": {
+    "rigAtStart": true,
+    "firstAddsAfter": 9,
+    "addInterval": 7,
+    "addWhileAliveBelow": 4,
+    "addPick": {
+      "brute": 0.18,
+      "shambler": 0.82
+    },
+    "beesMax": 3
+  },
+  "monsters": {
+    "interval": 4,
+    "whileAliveBelow": 7,
+    "pick": [
+      "shambler",
+      "shambler",
+      "shambler",
+      "wisp",
+      "brute",
+      "brute",
+      "shambler",
+      "hound"
+    ],
+    "beesMax": 3
+  },
+  "duelAndGunGame": {
+    "beesMax": 2
+  },
+  "bees": {
+    "interval": "5 + rand*4",
+    "firstAfterReset": 6
+  },
+  "speedScaling": "speed * (1 + min(0.5, wave*0.02))",
+  "hpScaling": {
+    "default": "1 + wave*0.04",
+    "ruffian": "1 + wave/15",
+    "rig": "1 + 0.6*otherPlayers"
+  }
+}

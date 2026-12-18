@@ -1,0 +1,113 @@
+{
+  "_source": {
+    "doorReg": "src/main.js:6805-6805",
+    "halls": "src/main.js:6959,6972,6983,6989,6998,7004",
+    "hallFn": "src/main.js:6910-6910",
+    "use": "src/main.js:7254-7258"
+  },
+  "_units": {
+    "cost": "points",
+    "localX": "metres in the Chapman house frame",
+    "hallX": "metres, building centre in the town frame",
+    "width": "metres",
+    "height": "metres"
+  },
+  "rules": {
+    "lockedOnlyIn": "survival mode while playing (campaign included); every door stands open otherwise",
+    "useRadius": 2.3,
+    "openAngle": 1.3,
+    "openSpeed": 3.2,
+    "sharedInCoop": true
+  },
+  "doors": {
+    "chapman_house": {
+      "name": "The Chapman house",
+      "cost": 1500,
+      "building": "Ned Chapman's house",
+      "localX": 0,
+      "localZ": 4.88,
+      "width": 2,
+      "baseY": 0.35,
+      "height": 2.28,
+      "line": 6805
+    },
+    "chapman_house_back": {
+      "name": "The Chapman house, back",
+      "cost": 1250,
+      "building": "Ned Chapman's house",
+      "localX": -4,
+      "localZ": -4.88,
+      "width": 1.5,
+      "baseY": 0.35,
+      "height": 2.13,
+      "line": 6805
+    },
+    "general_store": {
+      "name": "The general store",
+      "cost": 750,
+      "building": "The general store",
+      "hallX": -15.5,
+      "hallZ": 1.5,
+      "line": 6959,
+      "wallBuys": [
+        "pump"
+      ]
+    },
+    "guyandotte_house": {
+      "name": "The Guyandotte House",
+      "cost": 1000,
+      "building": "The Guyandotte House",
+      "hallX": 25,
+      "hallZ": 1,
+      "line": 6972,
+      "wallBuys": [
+        "carbine",
+        "revolver"
+      ]
+    },
+    "post_office": {
+      "name": "The post office",
+      "cost": 750,
+      "building": "The post office",
+      "hallX": 38,
+      "hallZ": 3,
+      "line": 6983,
+      "wallBuys": [
+        "smg"
+      ]
+    },
+    "smithy": {
+      "name": "The smithy",
+      "cost": 1000,
+      "building": "The smithy",
+      "hallX": -31.5,
+      "hallZ": 22,
+      "line": 6989,
+      "wallBuys": [
+        "maul"
+      ]
+    },
+    "livery": {
+      "name": "The livery",
+      "cost": 1000,
+      "building": "The livery",
+      "hallX": -16,
+      "hallZ": 24.5,
+      "line": 6998,
+      "wallBuys": [
+        "crossbow"
+      ]
+    },
+    "church": {
+      "name": "The church",
+      "cost": 1250,
+      "building": "The church",
+      "hallX": 28,
+      "hallZ": 29,
+      "line": 7004,
+      "wallBuys": [
+        "battle"
+      ]
+    }
+  }
+}

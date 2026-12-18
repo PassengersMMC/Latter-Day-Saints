@@ -1,0 +1,81 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataTable.h"
+#include "LDSWeaponTypes.generated.h"
+
+/**
+ * One row of Data/weapons.csv (imported as /Game/Data/DT_Weapons). Property names match the CSV
+ * header exactly. Units are the browser game's: metres and seconds. See Data/README.md.
+ */
+USTRUCT(BlueprintType)
+struct LATTERDAYSAINTS_API FLDSWeaponRow : public FTableRowBase
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FText DisplayName;
+	// p = main, s = side arm, m = blade or tool
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName Slot;
+	// bullet, energy, flame, melee, nade, rocket
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName Kind;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString WeaponClass;
+
+	// Per pellet, before hit zone, forge, perks and attachments.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Damage = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) int32 Pellets = 1;
+	// Seconds between shots or swings.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Rate = 0.2f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool Automatic = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) int32 Magazine = 0;
+	// Raw table value; ReloadEffective (= Reload * 0.65) is what the game used.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Reload = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float ReloadEffective = 0.f;
+	// Not an angle: +-Spread uniform noise per component of the unit aim vector, then renormalised.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Spread = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Range = 130.f;
+	// FOV multiplier while aiming.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float AdsZoom = 0.8f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float HeadMultiplier = 2.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool ScopedByDefault = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MeleeReach = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float ProjectileSpeed = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float SplashRadius = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float ProjectileUpKick = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float ProjectileGravity = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool Quiet = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Tint;
+
+	// Browser sound recipe (sample + synth layer); kept for reference until MetaSounds replace it.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName ShotSample;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float ShotSamplePitch = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float ShotSampleGain = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float SynthPitch = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float SynthLength = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float SynthWeight = 0.f;
+
+	// Allowed attachment keys per slot, semicolon separated (see attachments.csv).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Att_muzzle;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Att_barrel;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Att_under;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Att_optic;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Att_mag;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Att_stock;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Att_ammo;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Att_edge;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Att_hilt;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Att_metal;
+
+	bool IsMelee() const { return Kind == TEXT("melee"); }
+	bool IsProjectile() const { return Kind == TEXT("rocket") || Kind == TEXT("nade"); }
+};
+
+/** Runtime state of one carried weapon. */
+USTRUCT(BlueprintType)
+struct LATTERDAYSAINTS_API FLDSCarriedWeapon
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly) FName Key;
+	UPROPERTY(BlueprintReadOnly) int32 Ammo = 0;
+	UPROPERTY(BlueprintReadOnly) int32 ForgeLevel = 0;
+};

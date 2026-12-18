@@ -1,0 +1,146 @@
+{
+  "_source": {
+    "table": "src/main.js:9515-9523",
+    "use": "src/main.js:9543-9551",
+    "effects": "fire src/main.js:5644-5693, magOf src/main.js:8136-8136"
+  },
+  "_units": {
+    "cost": "points"
+  },
+  "baseCost": 3000,
+  "costPerLevel": 1500,
+  "costFormula": "FORGE_COST + 1500 * currentLevel  (3000, 4500, 6000, ...)",
+  "damageBonusPerLevel": 0.25,
+  "damageFormula": "x (1 + 0.25 * level)",
+  "magazineFormula": "x (1 + min(1, 0.1 * level))  (capped at +100%)",
+  "maxLevel": null,
+  "maxLevelNote": "no cap in code; finishes stop changing past level 10",
+  "resetOn": "game reset / gameReset(); kept per weapon key for the current game",
+  "refillsMagazine": true,
+  "cancelsReload": true,
+  "disabledIn": [
+    "gungame"
+  ],
+  "costTable": [
+    {
+      "toLevel": 1,
+      "cost": 3000
+    },
+    {
+      "toLevel": 2,
+      "cost": 4500
+    },
+    {
+      "toLevel": 3,
+      "cost": 6000
+    },
+    {
+      "toLevel": 4,
+      "cost": 7500
+    },
+    {
+      "toLevel": 5,
+      "cost": 9000
+    },
+    {
+      "toLevel": 6,
+      "cost": 10500
+    },
+    {
+      "toLevel": 7,
+      "cost": 12000
+    },
+    {
+      "toLevel": 8,
+      "cost": 13500
+    },
+    {
+      "toLevel": 9,
+      "cost": 15000
+    },
+    {
+      "toLevel": 10,
+      "cost": 16500
+    }
+  ],
+  "finishes": [
+    {
+      "level": 1,
+      "name": "Blued",
+      "line": "deep blued steel"
+    },
+    {
+      "level": 2,
+      "name": "Engraved",
+      "line": "hand-cut scroll engraving"
+    },
+    {
+      "level": 3,
+      "name": "Brass",
+      "line": "engraved brass"
+    },
+    {
+      "level": 4,
+      "name": "Case-hardened",
+      "line": "case colours under the scroll"
+    },
+    {
+      "level": 5,
+      "name": "Gold-inlaid",
+      "line": "gold laid into the cuts"
+    },
+    {
+      "level": 6,
+      "name": "Damascus",
+      "line": "Damascus steel, gold inlay"
+    },
+    {
+      "level": 7,
+      "name": "Ember",
+      "line": "ember in the engraving"
+    },
+    {
+      "level": 8,
+      "name": "Black chrome",
+      "line": "black chrome and bright gold"
+    },
+    {
+      "level": 9,
+      "name": "Spectral",
+      "line": "ghost light in the steel"
+    },
+    {
+      "level": 10,
+      "name": "Bentley gold",
+      "line": "the cursed gold itself"
+    }
+  ],
+  "attachmentUnlocks": {
+    "comp": 1,
+    "choke": 1,
+    "brake": 4,
+    "long": 2,
+    "heavy": 6,
+    "ext": 2,
+    "pair": 3,
+    "drum": 7,
+    "fore": 3,
+    "laser": 4,
+    "bipod": 7,
+    "reflex": 2,
+    "match": 5,
+    "scope": 6,
+    "pad": 3,
+    "mark": 6,
+    "brace": 4,
+    "hollow": 5,
+    "silver": 8,
+    "gold": 10,
+    "honed": 1,
+    "serr": 5,
+    "wrap": 2,
+    "weight": 6,
+    "silvm": 8,
+    "goldm": 10
+  }
+}

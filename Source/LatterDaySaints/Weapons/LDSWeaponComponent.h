@@ -1,0 +1,109 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Weapons/LDSWeaponTypes.h"
+#include "LDSWeaponComponent.generated.h"
+
+class UDataTable;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FLDSWeaponFired, FName, WeaponKey);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FLDSWeaponHit, AActor*, Target, float, Damage);
+
+/**
+ * The player's three-slot kit (main, side arm, blade) and the firing rules of the browser game:
+ * hitscan pellets with per-component noise spread, melee in a 60-degree cone, magazine and reload.
+ * The client predicts cooldown and ammo for responsiveness; the server re-traces with the same
+ * random seed and is the only one that applies damage.
+ * Rockets and grenades (projectiles) are not implemented yet and fall back to a hitscan trace.
+ */
+UCLASS(ClassGroup = (LDS), meta = (BlueprintSpawnableComponent))
+class LATTERDAYSAINTS_API ULDSWeaponComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	ULDSWeaponComponent();
+
+	virtual void BeginPlay() override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	// Input (local player)
+	void StartFire();
+	void StopFire();
+	void StartAim();
+	void StopAim();
+	void Reload();
+	void SelectSlot(int32 Index);
+	void CycleWeapon(int32 Direction);
+
+	UFUNCTION(BlueprintPure, Category = "Weapon")
+	const FLDSWeaponRow& GetCurrentRow() const;
+
+	UFUNCTION(BlueprintPure, Category = "Weapon")
+	FLDSCarriedWeapon GetCurrentWeapon() const;
+
+	UFUNCTION(BlueprintPure, Category = "Weapon")
+	bool IsAiming() const { return bAiming; }
+
+	UFUNCTION(BlueprintPure, Category = "Weapon")
+	bool IsReloading() const { return ReloadTimeLeft > 0.f; }
+
+	// Server: replace the weapon in a slot (wall buy, serpent's egg).
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Weapon")
+	void GiveWeapon(FName Key);
+
+	UPROPERTY(BlueprintAssignable) FLDSWeaponFired OnFired;
+	UPROPERTY(BlueprintAssignable) FLDSWeaponHit OnHit;
+
+protected:
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	TSoftObjectPtr<UDataTable> WeaponTable;
+
+	// Default loadout from the browser game: M4A1, ray pistol, combat knife.
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	TArray<FName> DefaultLoadout = { TEXT("carbine"), TEXT("ray"), TEXT("claw") };
+
+	UPROPERTY(ReplicatedUsing = OnRep_Kit)
+	TArray<FLDSCarriedWeapon> Kit;
+
+	UPROPERTY(Replicated)
+	int32 CurrentIndex = 0;
+
+	UPROPERTY(Replicated)
+	bool bAiming = false;
+
+	UFUNCTION()
+	void OnRep_Kit();
+
+private:
+	UFUNCTION(Server, Reliable)
+	void ServerFire(FVector_NetQuantize Origin, FVector_NetQuantizeNormal Aim, int32 Seed, bool bMoving);
+	UFUNCTION(Server, Reliable)
+	void ServerReload();
+	UFUNCTION(Server, Reliable)
+	void ServerSelectSlot(int32 Index);
+	UFUNCTION(Server, Unreliable)
+	void ServerSetAiming(bool bNewAiming);
+
+	bool CanFire() const;
+	void FireOnce();
+	void TraceShot(const FLDSWeaponRow& Row, const FVector& Origin, const FVector& Aim, int32 Seed, float MoveFactor, bool bApplyDamage);
+	void MeleeSwing(const FLDSWeaponRow& Row, const FVector& Origin, const FVector& Aim, bool bApplyDamage);
+	void FinishReload();
+	float ComputeSpread(const FLDSWeaponRow& Row, float MoveFactor) const;
+	void GetView(FVector& Origin, FVector& Aim) const;
+	void ApplyFov(float DeltaTime);
+	const FLDSWeaponRow* FindRow(FName Key) const;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDataTable> LoadedTable;
+
+	bool bTriggerHeld = false;
+	bool bFiredThisPress = false;
+	float Cooldown = 0.f;
+	float ReloadTimeLeft = 0.f;
+	float BaseFov = 90.f;
+	float LastServerFireTime = -1.f;
+};

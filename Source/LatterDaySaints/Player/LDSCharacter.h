@@ -7,6 +7,7 @@
 
 class UAbilitySystemComponent;
 class UCameraComponent;
+class ULDSWeaponComponent;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
@@ -43,6 +44,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<UCameraComponent> FirstPersonCamera;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon")
+	TObjectPtr<ULDSWeaponComponent> Weapons;
+
 	// Optional overrides. Left empty, defaults are built in code (WASD, mouse, Space, Shift, C/Ctrl).
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputMappingContext> MappingContext;
@@ -56,6 +60,22 @@ protected:
 	TObjectPtr<UInputAction> SprintAction;
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> CrouchAction;
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> FireAction;
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> AimAction;
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> ReloadAction;
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> NextWeaponAction;
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> PrevWeaponAction;
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> Slot1Action;
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> Slot2Action;
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> Slot3Action;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Movement")
 	float WalkSpeed = 220.f;
@@ -86,6 +106,16 @@ private:
 	void CrouchPressed();
 	void CrouchReleased();
 	void StartSlide();
+	void FirePressed();
+	void FireReleased();
+	void AimPressed();
+	void AimReleased();
+	void ReloadPressed();
+	void NextWeapon();
+	void PrevWeapon();
+	void SelectSlot1();
+	void SelectSlot2();
+	void SelectSlot3();
 
 	bool bSprinting = false;
 	float StillTime = 0.f;

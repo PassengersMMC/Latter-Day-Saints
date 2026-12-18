@@ -1,0 +1,156 @@
+{
+  "_source": {
+    "multipliers": "src/main.js:5064-5065",
+    "boxes": "src/main.js:5067-5073",
+    "eyeSlack": "src/main.js:5049-5049",
+    "entityHit": "src/main.js:5081-5094",
+    "fire": "src/main.js:5644-5693"
+  },
+  "_units": {
+    "playerBoxes": "metres, player frame (feet at origin, facing -z): [part, x0, y0, z0, x1, y1, z1]",
+    "monsterBoxes": "x,z as multiples of the monster radius r, y as a fraction of its height h"
+  },
+  "multipliers": {
+    "head": 2,
+    "neck": 1.5,
+    "chest": 1,
+    "arms": 0.75,
+    "legs": 0.6
+  },
+  "names": {
+    "head": "Head",
+    "neck": "Neck",
+    "chest": "Chest",
+    "arms": "Arm",
+    "legs": "Leg"
+  },
+  "rules": {
+    "weaponHeadOverride": "a weapon with its own head multiplier (bolt 2.2) uses that instead of 2",
+    "eye": "Rig eye hits use multiplier 1",
+    "armour": "Rig body hits do no damage",
+    "shardRelic": "every hit counts as head",
+    "defaultPart": "chest if a hit carries no part",
+    "nonUpright": "hound, wisp, bee: single box; hit above 0.78*h = head, else chest",
+    "crit": "head and neck hits show as critical damage numbers"
+  },
+  "playerBoxes": [
+    [
+      "head",
+      -0.15,
+      1.6,
+      -0.15,
+      0.15,
+      2.02,
+      0.15
+    ],
+    [
+      "neck",
+      -0.1,
+      1.5,
+      -0.1,
+      0.1,
+      1.6,
+      0.1
+    ],
+    [
+      "chest",
+      -0.2,
+      0.86,
+      -0.19,
+      0.2,
+      1.5,
+      0.19
+    ],
+    [
+      "arms",
+      -0.33,
+      1.3,
+      -0.58,
+      -0.2,
+      1.5,
+      0.08
+    ],
+    [
+      "arms",
+      0.2,
+      0.9,
+      -0.26,
+      0.33,
+      1.5,
+      0.08
+    ],
+    [
+      "legs",
+      -0.2,
+      0,
+      -0.12,
+      0.2,
+      0.86,
+      0.12
+    ]
+  ],
+  "monsterBoxes": [
+    [
+      "head",
+      -0.5,
+      0.84,
+      -0.5,
+      0.5,
+      1,
+      0.5
+    ],
+    [
+      "neck",
+      -0.3,
+      0.78,
+      -0.3,
+      0.3,
+      0.84,
+      0.3
+    ],
+    [
+      "chest",
+      -0.8,
+      0.45,
+      -0.7,
+      0.8,
+      0.78,
+      0.7
+    ],
+    [
+      "arms",
+      -1.2,
+      0.45,
+      -1,
+      -0.8,
+      0.8,
+      0.5
+    ],
+    [
+      "arms",
+      0.8,
+      0.45,
+      -1,
+      1.2,
+      0.8,
+      0.5
+    ],
+    [
+      "legs",
+      -0.7,
+      0,
+      -0.6,
+      0.7,
+      0.45,
+      0.6
+    ]
+  ],
+  "uprightMonsters": [
+    "shambler",
+    "brute",
+    "ruffian",
+    "captain",
+    "colonel"
+  ],
+  "boxSlack": 0.0002001
+}

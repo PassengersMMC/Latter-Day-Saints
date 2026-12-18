@@ -1,0 +1,79 @@
+{
+  "_source": {
+    "walk": "src/main.js:1640-1641",
+    "movement": "src/main.js:1808-1836",
+    "collision": "src/main.js:1839-1848",
+    "hpMax": "src/main.js:8135-8135",
+    "regen": "src/main.js:10111-10111",
+    "takeDamage": "src/main.js:8885-8899",
+    "respawn": "src/main.js:10176-10176",
+    "difficulty": "src/main.js:9986-9986",
+    "fire": "src/main.js:5644-5693",
+    "fov": "src/main.js:10164-10164",
+    "settings": "src/main.js:3437-3437"
+  },
+  "_units": {
+    "speeds": "metres/second",
+    "gravity": "m/s^2",
+    "heights": "metres",
+    "times": "seconds",
+    "regenRate": "hp/second"
+  },
+  "health": {
+    "max": 100,
+    "maxWithTonic": 175,
+    "damageClampPerHit": 300,
+    "secondLifeHealth": 50,
+    "explosionSelfDamageFactor": 0.5
+  },
+  "regen": {
+    "delay": 6,
+    "rate": 9,
+    "delayWithAle": 3,
+    "rateWithAle": 20
+  },
+  "movement": {
+    "walkSpeed": 2.2,
+    "sprintSpeed": 5,
+    "speedMultiplierCap": 1.7,
+    "purplestoneMultiplier": 1.6,
+    "lagerMultiplier": 1.2,
+    "slowedMultiplier": 0.5,
+    "slowedSeconds": 3,
+    "acceleration": "vel += (target - vel) * (1 - exp(-9 dt))",
+    "sprintToggleEndsAfterStill": 0.8,
+    "headBobRate": 3.6,
+    "headBobAmplitude": 0.022
+  },
+  "jump": {
+    "velocity": 5.4,
+    "velocityFormula": "5.4 * sqrt(jumpSetting), jumpSetting default 1",
+    "gravity": 15,
+    "stepOffHeight": 0.7,
+    "groundFollow": "y += (ground - y) * (1 - exp(-12 dt))"
+  },
+  "eyeHeight": 1.66,
+  "collisionRadiusVsTrees": 0.3,
+  "rigPushRadius": 2.2,
+  "aiming": {
+    "spreadMultiplier": 0.45,
+    "kickMultiplier": 0.7,
+    "fovDefault": 68,
+    "fovMin": 14,
+    "movingSpreadFormula": "1 + min(1, speed/4) * 0.6"
+  },
+  "weaponSwap": {
+    "noFireAfterSwap": 0.3
+  },
+  "death": {
+    "respawnDelay": 3,
+    "respawnDelayAppliesTo": "non-coop modes; in survival/boss you revive when the wave is cleared or the boss falls",
+    "perksLostOnDeath": true
+  },
+  "difficulty": {
+    "easy": 0.6,
+    "normal": 1,
+    "hard": 1.5
+  },
+  "difficultyAppliesTo": "damage from monsters (not from players or yourself)"
+}

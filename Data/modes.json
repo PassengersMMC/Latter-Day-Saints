@@ -1,0 +1,123 @@
+{
+  "_source": {
+    "modes": "src/main.js:4135-4137",
+    "info": "src/main.js:9645-9652",
+    "roundCheck": "src/main.js:8964-8975",
+    "pvpKill": "src/main.js:9002-9002",
+    "spawning": "src/main.js:7905-7988"
+  },
+  "modes": {
+    "duel": {
+      "name": "Duel",
+      "title": "Duel",
+      "description": "A straight fight with the weapons you chose. First to the kill count wins.",
+      "players": "Two players",
+      "coop": false,
+      "withMonsters": false
+    },
+    "gungame": {
+      "name": "Gun game",
+      "title": "Gun game",
+      "description": "Everyone starts with the same weapon. Each kill earns the next; the last is the knife.",
+      "players": "Two players",
+      "coop": false,
+      "withMonsters": false
+    },
+    "monsters": {
+      "name": "Duel among monsters",
+      "title": "Among monsters",
+      "description": "On your own, see how many you can put down. Together, it is a duel while monsters hunt you both.",
+      "players": "On your own or against each other",
+      "coop": false,
+      "withMonsters": true
+    },
+    "survival": {
+      "name": "Survival against the monsters",
+      "title": "Survival",
+      "description": "Waves of monsters, harder each time. Hold the clearing for as long as you can.",
+      "players": "On your own or side by side",
+      "coop": true,
+      "withMonsters": true
+    },
+    "boss": {
+      "name": "Face the Rig",
+      "title": "Face the Rig",
+      "description": "One great machine. Only its eyes can be hurt. Jump the rings of sound it throws.",
+      "players": "On your own or side by side",
+      "coop": true,
+      "withMonsters": true
+    }
+  },
+  "campaign": {
+    "name": "The gold of Bentley Branch",
+    "description": "The campaign. Four chapters and twenty waves, from Chapmanville to the branch: hold off the Zouave column, win the five numbers, open the real cache.",
+    "players": "On your own",
+    "runsAs": "survival with GAME.story = true; see campaign.json"
+  },
+  "killGoal": {
+    "default": 5,
+    "min": 1,
+    "max": 50,
+    "appliesTo": [
+      "duel",
+      "monsters"
+    ]
+  },
+  "slots": {
+    "p": "Main weapon",
+    "s": "Side arm",
+    "m": "Blade or tool"
+  },
+  "gunGame": {
+    "ladder": [
+      {
+        "weapon": "carbine",
+        "name": "M4A1"
+      },
+      {
+        "weapon": "smg",
+        "name": "Grease gun"
+      },
+      {
+        "weapon": "pump",
+        "name": "Pump shotgun"
+      },
+      {
+        "weapon": "battle",
+        "name": "AK-47"
+      },
+      {
+        "weapon": "revolver",
+        "name": "Luger"
+      },
+      {
+        "weapon": "lmg",
+        "name": "Suomi KP"
+      },
+      {
+        "weapon": "plasma",
+        "name": "Plasma rifle"
+      },
+      {
+        "weapon": "bolt",
+        "name": "Sniper rifle"
+      },
+      {
+        "weapon": "rocket",
+        "name": "Rocket launcher"
+      },
+      {
+        "weapon": "pistol",
+        "name": "Service pistol"
+      },
+      {
+        "weapon": "claw",
+        "name": "Combat knife"
+      }
+    ],
+    "win": "rank reaches ladder length (11 kills)",
+    "noSwap": true,
+    "noShopsOrForge": true
+  },
+  "respawnDelay": 3
+}

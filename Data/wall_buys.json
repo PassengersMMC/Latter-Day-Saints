@@ -1,0 +1,122 @@
+{
+  "_source": {
+    "halls": "src/main.js:6959,6972,6983,6989,6998,7004",
+    "chapman": "src/main.js:6806-6806",
+    "lodge": "src/main.js:6881-6881",
+    "use": "src/main.js:7334-7340",
+    "mysteryBox": "src/main.js:8133-8133, src/main.js:8298-8303, src/main.js:8259-8266"
+  },
+  "_units": {
+    "cost": "points",
+    "alongOffset": "metres along the wall from its centre"
+  },
+  "rules": {
+    "onlyIn": "survival mode, in town",
+    "useRadius": 1.7,
+    "refusedIfCarried": true,
+    "grants": "replaces the weapon in its slot with a full magazine (magOf); no separate ammo purchase exists"
+  },
+  "wallBuys": {
+    "lmg": {
+      "weapon": "lmg",
+      "weaponName": "Suomi KP",
+      "cost": 2000,
+      "building": "Ned Chapman's house",
+      "door": "chapman_house",
+      "wall": "interior wall at house-local x 6.7, facing -x",
+      "alongOffset": 0.25,
+      "line": 6806
+    },
+    "lever": {
+      "weapon": "lever",
+      "weaponName": "Mosin rifle",
+      "cost": 500,
+      "building": "Bentley Lodge",
+      "door": null,
+      "wall": "front (inside)",
+      "alongOffset": 2.1,
+      "line": 6881
+    },
+    "pump": {
+      "weapon": "pump",
+      "weaponName": "Pump shotgun",
+      "cost": 1500,
+      "building": "The general store",
+      "door": "general_store",
+      "wall": "right",
+      "alongOffset": 0,
+      "line": 6959
+    },
+    "carbine": {
+      "weapon": "carbine",
+      "weaponName": "M4A1",
+      "cost": 1200,
+      "building": "The Guyandotte House",
+      "door": "guyandotte_house",
+      "wall": "right",
+      "alongOffset": 0,
+      "line": 6972
+    },
+    "revolver": {
+      "weapon": "revolver",
+      "weaponName": "Luger",
+      "cost": 600,
+      "building": "The Guyandotte House",
+      "door": "guyandotte_house",
+      "wall": "back",
+      "alongOffset": 3,
+      "line": 6972
+    },
+    "smg": {
+      "weapon": "smg",
+      "weaponName": "Grease gun",
+      "cost": 1000,
+      "building": "The post office",
+      "door": "post_office",
+      "wall": "front",
+      "alongOffset": 1.95,
+      "line": 6983
+    },
+    "maul": {
+      "weapon": "maul",
+      "weaponName": "Sledgehammer",
+      "cost": 1000,
+      "building": "The smithy",
+      "door": "smithy",
+      "wall": "right",
+      "alongOffset": 0,
+      "line": 6989
+    },
+    "crossbow": {
+      "weapon": "crossbow",
+      "weaponName": "Crossbow",
+      "cost": 1500,
+      "building": "The livery",
+      "door": "livery",
+      "wall": "right",
+      "alongOffset": 2.17,
+      "line": 6998
+    },
+    "battle": {
+      "weapon": "battle",
+      "weaponName": "AK-47",
+      "cost": 1800,
+      "building": "The church",
+      "door": "church",
+      "wall": "right",
+      "alongOffset": 0,
+      "line": 7004
+    }
+  },
+  "mysteryBox": {
+    "name": "The serpent's egg",
+    "cost": 950,
+    "rollSeconds": 1.6,
+    "pool": "every weapon not currently carried or in the loadout, except trowel",
+    "movesAfterUses": "5 + floor(rand*4) (5..8)",
+    "moveDelay": 3.8,
+    "disabledIn": [
+      "gungame"
+    ]
+  }
+}

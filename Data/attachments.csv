@@ -1,0 +1,27 @@
+Name,DisplayName,EnergyName,Slot,SlotName,ForgeLevel,Description,Fx_dmg,Fx_spread,Fx_hip,Fx_ads,Fx_kick,Fx_rate,Fx_mag,Fx_rel,Fx_range,Fx_reach,Fx_zoom,FitsRule,Weapons
+comp,Compensator,,muzzle,Muzzle,1,"Less climb, tighter groups",1,0.85,1,1,0.7,1,1,1,1,1,1,(d) => !d.pellets && !d.kind,pistol;revolver;mpistol;smg;carbine;battle;lever;bolt;lmg
+choke,Full choke,,muzzle,Muzzle,1,"Pellets held together, reach farther",1,0.65,1,1,1,1,1,1,1.3,1,1,(d) => !!d.pellets,sawn;pump;autoshot
+brake,Muzzle brake,,muzzle,Muzzle,4,"Barely climbs, hits a little harder",1.05,1,1,1,0.45,1,1,1,1,1,1,(d) => !d.kind,pistol;revolver;mpistol;smg;carbine;battle;lever;bolt;pump;autoshot;lmg
+long,Long barrel,,barrel,Barrel,2,More reach and punch,1.08,0.9,1,1,1,1,1,1,1.35,1,1,,pistol;revolver;mpistol;sawn;smg;carbine;battle;lever;bolt;pump;autoshot;lmg
+heavy,Heavy barrel,,barrel,Barrel,6,"Hits much harder, a touch slower",1.2,0.85,1,1,1,1.06,1,1,1,1,1,,pistol;revolver;mpistol;sawn;smg;carbine;battle;lever;bolt;pump;autoshot;lmg
+ext,Extended magazine,,mag,Magazine,2,Four in ten more rounds,1,1,1,1,1,1,1.4,1,1,1,1,(d) => d.mag >= 4,pistol;revolver;mpistol;ray;smg;carbine;battle;autoshot;lmg
+pair,Coupled magazines,,mag,Magazine,3,Reloads in two thirds the time,1,1,1,1,1,1,1,0.66,1,1,1,(d) => d.mag >= 4,pistol;revolver;mpistol;ray;smg;carbine;battle;autoshot;lmg
+drum,Drum,,mag,Magazine,7,"Twice the rounds, slower to change",1,1,1,1,1,1,2,1.2,1,1,1,(d) => d.mag >= 8,smg;carbine;battle;autoshot;lmg
+fore,Foregrip,,under,Underbarrel,3,Steadier from the hip,1,1,0.7,1,0.85,1,1,1,1,1,1,,pistol;revolver;mpistol;ray;smg;carbine;battle;lever;bolt;pump;autoshot;lmg;minigun;nade;plasma;rail;crossbow;claw;sword;maul;trowel
+laser,Laser sight,,under,Underbarrel,4,Shots from the hip land close,1,1,0.55,1,1,1,1,1,1,1,1,(d) => !d.kind || d.kind === 'energy',pistol;revolver;mpistol;ray;smg;carbine;battle;lever;bolt;pump;autoshot;lmg;minigun;plasma;rail;crossbow
+bipod,Folding bipod,,under,Underbarrel,7,Hardly climbs at all,1,0.9,1,1,0.5,1,1,1,1,1,1,(d) => d.slot === 'p' && !d.pellets,smg;carbine;battle;lever;bolt;lmg;minigun;nade;plasma;rail;crossbow
+reflex,Reflex sight,,optic,Optic,2,Quicker on target down the sights,1,1,1,0.7,1,1,1,1,1,1,1,,pistol;revolver;mpistol;sawn;ray;flint;smg;carbine;battle;pump;autoshot;lmg;minigun;rocket;nade;plasma;crossbow;flame;claw;sword;maul;trowel
+match,Match sights,,optic,Optic,5,Dead on down the sights,1,1,1,0.5,1,1,1,1,1,1,1,,pistol;revolver;mpistol;sawn;ray;flint;smg;carbine;battle;pump;autoshot;lmg;minigun;rocket;nade;plasma;crossbow;flame;claw;sword;maul;trowel
+scope,Telescopic sight,,optic,Optic,6,"Twice the magnification, steadier",1,1,1,0.6,1,1,1,1,1,1,0.6,(d) => d.slot === 'p' && !d.pellets && (!d.m || d.m.sight !== 3),smg;carbine;battle;lmg;rocket;plasma;flame
+pad,Padded stock,,stock,Stock,3,Soaks up the kick,1,1,1,1,0.75,1,1,1,1,1,1,(d) => d.slot === 'p',smg;carbine;battle;lever;bolt;pump;autoshot;lmg;minigun;nade;plasma;rail;crossbow
+mark,Marksman stock,,stock,Stock,6,Tighter in every stance,1,0.85,1,0.85,1,1,1,1,1,1,1,(d) => d.slot === 'p',smg;carbine;battle;lever;bolt;pump;autoshot;lmg;minigun;nade;plasma;rail;crossbow
+brace,Pistol brace,,stock,Stock,4,Steadier one-handed shooting,1,1,0.8,1,0.85,1,1,1,1,1,1,(d) => d.slot === 's',pistol;revolver;mpistol;sawn;ray;flint
+hollow,Hollow points,Overcharged cell,ammo,Rounds,5,More damage,1.15,1,1,1,1,1,1,1,1,1,1,,pistol;revolver;mpistol;sawn;ray;flint;smg;carbine;battle;lever;bolt;pump;autoshot;lmg;minigun;rocket;nade;plasma;rail;crossbow;flame;claw;sword;maul;trowel
+silver,Silver rounds,Ghost-light cell,ammo,Rounds,8,Bane of the dead,1.3,1,1,1,1,1,1,1,1,1,1,,pistol;revolver;mpistol;sawn;ray;flint;smg;carbine;battle;lever;bolt;pump;autoshot;lmg;minigun;rocket;nade;plasma;rail;crossbow;flame;claw;sword;maul;trowel
+gold,Bentley gold rounds,Bentley gold core,ammo,Rounds,10,"The cursed gold, turned on them",1.45,1,1,1,1,1,1,1,1,1,1,,pistol;revolver;mpistol;sawn;ray;flint;smg;carbine;battle;lever;bolt;pump;autoshot;lmg;minigun;rocket;nade;plasma;rail;crossbow;flame;claw;sword;maul;trowel
+honed,Honed edge,,edge,Edge,1,Cuts deeper,1.15,1,1,1,1,1,1,1,1,1,1,,pistol;revolver;mpistol;sawn;ray;flint;smg;carbine;battle;lever;bolt;pump;autoshot;lmg;minigun;rocket;nade;plasma;rail;crossbow;flame;claw;sword;maul;trowel
+serr,Serrated back,,edge,Edge,5,Tears as it comes out,1.3,1,1,1,1,1,1,1,1,1,1,,pistol;revolver;mpistol;sawn;ray;flint;smg;carbine;battle;lever;bolt;pump;autoshot;lmg;minigun;rocket;nade;plasma;rail;crossbow;flame;claw;sword;maul;trowel
+wrap,Wrapped grip,,hilt,Grip,2,Quicker swings,1,1,1,1,1,0.85,1,1,1,1,1,,pistol;revolver;mpistol;sawn;ray;flint;smg;carbine;battle;lever;bolt;pump;autoshot;lmg;minigun;rocket;nade;plasma;rail;crossbow;flame;claw;sword;maul;trowel
+weight,Weighted pommel,,hilt,Grip,6,"Longer reach, heavier blows",1.1,1,1,1,1,1,1,1,1,1.25,1,,pistol;revolver;mpistol;sawn;ray;flint;smg;carbine;battle;lever;bolt;pump;autoshot;lmg;minigun;rocket;nade;plasma;rail;crossbow;flame;claw;sword;maul;trowel
+silvm,Silvered,,metal,Metal,8,Bane of the dead,1.3,1,1,1,1,1,1,1,1,1,1,,pistol;revolver;mpistol;sawn;ray;flint;smg;carbine;battle;lever;bolt;pump;autoshot;lmg;minigun;rocket;nade;plasma;rail;crossbow;flame;claw;sword;maul;trowel
+goldm,Bentley gold,,metal,Metal,10,"The cursed gold, turned on them",1.5,1,1,1,1,1,1,1,1,1,1,,pistol;revolver;mpistol;sawn;ray;flint;smg;carbine;battle;lever;bolt;pump;autoshot;lmg;minigun;rocket;nade;plasma;rail;crossbow;flame;claw;sword;maul;trowel

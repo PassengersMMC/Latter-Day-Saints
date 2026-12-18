@@ -2,6 +2,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "Game/LDSPlayerState.h"
+#include "Weapons/LDSWeaponComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "EnhancedInputComponent.h"
@@ -24,6 +25,8 @@ ALDSCharacter::ALDSCharacter()
 	FirstPersonCamera->SetRelativeLocation(FVector(0.f, 0.f, EyeHeight - 92.f));
 	FirstPersonCamera->bUsePawnControlRotation = true;
 	FirstPersonCamera->SetFieldOfView(90.f);
+
+	Weapons = CreateDefaultSubobject<ULDSWeaponComponent>(TEXT("Weapons"));
 
 	bUseControllerRotationYaw = true;
 	bUseControllerRotationPitch = false;
@@ -83,6 +86,14 @@ void ALDSCharacter::BuildDefaultInput()
 	MakeAction(JumpAction, TEXT("IA_Jump"), EInputActionValueType::Boolean);
 	MakeAction(SprintAction, TEXT("IA_Sprint"), EInputActionValueType::Boolean);
 	MakeAction(CrouchAction, TEXT("IA_Crouch"), EInputActionValueType::Boolean);
+	MakeAction(FireAction, TEXT("IA_Fire"), EInputActionValueType::Boolean);
+	MakeAction(AimAction, TEXT("IA_Aim"), EInputActionValueType::Boolean);
+	MakeAction(ReloadAction, TEXT("IA_Reload"), EInputActionValueType::Boolean);
+	MakeAction(NextWeaponAction, TEXT("IA_NextWeapon"), EInputActionValueType::Boolean);
+	MakeAction(PrevWeaponAction, TEXT("IA_PrevWeapon"), EInputActionValueType::Boolean);
+	MakeAction(Slot1Action, TEXT("IA_Slot1"), EInputActionValueType::Boolean);
+	MakeAction(Slot2Action, TEXT("IA_Slot2"), EInputActionValueType::Boolean);
+	MakeAction(Slot3Action, TEXT("IA_Slot3"), EInputActionValueType::Boolean);
 
 	if (MappingContext)
 	{
@@ -114,6 +125,21 @@ void ALDSCharacter::BuildDefaultInput()
 	MappingContext->MapKey(CrouchAction, EKeys::C);
 	MappingContext->MapKey(CrouchAction, EKeys::LeftControl);
 	MappingContext->MapKey(CrouchAction, EKeys::Gamepad_FaceButton_Right);
+
+	// Weapons (browser game: left click or E fires, right click or Z aims, R reloads, Q or wheel cycles, 1-3 slots)
+	MappingContext->MapKey(FireAction, EKeys::LeftMouseButton);
+	MappingContext->MapKey(FireAction, EKeys::Gamepad_RightTrigger);
+	MappingContext->MapKey(AimAction, EKeys::RightMouseButton);
+	MappingContext->MapKey(AimAction, EKeys::Gamepad_LeftTrigger);
+	MappingContext->MapKey(ReloadAction, EKeys::R);
+	MappingContext->MapKey(ReloadAction, EKeys::Gamepad_FaceButton_Left);
+	MappingContext->MapKey(NextWeaponAction, EKeys::Q);
+	MappingContext->MapKey(NextWeaponAction, EKeys::MouseScrollDown);
+	MappingContext->MapKey(NextWeaponAction, EKeys::Gamepad_FaceButton_Top);
+	MappingContext->MapKey(PrevWeaponAction, EKeys::MouseScrollUp);
+	MappingContext->MapKey(Slot1Action, EKeys::One);
+	MappingContext->MapKey(Slot2Action, EKeys::Two);
+	MappingContext->MapKey(Slot3Action, EKeys::Three);
 }
 
 void ALDSCharacter::AddMappingContext() const
@@ -151,6 +177,16 @@ void ALDSCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 	Input->BindAction(SprintAction, ETriggerEvent::Started, this, &ALDSCharacter::ToggleSprint);
 	Input->BindAction(CrouchAction, ETriggerEvent::Started, this, &ALDSCharacter::CrouchPressed);
 	Input->BindAction(CrouchAction, ETriggerEvent::Completed, this, &ALDSCharacter::CrouchReleased);
+	Input->BindAction(FireAction, ETriggerEvent::Started, this, &ALDSCharacter::FirePressed);
+	Input->BindAction(FireAction, ETriggerEvent::Completed, this, &ALDSCharacter::FireReleased);
+	Input->BindAction(AimAction, ETriggerEvent::Started, this, &ALDSCharacter::AimPressed);
+	Input->BindAction(AimAction, ETriggerEvent::Completed, this, &ALDSCharacter::AimReleased);
+	Input->BindAction(ReloadAction, ETriggerEvent::Started, this, &ALDSCharacter::ReloadPressed);
+	Input->BindAction(NextWeaponAction, ETriggerEvent::Started, this, &ALDSCharacter::NextWeapon);
+	Input->BindAction(PrevWeaponAction, ETriggerEvent::Started, this, &ALDSCharacter::PrevWeapon);
+	Input->BindAction(Slot1Action, ETriggerEvent::Started, this, &ALDSCharacter::SelectSlot1);
+	Input->BindAction(Slot2Action, ETriggerEvent::Started, this, &ALDSCharacter::SelectSlot2);
+	Input->BindAction(Slot3Action, ETriggerEvent::Started, this, &ALDSCharacter::SelectSlot3);
 }
 
 void ALDSCharacter::Move(const FInputActionValue& Value)
@@ -206,6 +242,23 @@ void ALDSCharacter::CrouchReleased()
 {
 	// Crouch is a toggle; a slide ends on its own timer and leaves the player crouched.
 }
+
+void ALDSCharacter::FirePressed()
+{
+	// Firing ends a sprint, as in most shooters.
+	bSprinting = false;
+	Weapons->StartFire();
+}
+
+void ALDSCharacter::FireReleased() { Weapons->StopFire(); }
+void ALDSCharacter::AimPressed() { bSprinting = false; Weapons->StartAim(); }
+void ALDSCharacter::AimReleased() { Weapons->StopAim(); }
+void ALDSCharacter::ReloadPressed() { Weapons->Reload(); }
+void ALDSCharacter::NextWeapon() { Weapons->CycleWeapon(1); }
+void ALDSCharacter::PrevWeapon() { Weapons->CycleWeapon(-1); }
+void ALDSCharacter::SelectSlot1() { Weapons->SelectSlot(0); }
+void ALDSCharacter::SelectSlot2() { Weapons->SelectSlot(1); }
+void ALDSCharacter::SelectSlot3() { Weapons->SelectSlot(2); }
 
 void ALDSCharacter::StartSlide()
 {

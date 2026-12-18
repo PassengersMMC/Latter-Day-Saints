@@ -1,0 +1,94 @@
+{
+  "_source": {
+    "kills": "src/main.js:6298-6302",
+    "hits": "src/main.js:5150-5164",
+    "streak": "src/main.js:9942-9947",
+    "boards": "src/main.js:6402-6402",
+    "pvp": "src/main.js:9002-9002",
+    "start": "src/main.js:8918-8929",
+    "drops": "src/main.js:9949-9961, src/main.js:9964-9985",
+    "dig": "src/main.js:7425-7441"
+  },
+  "_units": {
+    "all": "points unless stated"
+  },
+  "killBounty": {
+    "rig": 600,
+    "colonel": 900,
+    "captain": 400,
+    "ruffian": 250,
+    "brute": 130,
+    "wisp": 80,
+    "bee": 30,
+    "_default": 60,
+    "_defaultAppliesTo": [
+      "shambler",
+      "hound"
+    ]
+  },
+  "hitPoints": "max(1, round(damage/3)) per hit on a monster or player",
+  "streak": {
+    "window": 4.5,
+    "bonus": "min(200, 25*run) for run >= 2",
+    "names": [
+      "",
+      "",
+      "Double",
+      "Triple",
+      "Fourfold",
+      "Fivefold",
+      "Unstoppable (6+)"
+    ]
+  },
+  "boardBreach": 10,
+  "boardCooldown": 0.45,
+  "playerKill": 150,
+  "startingPoints": 500,
+  "digChain": 50,
+  "doublePoints": {
+    "seconds": 30,
+    "multiplier": 2
+  },
+  "xp": "every positive point award (after double points) also adds the same amount to lifetime XP (degrees.json)",
+  "drops": {
+    "maxOnGround": 6,
+    "lifetime": 25,
+    "pickupRadius": 1.2,
+    "never": [
+      "rig"
+    ],
+    "bee": [
+      {
+        "kind": "honey",
+        "chance": 0.3
+      }
+    ],
+    "others": [
+      {
+        "kind": "honey",
+        "chance": 0.1
+      },
+      {
+        "kind": "double",
+        "chance": 0.05
+      },
+      {
+        "kind": "gavel",
+        "chance": 0.025
+      }
+    ],
+    "effects": {
+      "honey": {
+        "heal": 30,
+        "onlyIfHurt": true
+      },
+      "double": {
+        "doublePointsSeconds": 30
+      },
+      "gavel": {
+        "damageToEveryMonster": 600,
+        "exceptRig": true
+      }
+    }
+  }
+}

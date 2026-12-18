@@ -1,0 +1,85 @@
+{
+  "_source": {
+    "table": "src/main.js:8125-8132",
+    "effects": "hpMax src/main.js:8135-8135, magOf src/main.js:8136-8136, relTime src/main.js:8137-8137, punch src/main.js:5644-5693, ale src/main.js:10111-10111, lager src/main.js:1808-1836",
+    "placement": "src/main.js:8259-8266",
+    "cost": "src/main.js:8133-8133"
+  },
+  "_units": {
+    "cost": "points",
+    "regenDelay": "seconds after last hurt",
+    "regenRate": "hp/second"
+  },
+  "rules": {
+    "machinesPerGame": 4,
+    "chosen": "random 4 of the 6 each game (shopsPlace)",
+    "lostOnDeath": true,
+    "eachOncePerLife": true
+  },
+  "perks": {
+    "tonic": {
+      "name": "Tyler's Tonic",
+      "description": "A good deal more health",
+      "cost": 2500,
+      "colour": "#c0392b",
+      "mark": "sword",
+      "effect": {
+        "maxHealth": 175,
+        "refillOnDrink": true
+      }
+    },
+    "fizz": {
+      "name": "Fellowcraft Fizz",
+      "description": "Reload twice as fast",
+      "cost": 2000,
+      "colour": "#2e86de",
+      "mark": "stairs",
+      "effect": {
+        "reloadTimeMultiplier": 0.5
+      }
+    },
+    "punch": {
+      "name": "Plumb Line Punch",
+      "description": "Every hit lands harder",
+      "cost": 2000,
+      "colour": "#d9ae52",
+      "mark": "plumb",
+      "effect": {
+        "damageMultiplier": 1.3
+      }
+    },
+    "ale": {
+      "name": "Acacia Ale",
+      "description": "Health returns sooner and faster",
+      "cost": 1500,
+      "colour": "#3fa34d",
+      "mark": "sprig",
+      "effect": {
+        "regenDelay": 3,
+        "regenRate": 20
+      }
+    },
+    "lager": {
+      "name": "Level Lager",
+      "description": "Quicker on your feet",
+      "cost": 1800,
+      "colour": "#8e5bd6",
+      "mark": "level",
+      "effect": {
+        "moveSpeedMultiplier": 1.2,
+        "moveSpeedCap": 1.7
+      }
+    },
+    "kola": {
+      "name": "Keystone Kola",
+      "description": "Bigger magazines",
+      "cost": 1500,
+      "colour": "#e67e22",
+      "mark": "key",
+      "effect": {
+        "magazineMultiplier": 1.5,
+        "refillsAllMagazines": true
+      }
+    }
+  }
+}

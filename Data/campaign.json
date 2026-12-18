@@ -1,0 +1,321 @@
+{
+  "_source": {
+    "story": "src/main.js:7500-7517",
+    "storyList": "src/main.js:7526-7534",
+    "cleared": "src/main.js:7544-7552",
+    "site": "src/main.js:7344-7357",
+    "siteDone": "src/main.js:7425-7441",
+    "siteRule": "src/main.js:7479-7479",
+    "numbers": "src/main.js:7518-7518"
+  },
+  "_units": {
+    "time": "scene time of day (sceneSet.time, 0-24 hour clock)",
+    "feet": "survey feet along the baseline (1 ft = 0.3048 m)",
+    "position": "metres, world x,z",
+    "digSeconds": "seconds"
+  },
+  "totalWaves": 20,
+  "winningNumbers": [
+    9,
+    15,
+    27,
+    36,
+    45
+  ],
+  "location": {
+    "waves1to10": "Chapmanville (town)",
+    "waves11to20": "Bentley Branch (the wood)",
+    "rule": "a wave will not start until a player is at the right place"
+  },
+  "chapters": [
+    {
+      "index": 1,
+      "name": "Chapmanville",
+      "waves": [
+        1,
+        5
+      ],
+      "timeOfDay": 18.6,
+      "weather": "clear",
+      "boss": "captain",
+      "bossWave": 5,
+      "intro": [
+        {
+          "title": "Chapter one  ·  Chapmanville, 1863",
+          "text": "Six thousand dollars in gold coin, twenty-two pounds of it, has come up the Guyandotte for Bentley Lodge.",
+          "seconds": 6.5
+        },
+        {
+          "title": "The gold goes down into the cellar",
+          "text": "Hold the square while the brothers carry it into the Chapman house. Every door in town is barred: buy your way in.",
+          "seconds": 6.5
+        },
+        {
+          "title": "Ned Chapman’s tunnel",
+          "text": "It runs from his cellar to the river. The wounded lie above it, and the dead will find it.",
+          "seconds": 6
+        }
+      ],
+      "bossSay": [
+        "The Zouave captain is at the bridge",
+        "He has been sent for the gold. Put him down."
+      ],
+      "won": [
+        "Chapmanville holds",
+        "The captain carried the lodge’s own orders, taken off a courier. Read them."
+      ]
+    },
+    {
+      "index": 2,
+      "name": "The Landing",
+      "waves": [
+        6,
+        10
+      ],
+      "timeOfDay": 15.5,
+      "weather": "rain",
+      "boss": null,
+      "bossWave": null,
+      "intro": [
+        {
+          "title": "Chapter two  ·  The Landing",
+          "text": "At low twelve the gold goes out through the tunnel to the quay. Hold the landing till it is away.",
+          "seconds": 6.5
+        }
+      ],
+      "bossSay": null,
+      "won": [
+        "The landing is held",
+        "The gold went up Bentley Branch by night, to be buried by the square and compass. Go between the pillars and find it."
+      ]
+    },
+    {
+      "index": 3,
+      "name": "Bentley Branch",
+      "waves": [
+        11,
+        15
+      ],
+      "timeOfDay": 23.4,
+      "weather": "clear",
+      "boss": null,
+      "bossWave": null,
+      "intro": [
+        {
+          "title": "Chapter three  ·  Bentley Branch",
+          "text": "Three oaks at 3, 6 and 9 feet. A second node across 15. A sprig of acacia. The brothers left a survey, not a map.",
+          "seconds": 7
+        },
+        {
+          "title": "The survey",
+          "text": "Start at the oak node, sight the baseline west-south-west, and dig where the feet fall. Most of it is decoy.",
+          "seconds": 6.5
+        }
+      ],
+      "bossSay": null,
+      "won": [
+        "The serpent stone points past itself",
+        "Twenty-seven, thirty-six, forty-five: the forty-seventh problem of Euclid. One of them is a trap."
+      ]
+    },
+    {
+      "index": 4,
+      "name": "The Vault",
+      "waves": [
+        16,
+        20
+      ],
+      "timeOfDay": 21.6,
+      "weather": "storm",
+      "boss": "colonel",
+      "bossWave": 20,
+      "intro": [
+        {
+          "title": "Chapter four  ·  The Vault",
+          "text": "The capstones, the empty pocket, the false wall with its chisel. Whoever reads the stones wrongly digs his own grave.",
+          "seconds": 7
+        }
+      ],
+      "bossSay": [
+        "The Zouave colonel stands at the false wall",
+        "He means to have the gold himself."
+      ],
+      "won": [
+        "The colonel is down",
+        "Six feet south of the serpent stone, the cross says it plainly: straight down."
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "afterWave": 5,
+      "number": 9,
+      "title": "The lodge’s orders, off the captain",
+      "text": "Three oaks set at 3, 6 and 9 feet: the primary node."
+    },
+    {
+      "afterWave": 10,
+      "number": 15,
+      "title": "A surveyor’s book on the quay",
+      "text": "A second node of three oaks, fifteen feet across from the first."
+    }
+  ],
+  "survey": {
+    "datum": [
+      7.1,
+      -5.9
+    ],
+    "direction": [
+      -0.772,
+      0.635
+    ],
+    "feetToMetres": 0.3048,
+    "positionFormula": "[D.x + u.x*f*ft, D.z + u.z*f*ft + south*ft]",
+    "useRadius": 1.7,
+    "cancelIfFartherThan": 2.2,
+    "stakesAtFeet": [
+      0,
+      8,
+      27,
+      33,
+      36,
+      45
+    ],
+    "digSites": [
+      {
+        "key": "node",
+        "feet": 0,
+        "southFeet": 0,
+        "name": "the oak node",
+        "verb": "Sight the baseline",
+        "digSeconds": 1.4,
+        "needs": "GAME.wave >= 10",
+        "position": [
+          7.1,
+          -5.9
+        ],
+        "reward": {
+          "reveals": "baseline"
+        }
+      },
+      {
+        "key": "chain",
+        "feet": 8,
+        "southFeet": 0,
+        "name": "the iron line at 8 feet",
+        "verb": "Dig",
+        "digSeconds": 2.2,
+        "needs": "SITE.dug.has('node')",
+        "position": [
+          5.2176,
+          -4.3516
+        ],
+        "reward": {
+          "points": 50,
+          "number": null
+        }
+      },
+      {
+        "key": "ouro",
+        "feet": 27,
+        "southFeet": 0,
+        "name": "the acacia pit at 27 feet",
+        "verb": "Dig",
+        "digSeconds": 3,
+        "needs": "SITE.dug.has('node')",
+        "position": [
+          0.7467,
+          -0.6742
+        ],
+        "reward": {
+          "number": 27,
+          "spawns": {
+            "hound": 3
+          }
+        }
+      },
+      {
+        "key": "cap",
+        "feet": 33,
+        "southFeet": 0,
+        "name": "the capstones at 33 feet",
+        "verb": "Dig",
+        "digSeconds": 2.4,
+        "needs": "SITE.dug.has('ouro') && GAME.wave >= 15",
+        "position": [
+          -0.6651,
+          0.4871
+        ],
+        "reward": {
+          "number": 33
+        }
+      },
+      {
+        "key": "pocket",
+        "feet": 36,
+        "southFeet": 0,
+        "name": "the pocket at 36 feet",
+        "verb": "Dig",
+        "digSeconds": 3,
+        "needs": "SITE.dug.has('ouro') && GAME.wave >= 15",
+        "position": [
+          -1.371,
+          1.0677
+        ],
+        "reward": {
+          "number": 36
+        }
+      },
+      {
+        "key": "wall",
+        "feet": 43.5,
+        "southFeet": 0,
+        "name": "the side of the stone stack at 45 feet",
+        "verb": "Dig into",
+        "digSeconds": 3,
+        "needs": "SITE.dug.has('ouro') && GAME.wave >= 15",
+        "position": [
+          -3.1358,
+          2.5193
+        ],
+        "reward": {
+          "number": 45,
+          "damageToDigger": 55,
+          "spawns": {
+            "brute": 1
+          }
+        }
+      },
+      {
+        "key": "cross",
+        "feet": 27,
+        "southFeet": 6,
+        "name": "the loose ground 6 feet south of the serpent stone",
+        "verb": "Dig",
+        "digSeconds": 3.2,
+        "needs": "['ouro', 'pocket', 'wall'].every((k) => SITE.dug.has(k))",
+        "position": [
+          0.7467,
+          1.1546
+        ],
+        "reward": {}
+      },
+      {
+        "key": "gold",
+        "feet": 27,
+        "southFeet": 6,
+        "name": "straight down under the cross",
+        "verb": "Dig",
+        "digSeconds": 4,
+        "needs": "SITE.dug.has('cross') && GAME.fin === 1",
+        "position": [
+          0.7467,
+          1.1546
+        ],
+        "reward": {
+          "ending": true
+        }
+      }
+    ]
+  }
+}

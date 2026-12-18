@@ -1,0 +1,1768 @@
+{
+  "_source": {
+    "table": "src/main.js:4108-4134",
+    "slots_ladder_modes": "src/main.js:4135-4137",
+    "shotSamples": "src/main.js:5021-5023",
+    "fire": "src/main.js:5644-5693",
+    "magOf": "src/main.js:8136-8136",
+    "relTime": "src/main.js:8137-8137",
+    "class": "src/main.js:9176-9176",
+    "attFor": "src/main.js:4894-4942",
+    "statusHit": "src/main.js:5155-5164",
+    "explode": "src/main.js:5183-5196",
+    "projectiles": "src/main.js:5624-5642"
+  },
+  "_units": {
+    "damage": "hit points per hit (per pellet for shotguns); before body-zone multiplier, forge, perks, attachments",
+    "pellets": "rays per shot",
+    "rate": "seconds between shots / swings",
+    "magazine": "rounds",
+    "reload": "seconds, raw table value",
+    "reloadEffective": "seconds actually used: reload * 0.65 (relTime)",
+    "spread": "unitless: each of x,y,z of the unit aim vector gets +-spread uniform noise then is renormalised (~radians)",
+    "range": "metres (hitscan trace length; 130 when the table omits it)",
+    "adsZoom": "FOV multiplier while aiming down sights (default 0.8)",
+    "headMultiplier": "damage multiplier on head hits (BODY.head = 2 unless the weapon overrides)",
+    "reach": "metres (melee; target radius is added for monsters)",
+    "projectileSpeed": "metres/second",
+    "splashRadius": "metres, linear falloff to 0 at the edge",
+    "projectileUpKick": "m/s added to vertical launch velocity",
+    "projectileGravity": "m/s^2",
+    "projectileLifetime": "seconds before a projectile explodes on its own",
+    "tint": "sRGB hex",
+    "model": "procedural view-model parameters (metres / hex colours), visual only"
+  },
+  "_rules": {
+    "fireDamage": "dmg * zoneMultiplier * (chain relic ? 2 : 1) * (punch perk ? 1.3 : 1) * (1 + 0.25*forgeLevel) * product(attachment fx.dmg)  [fire()]",
+    "meleeDamage": "dmg * same multipliers * (iron bar relic ? 3 : 1); hits everything within reach*attFx(reach) (+monster radius) and within a 60 degree half-angle (dot > 0.5) of the view direction",
+    "fireInterval": "rate * (red stone relic ? 0.6 : 1) * attFx(rate)",
+    "magazineSize": "round(mag * (kola perk ? 1.5 : 1) * (1 + min(1, 0.1*forgeLevel)) * attFx(mag))",
+    "reloadTime": "rel * 0.65 * (fizz perk ? 0.5 : 1) * attFx(rel)",
+    "spreadUsed": "spread * attFx(spread) * (aiming ? 0.45*attFx(ads) : attFx(hip)) * (1 + min(1, horizontalSpeed/4)*0.6)",
+    "rangeUsed": "range * attFx(range)",
+    "adsFov": "max(14, fov * adsZoom * attFx(zoom)) degrees; fov setting default 68",
+    "viewKick": "min(0.055, previousKick*exp(-dtSinceLast*17)*0.75 + (0.006 + dmg*pellets*0.00022) * (aiming ? 0.7 : 1) * attFx(kick)) radians, decays exp(-17 t)",
+    "splashDamage": "dmg * clamp(1 - dist/splash, 0, 1); applied only if > 1; self damage is half of that at your chest",
+    "swapDelay": "cannot fire for 0.3 s after a swap",
+    "rocketsAndGrenades": "explode on contact with ground, trees, players (0.5 m radius) or monsters (radius + 0.1 m), or after 6 s"
+  },
+  "loadoutDefault": {
+    "p": "carbine",
+    "s": "ray",
+    "m": "claw"
+  },
+  "loadoutDefault_source": "src/main.js:4889-4889",
+  "weapons": {
+    "pistol": {
+      "name": "Service pistol",
+      "slot": "s",
+      "slotName": "Side arm",
+      "kind": "bullet",
+      "class": "Side arm",
+      "damage": 22,
+      "pellets": 1,
+      "rate": 0.17,
+      "automatic": false,
+      "magazine": 12,
+      "reload": 1.1,
+      "reloadEffective": 0.715,
+      "spread": 0.012,
+      "range": 130,
+      "rangeIsDefault": true,
+      "adsZoom": 0.8,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": false,
+      "status": {
+        "bleed": {
+          "addPerHit": "dmg*0.06+0.6",
+          "cap": 14,
+          "seconds": 4,
+          "tickInterval": 0.5,
+          "tickDamage": "bleed*0.5",
+          "notOn": "undead monsters and the Rig"
+        }
+      },
+      "shotSample": {
+        "sample": "pistol",
+        "pitch": 1,
+        "gain": 0.9
+      },
+      "synthSound": {
+        "pitch": 1,
+        "length": 0.12,
+        "weight": 0.7
+      },
+      "attachments": {
+        "muzzle": [
+          "comp",
+          "brake"
+        ],
+        "barrel": [
+          "long",
+          "heavy"
+        ],
+        "under": [
+          "fore",
+          "laser"
+        ],
+        "optic": [
+          "reflex",
+          "match"
+        ],
+        "mag": [
+          "ext",
+          "pair"
+        ],
+        "stock": [
+          "brace"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.11,
+        "br": 0.011,
+        "body": [
+          0.028,
+          0.045,
+          0.17
+        ],
+        "mag": [
+          0.02,
+          0.09,
+          0.03,
+          0.045,
+          0.2
+        ],
+        "col": "#2a2c30"
+      }
+    },
+    "revolver": {
+      "name": "Luger",
+      "slot": "s",
+      "slotName": "Side arm",
+      "kind": "bullet",
+      "class": "Side arm",
+      "damage": 48,
+      "pellets": 1,
+      "rate": 0.42,
+      "automatic": false,
+      "magazine": 6,
+      "reload": 1.9,
+      "reloadEffective": 1.235,
+      "spread": 0.008,
+      "range": 130,
+      "rangeIsDefault": true,
+      "adsZoom": 0.75,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": false,
+      "status": {
+        "bleed": {
+          "addPerHit": "dmg*0.06+0.6",
+          "cap": 14,
+          "seconds": 4,
+          "tickInterval": 0.5,
+          "tickDamage": "bleed*0.5",
+          "notOn": "undead monsters and the Rig"
+        }
+      },
+      "shotSample": {
+        "sample": "magnum",
+        "pitch": 1,
+        "gain": 1
+      },
+      "synthSound": {
+        "pitch": 0.7,
+        "length": 0.2,
+        "weight": 1.1
+      },
+      "attachments": {
+        "muzzle": [
+          "comp",
+          "brake"
+        ],
+        "barrel": [
+          "long",
+          "heavy"
+        ],
+        "under": [
+          "fore",
+          "laser"
+        ],
+        "optic": [
+          "reflex",
+          "match"
+        ],
+        "mag": [
+          "ext",
+          "pair"
+        ],
+        "stock": [
+          "brace"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.16,
+        "br": 0.013,
+        "body": [
+          0.026,
+          0.04,
+          0.1
+        ],
+        "rev": 1,
+        "col": "#8a8d92",
+        "grip": "#5a3a22"
+      }
+    },
+    "mpistol": {
+      "name": "Makarov",
+      "slot": "s",
+      "slotName": "Side arm",
+      "kind": "bullet",
+      "class": "Side arm",
+      "damage": 12,
+      "pellets": 1,
+      "rate": 0.065,
+      "automatic": true,
+      "magazine": 22,
+      "reload": 1.3,
+      "reloadEffective": 0.845,
+      "spread": 0.035,
+      "range": 130,
+      "rangeIsDefault": true,
+      "adsZoom": 0.85,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": false,
+      "status": {
+        "bleed": {
+          "addPerHit": "dmg*0.06+0.6",
+          "cap": 14,
+          "seconds": 4,
+          "tickInterval": 0.5,
+          "tickDamage": "bleed*0.5",
+          "notOn": "undead monsters and the Rig"
+        }
+      },
+      "shotSample": {
+        "sample": "pistol",
+        "pitch": 1.12,
+        "gain": 0.8
+      },
+      "synthSound": {
+        "pitch": 1.25,
+        "length": 0.08,
+        "weight": 0.5
+      },
+      "attachments": {
+        "muzzle": [
+          "comp",
+          "brake"
+        ],
+        "barrel": [
+          "long",
+          "heavy"
+        ],
+        "under": [
+          "fore",
+          "laser"
+        ],
+        "optic": [
+          "reflex",
+          "match"
+        ],
+        "mag": [
+          "ext",
+          "pair"
+        ],
+        "stock": [
+          "brace"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.1,
+        "br": 0.011,
+        "body": [
+          0.03,
+          0.05,
+          0.19
+        ],
+        "mag": [
+          0.02,
+          0.15,
+          0.028,
+          0.03,
+          0.05
+        ],
+        "col": "#33363b"
+      }
+    },
+    "sawn": {
+      "name": "Sawn-off",
+      "slot": "s",
+      "slotName": "Side arm",
+      "kind": "bullet",
+      "class": "Shotgun",
+      "damage": 9,
+      "pellets": 9,
+      "rate": 0.5,
+      "automatic": false,
+      "magazine": 2,
+      "reload": 1.6,
+      "reloadEffective": 1.04,
+      "spread": 0.11,
+      "range": 26,
+      "rangeIsDefault": false,
+      "adsZoom": 0.9,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": false,
+      "status": {
+        "bleed": {
+          "addPerHit": "dmg*0.06+0.6",
+          "cap": 14,
+          "seconds": 4,
+          "tickInterval": 0.5,
+          "tickDamage": "bleed*0.5",
+          "notOn": "undead monsters and the Rig"
+        }
+      },
+      "shotSample": {
+        "sample": "powder",
+        "pitch": 0.8,
+        "gain": 1.2
+      },
+      "synthSound": {
+        "pitch": 0.5,
+        "length": 0.3,
+        "weight": 1.5
+      },
+      "attachments": {
+        "muzzle": [
+          "choke"
+        ],
+        "barrel": [
+          "long",
+          "heavy"
+        ],
+        "under": [],
+        "optic": [
+          "reflex",
+          "match"
+        ],
+        "mag": [],
+        "stock": [
+          "brace"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.22,
+        "br": 0.017,
+        "twin": 1,
+        "body": [
+          0.05,
+          0.05,
+          0.12
+        ],
+        "col": "#3a3c40",
+        "grip": "#6b4526"
+      }
+    },
+    "ray": {
+      "name": "Ray pistol",
+      "slot": "s",
+      "slotName": "Side arm",
+      "kind": "energy",
+      "class": "Energy weapon",
+      "damage": 25,
+      "pellets": 1,
+      "rate": 0.3,
+      "automatic": false,
+      "magazine": 20,
+      "reload": 1.4,
+      "reloadEffective": 0.91,
+      "spread": 0.004,
+      "range": 130,
+      "rangeIsDefault": true,
+      "adsZoom": 0.75,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": false,
+      "tint": "#9dffb8",
+      "status": {
+        "slowMonsters": {
+          "seconds": 3.5,
+          "speedMultiplier": 0.4
+        },
+        "slowPlayers": {
+          "seconds": 3,
+          "speedMultiplier": 0.5
+        }
+      },
+      "attachments": {
+        "muzzle": [],
+        "barrel": [],
+        "under": [
+          "fore",
+          "laser"
+        ],
+        "optic": [
+          "reflex",
+          "match"
+        ],
+        "mag": [
+          "ext",
+          "pair"
+        ],
+        "stock": [
+          "brace"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": "ray"
+    },
+    "flint": {
+      "name": "Flare pistol",
+      "slot": "s",
+      "slotName": "Side arm",
+      "kind": "bullet",
+      "class": "Side arm",
+      "damage": 85,
+      "pellets": 1,
+      "rate": 0.5,
+      "automatic": false,
+      "magazine": 1,
+      "reload": 2.4,
+      "reloadEffective": 1.56,
+      "spread": 0.02,
+      "range": 130,
+      "rangeIsDefault": true,
+      "adsZoom": 0.8,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": false,
+      "status": {
+        "bleed": {
+          "addPerHit": "dmg*0.06+0.6",
+          "cap": 14,
+          "seconds": 4,
+          "tickInterval": 0.5,
+          "tickDamage": "bleed*0.5",
+          "notOn": "undead monsters and the Rig"
+        }
+      },
+      "shotSample": {
+        "sample": "powder",
+        "pitch": 1.15,
+        "gain": 1
+      },
+      "synthSound": {
+        "pitch": 0.55,
+        "length": 0.35,
+        "weight": 1.4
+      },
+      "attachments": {
+        "muzzle": [],
+        "barrel": [],
+        "under": [],
+        "optic": [
+          "reflex",
+          "match"
+        ],
+        "mag": [],
+        "stock": [
+          "brace"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.26,
+        "br": 0.014,
+        "body": [
+          0.03,
+          0.04,
+          0.12
+        ],
+        "flare": 1,
+        "col": "#6b4526",
+        "metal": "#b08d57"
+      }
+    },
+    "smg": {
+      "name": "Grease gun",
+      "slot": "p",
+      "slotName": "Main weapon",
+      "kind": "bullet",
+      "class": "Sub-machine gun",
+      "damage": 15,
+      "pellets": 1,
+      "rate": 0.072,
+      "automatic": true,
+      "magazine": 32,
+      "reload": 1.6,
+      "reloadEffective": 1.04,
+      "spread": 0.028,
+      "range": 130,
+      "rangeIsDefault": true,
+      "adsZoom": 0.75,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": false,
+      "status": {
+        "bleed": {
+          "addPerHit": "dmg*0.06+0.6",
+          "cap": 14,
+          "seconds": 4,
+          "tickInterval": 0.5,
+          "tickDamage": "bleed*0.5",
+          "notOn": "undead monsters and the Rig"
+        }
+      },
+      "shotSample": {
+        "sample": "pistol",
+        "pitch": 0.86,
+        "gain": 0.9
+      },
+      "synthSound": {
+        "pitch": 1.15,
+        "length": 0.09,
+        "weight": 0.6
+      },
+      "attachments": {
+        "muzzle": [
+          "comp",
+          "brake"
+        ],
+        "barrel": [
+          "long",
+          "heavy"
+        ],
+        "under": [
+          "fore",
+          "laser",
+          "bipod"
+        ],
+        "optic": [
+          "reflex",
+          "match",
+          "scope"
+        ],
+        "mag": [
+          "ext",
+          "pair",
+          "drum"
+        ],
+        "stock": [
+          "pad",
+          "mark"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.16,
+        "br": 0.013,
+        "body": [
+          0.04,
+          0.06,
+          0.26
+        ],
+        "stock": 0.2,
+        "mag": [
+          0.022,
+          0.17,
+          0.03,
+          -0.02,
+          0.05
+        ],
+        "fore": 0.1,
+        "col": "#2e3136"
+      }
+    },
+    "carbine": {
+      "name": "M4A1",
+      "slot": "p",
+      "slotName": "Main weapon",
+      "kind": "bullet",
+      "class": "Assault rifle",
+      "damage": 20,
+      "pellets": 1,
+      "rate": 0.1,
+      "automatic": true,
+      "magazine": 30,
+      "reload": 1.9,
+      "reloadEffective": 1.235,
+      "spread": 0.016,
+      "range": 130,
+      "rangeIsDefault": true,
+      "adsZoom": 0.6,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": false,
+      "status": {
+        "bleed": {
+          "addPerHit": "dmg*0.06+0.6",
+          "cap": 14,
+          "seconds": 4,
+          "tickInterval": 0.5,
+          "tickDamage": "bleed*0.5",
+          "notOn": "undead monsters and the Rig"
+        }
+      },
+      "shotSample": {
+        "sample": "rifle",
+        "pitch": 1.28,
+        "gain": 0.9
+      },
+      "synthSound": {
+        "pitch": 0.9,
+        "length": 0.12,
+        "weight": 0.85
+      },
+      "attachments": {
+        "muzzle": [
+          "comp",
+          "brake"
+        ],
+        "barrel": [
+          "long",
+          "heavy"
+        ],
+        "under": [
+          "fore",
+          "laser",
+          "bipod"
+        ],
+        "optic": [
+          "reflex",
+          "match",
+          "scope"
+        ],
+        "mag": [
+          "ext",
+          "pair",
+          "drum"
+        ],
+        "stock": [
+          "pad",
+          "mark"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.3,
+        "br": 0.012,
+        "body": [
+          0.04,
+          0.065,
+          0.3
+        ],
+        "stock": 0.26,
+        "mag": [
+          0.024,
+          0.15,
+          0.05,
+          -0.03,
+          0.22
+        ],
+        "fore": 0.2,
+        "sight": 1,
+        "col": "#26282c"
+      }
+    },
+    "battle": {
+      "name": "AK-47",
+      "slot": "p",
+      "slotName": "Main weapon",
+      "kind": "bullet",
+      "class": "Rifle",
+      "damage": 36,
+      "pellets": 1,
+      "rate": 0.2,
+      "automatic": false,
+      "magazine": 20,
+      "reload": 2.1,
+      "reloadEffective": 1.365,
+      "spread": 0.008,
+      "range": 130,
+      "rangeIsDefault": true,
+      "adsZoom": 0.45,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": false,
+      "status": {
+        "bleed": {
+          "addPerHit": "dmg*0.06+0.6",
+          "cap": 14,
+          "seconds": 4,
+          "tickInterval": 0.5,
+          "tickDamage": "bleed*0.5",
+          "notOn": "undead monsters and the Rig"
+        }
+      },
+      "shotSample": {
+        "sample": "rifle",
+        "pitch": 1.08,
+        "gain": 1
+      },
+      "synthSound": {
+        "pitch": 0.75,
+        "length": 0.16,
+        "weight": 1.1
+      },
+      "attachments": {
+        "muzzle": [
+          "comp",
+          "brake"
+        ],
+        "barrel": [
+          "long",
+          "heavy"
+        ],
+        "under": [
+          "fore",
+          "laser",
+          "bipod"
+        ],
+        "optic": [
+          "reflex",
+          "match",
+          "scope"
+        ],
+        "mag": [
+          "ext",
+          "pair",
+          "drum"
+        ],
+        "stock": [
+          "pad",
+          "mark"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.42,
+        "br": 0.013,
+        "body": [
+          0.042,
+          0.065,
+          0.34
+        ],
+        "stock": 0.3,
+        "mag": [
+          0.026,
+          0.12,
+          0.06,
+          -0.03,
+          0.05
+        ],
+        "fore": 0.26,
+        "sight": 2,
+        "col": "#5a3f28",
+        "metal": "#2a2c30"
+      }
+    },
+    "lever": {
+      "name": "Mosin rifle",
+      "slot": "p",
+      "slotName": "Main weapon",
+      "kind": "bullet",
+      "class": "Rifle",
+      "damage": 55,
+      "pellets": 1,
+      "rate": 0.55,
+      "automatic": false,
+      "magazine": 7,
+      "reload": 2.4,
+      "reloadEffective": 1.56,
+      "spread": 0.007,
+      "range": 130,
+      "rangeIsDefault": true,
+      "adsZoom": 0.55,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": true,
+      "status": {
+        "bleed": {
+          "addPerHit": "dmg*0.06+0.6",
+          "cap": 14,
+          "seconds": 4,
+          "tickInterval": 0.5,
+          "tickDamage": "bleed*0.5",
+          "notOn": "undead monsters and the Rig"
+        }
+      },
+      "shotSample": {
+        "sample": "rifle",
+        "pitch": 0.9,
+        "gain": 1.05
+      },
+      "synthSound": {
+        "pitch": 0.65,
+        "length": 0.2,
+        "weight": 1.2
+      },
+      "attachments": {
+        "muzzle": [
+          "comp",
+          "brake"
+        ],
+        "barrel": [
+          "long",
+          "heavy"
+        ],
+        "under": [
+          "fore",
+          "laser",
+          "bipod"
+        ],
+        "optic": [],
+        "mag": [],
+        "stock": [
+          "pad",
+          "mark"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.5,
+        "br": 0.012,
+        "body": [
+          0.034,
+          0.055,
+          0.2
+        ],
+        "stock": 0.3,
+        "fore": 0.3,
+        "loop": 1,
+        "sight": 3,
+        "col": "#6b4526",
+        "metal": "#44464a"
+      }
+    },
+    "bolt": {
+      "name": "Sniper rifle",
+      "slot": "p",
+      "slotName": "Main weapon",
+      "kind": "bullet",
+      "class": "Sniper rifle",
+      "damage": 96,
+      "pellets": 1,
+      "rate": 1.1,
+      "automatic": false,
+      "magazine": 5,
+      "reload": 2.6,
+      "reloadEffective": 1.69,
+      "spread": 0.001,
+      "range": 130,
+      "rangeIsDefault": true,
+      "adsZoom": 0.22,
+      "headMultiplier": 2.2,
+      "headMultiplierIsDefault": false,
+      "scopedByDefault": true,
+      "status": {
+        "bleed": {
+          "addPerHit": "dmg*0.06+0.6",
+          "cap": 14,
+          "seconds": 4,
+          "tickInterval": 0.5,
+          "tickDamage": "bleed*0.5",
+          "notOn": "undead monsters and the Rig"
+        }
+      },
+      "shotSample": {
+        "sample": "rifle",
+        "pitch": 0.74,
+        "gain": 1.2
+      },
+      "synthSound": {
+        "pitch": 0.45,
+        "length": 0.4,
+        "weight": 1.7
+      },
+      "attachments": {
+        "muzzle": [
+          "comp",
+          "brake"
+        ],
+        "barrel": [
+          "long",
+          "heavy"
+        ],
+        "under": [
+          "fore",
+          "laser",
+          "bipod"
+        ],
+        "optic": [],
+        "mag": [],
+        "stock": [
+          "pad",
+          "mark"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.6,
+        "br": 0.013,
+        "body": [
+          0.04,
+          0.06,
+          0.3
+        ],
+        "stock": 0.32,
+        "fore": 0.3,
+        "sight": 3,
+        "col": "#4b3a2a",
+        "metal": "#1f2124"
+      }
+    },
+    "pump": {
+      "name": "Pump shotgun",
+      "slot": "p",
+      "slotName": "Main weapon",
+      "kind": "bullet",
+      "class": "Shotgun",
+      "damage": 10,
+      "pellets": 9,
+      "rate": 0.8,
+      "automatic": false,
+      "magazine": 6,
+      "reload": 2.6,
+      "reloadEffective": 1.69,
+      "spread": 0.075,
+      "range": 40,
+      "rangeIsDefault": false,
+      "adsZoom": 0.85,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": false,
+      "status": {
+        "bleed": {
+          "addPerHit": "dmg*0.06+0.6",
+          "cap": 14,
+          "seconds": 4,
+          "tickInterval": 0.5,
+          "tickDamage": "bleed*0.5",
+          "notOn": "undead monsters and the Rig"
+        }
+      },
+      "shotSample": {
+        "sample": "powder",
+        "pitch": 0.72,
+        "gain": 1.25
+      },
+      "synthSound": {
+        "pitch": 0.5,
+        "length": 0.32,
+        "weight": 1.6
+      },
+      "attachments": {
+        "muzzle": [
+          "choke",
+          "brake"
+        ],
+        "barrel": [
+          "long",
+          "heavy"
+        ],
+        "under": [
+          "fore",
+          "laser"
+        ],
+        "optic": [
+          "reflex",
+          "match"
+        ],
+        "mag": [],
+        "stock": [
+          "pad",
+          "mark"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.46,
+        "br": 0.017,
+        "body": [
+          0.045,
+          0.06,
+          0.26
+        ],
+        "stock": 0.3,
+        "pump": 1,
+        "col": "#2a2c30",
+        "grip": "#6b4526"
+      }
+    },
+    "autoshot": {
+      "name": "Auto shotgun",
+      "slot": "p",
+      "slotName": "Main weapon",
+      "kind": "bullet",
+      "class": "Shotgun",
+      "damage": 8,
+      "pellets": 7,
+      "rate": 0.27,
+      "automatic": true,
+      "magazine": 8,
+      "reload": 2.5,
+      "reloadEffective": 1.625,
+      "spread": 0.085,
+      "range": 36,
+      "rangeIsDefault": false,
+      "adsZoom": 0.85,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": false,
+      "status": {
+        "bleed": {
+          "addPerHit": "dmg*0.06+0.6",
+          "cap": 14,
+          "seconds": 4,
+          "tickInterval": 0.5,
+          "tickDamage": "bleed*0.5",
+          "notOn": "undead monsters and the Rig"
+        }
+      },
+      "shotSample": {
+        "sample": "powder",
+        "pitch": 0.82,
+        "gain": 1.1
+      },
+      "synthSound": {
+        "pitch": 0.55,
+        "length": 0.26,
+        "weight": 1.4
+      },
+      "attachments": {
+        "muzzle": [
+          "choke",
+          "brake"
+        ],
+        "barrel": [
+          "long",
+          "heavy"
+        ],
+        "under": [
+          "fore",
+          "laser"
+        ],
+        "optic": [
+          "reflex",
+          "match"
+        ],
+        "mag": [
+          "ext",
+          "pair",
+          "drum"
+        ],
+        "stock": [
+          "pad",
+          "mark"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.4,
+        "br": 0.017,
+        "body": [
+          0.05,
+          0.07,
+          0.3
+        ],
+        "stock": 0.28,
+        "drum": 0.06,
+        "fore": 0.18,
+        "col": "#2e3034"
+      }
+    },
+    "lmg": {
+      "name": "Suomi KP",
+      "slot": "p",
+      "slotName": "Main weapon",
+      "kind": "bullet",
+      "class": "Assault rifle",
+      "damage": 19,
+      "pellets": 1,
+      "rate": 0.085,
+      "automatic": true,
+      "magazine": 80,
+      "reload": 4,
+      "reloadEffective": 2.6,
+      "spread": 0.022,
+      "range": 130,
+      "rangeIsDefault": true,
+      "adsZoom": 0.6,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": false,
+      "status": {
+        "bleed": {
+          "addPerHit": "dmg*0.06+0.6",
+          "cap": 14,
+          "seconds": 4,
+          "tickInterval": 0.5,
+          "tickDamage": "bleed*0.5",
+          "notOn": "undead monsters and the Rig"
+        }
+      },
+      "shotSample": {
+        "sample": "rifle",
+        "pitch": 1.15,
+        "gain": 0.95
+      },
+      "synthSound": {
+        "pitch": 0.8,
+        "length": 0.13,
+        "weight": 1
+      },
+      "attachments": {
+        "muzzle": [
+          "comp",
+          "brake"
+        ],
+        "barrel": [
+          "long",
+          "heavy"
+        ],
+        "under": [
+          "fore",
+          "laser",
+          "bipod"
+        ],
+        "optic": [
+          "reflex",
+          "match",
+          "scope"
+        ],
+        "mag": [
+          "ext",
+          "pair",
+          "drum"
+        ],
+        "stock": [
+          "pad",
+          "mark"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.5,
+        "br": 0.016,
+        "body": [
+          0.05,
+          0.08,
+          0.36
+        ],
+        "stock": 0.28,
+        "boxmag": 1,
+        "fore": 0.24,
+        "bipod": 1,
+        "col": "#2b2e2a"
+      }
+    },
+    "minigun": {
+      "name": "Rotary gun",
+      "slot": "p",
+      "slotName": "Main weapon",
+      "kind": "bullet",
+      "class": "Sub-machine gun",
+      "damage": 11,
+      "pellets": 1,
+      "rate": 0.04,
+      "automatic": true,
+      "magazine": 160,
+      "reload": 4.5,
+      "reloadEffective": 2.925,
+      "spread": 0.04,
+      "range": 130,
+      "rangeIsDefault": true,
+      "adsZoom": 0.9,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": false,
+      "status": {
+        "bleed": {
+          "addPerHit": "dmg*0.06+0.6",
+          "cap": 14,
+          "seconds": 4,
+          "tickInterval": 0.5,
+          "tickDamage": "bleed*0.5",
+          "notOn": "undead monsters and the Rig"
+        }
+      },
+      "shotSample": {
+        "sample": "pistol",
+        "pitch": 0.95,
+        "gain": 0.7
+      },
+      "synthSound": {
+        "pitch": 1.05,
+        "length": 0.07,
+        "weight": 0.6
+      },
+      "attachments": {
+        "muzzle": [],
+        "barrel": [],
+        "under": [
+          "fore",
+          "laser",
+          "bipod"
+        ],
+        "optic": [
+          "reflex",
+          "match"
+        ],
+        "mag": [],
+        "stock": [
+          "pad",
+          "mark"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.5,
+        "br": 0.01,
+        "multi": 1,
+        "body": [
+          0.09,
+          0.1,
+          0.3
+        ],
+        "boxmag": 1,
+        "col": "#3a3d42"
+      }
+    },
+    "rocket": {
+      "name": "Rocket launcher",
+      "slot": "p",
+      "slotName": "Main weapon",
+      "kind": "rocket",
+      "class": "Launcher",
+      "damage": 115,
+      "pellets": 1,
+      "rate": 1.2,
+      "automatic": false,
+      "magazine": 1,
+      "reload": 2.4,
+      "reloadEffective": 1.56,
+      "adsZoom": 0.7,
+      "scopedByDefault": false,
+      "projectileSpeed": 26,
+      "splashRadius": 4.2,
+      "projectileLifetime": 6,
+      "status": null,
+      "synthSound": {
+        "pitch": 0.35,
+        "length": 0.5,
+        "weight": 1.6
+      },
+      "attachments": {
+        "muzzle": [],
+        "barrel": [],
+        "under": [],
+        "optic": [
+          "reflex",
+          "match",
+          "scope"
+        ],
+        "mag": [],
+        "stock": [],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.7,
+        "br": 0.045,
+        "tube": 1,
+        "body": [
+          0.05,
+          0.05,
+          0.2
+        ],
+        "sight": 1,
+        "col": "#3d4a35"
+      }
+    },
+    "nade": {
+      "name": "Grenade launcher",
+      "slot": "p",
+      "slotName": "Main weapon",
+      "kind": "nade",
+      "class": "Launcher",
+      "damage": 90,
+      "pellets": 1,
+      "rate": 0.75,
+      "automatic": false,
+      "magazine": 4,
+      "reload": 3,
+      "reloadEffective": 1.95,
+      "adsZoom": 0.85,
+      "scopedByDefault": false,
+      "projectileSpeed": 17,
+      "splashRadius": 3.6,
+      "projectileUpKick": 3.5,
+      "projectileGravity": 9.8,
+      "projectileLifetime": 6,
+      "status": null,
+      "synthSound": {
+        "pitch": 0.4,
+        "length": 0.3,
+        "weight": 1.2
+      },
+      "attachments": {
+        "muzzle": [],
+        "barrel": [],
+        "under": [
+          "fore",
+          "bipod"
+        ],
+        "optic": [
+          "reflex",
+          "match"
+        ],
+        "mag": [],
+        "stock": [
+          "pad",
+          "mark"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.26,
+        "br": 0.032,
+        "body": [
+          0.05,
+          0.07,
+          0.24
+        ],
+        "stock": 0.26,
+        "drum": 0.07,
+        "col": "#3a3c40"
+      }
+    },
+    "plasma": {
+      "name": "Plasma rifle",
+      "slot": "p",
+      "slotName": "Main weapon",
+      "kind": "energy",
+      "class": "Energy weapon",
+      "damage": 17,
+      "pellets": 1,
+      "rate": 0.09,
+      "automatic": true,
+      "magazine": 50,
+      "reload": 2.2,
+      "reloadEffective": 1.43,
+      "spread": 0.012,
+      "range": 130,
+      "rangeIsDefault": true,
+      "adsZoom": 0.65,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": false,
+      "tint": "#c79bff",
+      "status": null,
+      "attachments": {
+        "muzzle": [],
+        "barrel": [],
+        "under": [
+          "fore",
+          "laser",
+          "bipod"
+        ],
+        "optic": [
+          "reflex",
+          "match",
+          "scope"
+        ],
+        "mag": [],
+        "stock": [
+          "pad",
+          "mark"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.34,
+        "br": 0.02,
+        "body": [
+          0.05,
+          0.08,
+          0.32
+        ],
+        "stock": 0.24,
+        "coil": "#c79bff",
+        "fore": 0.2,
+        "col": "#39314a"
+      }
+    },
+    "rail": {
+      "name": "Rail rifle",
+      "slot": "p",
+      "slotName": "Main weapon",
+      "kind": "energy",
+      "class": "Energy weapon",
+      "damage": 125,
+      "pellets": 1,
+      "rate": 1.5,
+      "automatic": false,
+      "magazine": 3,
+      "reload": 3,
+      "reloadEffective": 1.95,
+      "spread": 0,
+      "range": 130,
+      "rangeIsDefault": true,
+      "adsZoom": 0.3,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": true,
+      "tint": "#7fd4ff",
+      "status": null,
+      "attachments": {
+        "muzzle": [],
+        "barrel": [],
+        "under": [
+          "fore",
+          "laser",
+          "bipod"
+        ],
+        "optic": [],
+        "mag": [],
+        "stock": [
+          "pad",
+          "mark"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.62,
+        "br": 0.018,
+        "body": [
+          0.05,
+          0.07,
+          0.34
+        ],
+        "stock": 0.3,
+        "coil": "#7fd4ff",
+        "rails": 1,
+        "sight": 3,
+        "col": "#24303a"
+      }
+    },
+    "crossbow": {
+      "name": "Crossbow",
+      "slot": "p",
+      "slotName": "Main weapon",
+      "kind": "bullet",
+      "class": "Rifle",
+      "damage": 72,
+      "pellets": 1,
+      "rate": 0.3,
+      "automatic": false,
+      "magazine": 1,
+      "reload": 1.5,
+      "reloadEffective": 0.975,
+      "spread": 0.003,
+      "range": 130,
+      "rangeIsDefault": true,
+      "adsZoom": 0.5,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": false,
+      "quiet": true,
+      "status": {
+        "bleed": {
+          "addPerHit": "dmg*0.06+0.6",
+          "cap": 14,
+          "seconds": 4,
+          "tickInterval": 0.5,
+          "tickDamage": "bleed*0.5",
+          "notOn": "undead monsters and the Rig"
+        }
+      },
+      "attachments": {
+        "muzzle": [],
+        "barrel": [],
+        "under": [
+          "fore",
+          "laser",
+          "bipod"
+        ],
+        "optic": [
+          "reflex",
+          "match"
+        ],
+        "mag": [],
+        "stock": [
+          "pad",
+          "mark"
+        ],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.4,
+        "br": 0.008,
+        "body": [
+          0.035,
+          0.045,
+          0.36
+        ],
+        "stock": 0.26,
+        "bow": 1,
+        "col": "#5a3f28",
+        "metal": "#2a2c30"
+      }
+    },
+    "flame": {
+      "name": "Flame thrower",
+      "slot": "p",
+      "slotName": "Main weapon",
+      "kind": "flame",
+      "class": "Flame",
+      "damage": 5,
+      "pellets": 1,
+      "rate": 0.05,
+      "automatic": true,
+      "magazine": 120,
+      "reload": 3.5,
+      "reloadEffective": 2.275,
+      "spread": 0.09,
+      "range": 9,
+      "rangeIsDefault": false,
+      "adsZoom": 0.95,
+      "headMultiplier": 2,
+      "headMultiplierIsDefault": true,
+      "scopedByDefault": false,
+      "tint": "#ff8a3c",
+      "status": {
+        "burnVisualSeconds": 2.2,
+        "burnDealsDamage": false
+      },
+      "attachments": {
+        "muzzle": [],
+        "barrel": [],
+        "under": [],
+        "optic": [
+          "reflex",
+          "match",
+          "scope"
+        ],
+        "mag": [],
+        "stock": [],
+        "ammo": [
+          "hollow",
+          "silver",
+          "gold"
+        ]
+      },
+      "model": {
+        "len": 0.4,
+        "br": 0.02,
+        "body": [
+          0.05,
+          0.06,
+          0.26
+        ],
+        "tank": 1,
+        "fore": 0.16,
+        "col": "#4a4038"
+      }
+    },
+    "claw": {
+      "name": "Combat knife",
+      "slot": "m",
+      "slotName": "Blade or tool",
+      "kind": "melee",
+      "class": "Blade or tool",
+      "damage": 62,
+      "pellets": 1,
+      "rate": 0.5,
+      "automatic": false,
+      "reach": 2.2,
+      "status": null,
+      "attachments": {
+        "edge": [
+          "honed",
+          "serr"
+        ],
+        "hilt": [
+          "wrap",
+          "weight"
+        ],
+        "metal": [
+          "silvm",
+          "goldm"
+        ]
+      },
+      "model": "claw"
+    },
+    "sword": {
+      "name": "Tyler's sword",
+      "slot": "m",
+      "slotName": "Blade or tool",
+      "kind": "melee",
+      "class": "Blade or tool",
+      "damage": 78,
+      "pellets": 1,
+      "rate": 0.7,
+      "automatic": false,
+      "reach": 2.9,
+      "status": null,
+      "attachments": {
+        "edge": [
+          "honed",
+          "serr"
+        ],
+        "hilt": [
+          "wrap",
+          "weight"
+        ],
+        "metal": [
+          "silvm",
+          "goldm"
+        ]
+      },
+      "model": "sword"
+    },
+    "maul": {
+      "name": "Sledgehammer",
+      "slot": "m",
+      "slotName": "Blade or tool",
+      "kind": "melee",
+      "class": "Blade or tool",
+      "damage": 110,
+      "pellets": 1,
+      "rate": 1.05,
+      "automatic": false,
+      "reach": 2.5,
+      "status": null,
+      "attachments": {
+        "edge": [
+          "honed",
+          "serr"
+        ],
+        "hilt": [
+          "wrap",
+          "weight"
+        ],
+        "metal": [
+          "silvm",
+          "goldm"
+        ]
+      },
+      "model": "maul"
+    },
+    "trowel": {
+      "name": "Spade",
+      "slot": "m",
+      "slotName": "Blade or tool",
+      "kind": "melee",
+      "class": "Blade or tool",
+      "damage": 40,
+      "pellets": 1,
+      "rate": 0.32,
+      "automatic": false,
+      "reach": 1.9,
+      "status": null,
+      "attachments": {
+        "edge": [
+          "honed",
+          "serr"
+        ],
+        "hilt": [
+          "wrap",
+          "weight"
+        ],
+        "metal": [
+          "silvm",
+          "goldm"
+        ]
+      },
+      "model": "trowel"
+    }
+  }
+}

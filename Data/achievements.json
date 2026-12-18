@@ -1,0 +1,147 @@
+{
+  "_source": "src/main.js:9489-9496",
+  "stats": "PROF.* is the lifetime record (kills, bees, foes, games, rigs, honey, forged, eggs, xp); BEST.* are personal bests (wave, streak, rig = seconds to kill the Rig, slain)",
+  "achievements": {
+    "first": {
+      "name": "First light",
+      "description": "Fell your first monster",
+      "condition": {
+        "stat": "PROF.kills",
+        "op": ">=",
+        "value": 1
+      },
+      "conditionSource": "() => PROF.kills >= 1"
+    },
+    "hundred": {
+      "name": "Tyler of the woods",
+      "description": "Fell 100 monsters",
+      "condition": {
+        "stat": "PROF.kills",
+        "op": ">=",
+        "value": 100
+      },
+      "conditionSource": "() => PROF.kills >= 100"
+    },
+    "thousand": {
+      "name": "The long watch",
+      "description": "Fell 1,000 monsters",
+      "condition": {
+        "stat": "PROF.kills",
+        "op": ">=",
+        "value": 1000
+      },
+      "conditionSource": "() => PROF.kills >= 1000"
+    },
+    "bees": {
+      "name": "Beekeeper",
+      "description": "Swat 50 bees",
+      "condition": {
+        "stat": "PROF.bees",
+        "op": ">=",
+        "value": 50
+      },
+      "conditionSource": "() => PROF.bees >= 50"
+    },
+    "streak": {
+      "name": "Unstoppable",
+      "description": "A streak of six",
+      "condition": {
+        "stat": "BEST.streak",
+        "op": ">=",
+        "value": 6
+      },
+      "conditionSource": "() => (BEST.streak || 0) >= 6"
+    },
+    "wave5": {
+      "name": "Holding the door",
+      "description": "Reach wave 5 in Survival",
+      "condition": {
+        "stat": "BEST.wave",
+        "op": ">=",
+        "value": 5
+      },
+      "conditionSource": "() => (BEST.wave || 0) >= 5"
+    },
+    "wave10": {
+      "name": "The long night",
+      "description": "Reach wave 10 in Survival",
+      "condition": {
+        "stat": "BEST.wave",
+        "op": ">=",
+        "value": 10
+      },
+      "conditionSource": "() => (BEST.wave || 0) >= 10"
+    },
+    "rig": {
+      "name": "Eyes shut",
+      "description": "Silence the Rig",
+      "condition": {
+        "stat": "PROF.rigs",
+        "op": ">=",
+        "value": 1
+      },
+      "conditionSource": "() => PROF.rigs >= 1"
+    },
+    "rigfast": {
+      "name": "Before it could speak",
+      "description": "Silence the Rig in under 90 seconds",
+      "condition": {
+        "stat": "BEST.rig",
+        "op": "<",
+        "value": 90,
+        "note": "seconds, and > 0"
+      },
+      "conditionSource": "() => BEST.rig > 0 && BEST.rig < 90"
+    },
+    "forge": {
+      "name": "The perfect ashlar",
+      "description": "Perfect a weapon at the forge",
+      "condition": {
+        "stat": "PROF.forged",
+        "op": ">=",
+        "value": 1
+      },
+      "conditionSource": "() => PROF.forged >= 1"
+    },
+    "egg": {
+      "name": "The serpent's favour",
+      "description": "Draw from the egg ten times",
+      "condition": {
+        "stat": "PROF.eggs",
+        "op": ">=",
+        "value": 10
+      },
+      "conditionSource": "() => PROF.eggs >= 10"
+    },
+    "honey": {
+      "name": "Sweet tooth",
+      "description": "Eat ten jars of honey",
+      "condition": {
+        "stat": "PROF.honey",
+        "op": ">=",
+        "value": 10
+      },
+      "conditionSource": "() => PROF.honey >= 10"
+    },
+    "duel": {
+      "name": "Worthy opponent",
+      "description": "Best another player ten times",
+      "condition": {
+        "stat": "PROF.foes",
+        "op": ">=",
+        "value": 10
+      },
+      "conditionSource": "() => PROF.foes >= 10"
+    },
+    "top": {
+      "name": "Sovereign",
+      "description": "Reach the thirty-third degree",
+      "condition": {
+        "stat": "degree",
+        "op": ">=",
+        "value": 33
+      },
+      "conditionSource": "() => rankOf(PROF.xp) >= 33"
+    }
+  }
+}

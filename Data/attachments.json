@@ -1,0 +1,900 @@
+{
+  "_source": {
+    "table": "src/main.js:4894-4942",
+    "attFx": "src/main.js:4970-4970",
+    "attOn": "src/main.js:4952-4952",
+    "useScope": "src/main.js:4965-4965"
+  },
+  "_units": {
+    "forgeLevel": "the attachment is fitted only once the weapon has been through the forge this many times in the current game",
+    "fx": "multipliers, multiplied together across fitted attachments (1 when absent): dmg, spread (all stances), hip (hip spread), ads (aimed spread), kick (view climb), rate (time between shots), mag, rel (reload time), range, reach (blade), zoom (ADS FOV)",
+    "energyName": "name shown instead when the weapon has a kind (energy/flame/launcher)"
+  },
+  "slots": {
+    "gun": [
+      [
+        "muzzle",
+        "Muzzle"
+      ],
+      [
+        "barrel",
+        "Barrel"
+      ],
+      [
+        "under",
+        "Underbarrel"
+      ],
+      [
+        "optic",
+        "Optic"
+      ],
+      [
+        "mag",
+        "Magazine"
+      ],
+      [
+        "stock",
+        "Stock"
+      ],
+      [
+        "ammo",
+        "Rounds"
+      ]
+    ],
+    "blade": [
+      [
+        "edge",
+        "Edge"
+      ],
+      [
+        "hilt",
+        "Grip"
+      ],
+      [
+        "metal",
+        "Metal"
+      ]
+    ]
+  },
+  "compatibility": {
+    "boxMagazines": [
+      "pistol",
+      "revolver",
+      "mpistol",
+      "ray",
+      "smg",
+      "carbine",
+      "battle",
+      "lmg",
+      "autoshot"
+    ],
+    "tubeMuzzles": [
+      "sawn",
+      "pump",
+      "autoshot"
+    ],
+    "bodyMounts": [
+      "smg",
+      "carbine",
+      "battle",
+      "lever",
+      "bolt",
+      "pump",
+      "autoshot",
+      "lmg",
+      "plasma",
+      "rail",
+      "crossbow",
+      "minigun",
+      "nade"
+    ],
+    "attForSource": "function attFor(key, slot) { const d = GUNS[key]; if (slot==='mag' && !BOX_MAGS.has(key)) return []; if (slot==='barrel' && !TUBE_MUZZLES.has(key) && (d.kind || d.m?.bow || d.m?.multi || d.m?.flare)) return []; if ((slot==='under' || slot==='stock') && d.slot==='p' && !BODY_MOUNTS.has(key)) return []; if (slot==='under' && d.slot==='s' && ['flint','sawn'].includes(key)) return []; if (slot==='optic' && d.m?.sight===3) return []; return Object.keys(ATT).filter(id=>ATT[id].slot===slot && (!ATT[id].fits || ATT[id].fits(d)) && !(id==='drum' && d.slot==='s') && !(id==='scope' && ['minigun','nade','crossbow'].includes(key)) && !(id==='comp' && (d.m?.bow || d.m?.multi || d.m?.flare)) && !(id==='brake' && (d.m?.bow || d.m?.multi || d.m?.flare || d.m?.twin))); }"
+  },
+  "scopeRule": "the scope view is used when the weapon model has sight === 3 (bolt, lever, rail) or the telescopic sight is chosen and forged in",
+  "attachments": {
+    "comp": {
+      "name": "Compensator",
+      "energyName": null,
+      "slot": "muzzle",
+      "slotName": "Muzzle",
+      "forgeLevel": 1,
+      "line": "Less climb, tighter groups",
+      "fx": {
+        "spread": 0.85,
+        "kick": 0.7
+      },
+      "fitsRule": "(d) => !d.pellets && !d.kind",
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "lmg"
+      ]
+    },
+    "choke": {
+      "name": "Full choke",
+      "energyName": null,
+      "slot": "muzzle",
+      "slotName": "Muzzle",
+      "forgeLevel": 1,
+      "line": "Pellets held together, reach farther",
+      "fx": {
+        "spread": 0.65,
+        "range": 1.3
+      },
+      "fitsRule": "(d) => !!d.pellets",
+      "weapons": [
+        "sawn",
+        "pump",
+        "autoshot"
+      ]
+    },
+    "brake": {
+      "name": "Muzzle brake",
+      "energyName": null,
+      "slot": "muzzle",
+      "slotName": "Muzzle",
+      "forgeLevel": 4,
+      "line": "Barely climbs, hits a little harder",
+      "fx": {
+        "kick": 0.45,
+        "dmg": 1.05
+      },
+      "fitsRule": "(d) => !d.kind",
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "pump",
+        "autoshot",
+        "lmg"
+      ]
+    },
+    "long": {
+      "name": "Long barrel",
+      "energyName": null,
+      "slot": "barrel",
+      "slotName": "Barrel",
+      "forgeLevel": 2,
+      "line": "More reach and punch",
+      "fx": {
+        "range": 1.35,
+        "dmg": 1.08,
+        "spread": 0.9
+      },
+      "fitsRule": null,
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "sawn",
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "pump",
+        "autoshot",
+        "lmg"
+      ]
+    },
+    "heavy": {
+      "name": "Heavy barrel",
+      "energyName": null,
+      "slot": "barrel",
+      "slotName": "Barrel",
+      "forgeLevel": 6,
+      "line": "Hits much harder, a touch slower",
+      "fx": {
+        "dmg": 1.2,
+        "spread": 0.85,
+        "rate": 1.06
+      },
+      "fitsRule": null,
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "sawn",
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "pump",
+        "autoshot",
+        "lmg"
+      ]
+    },
+    "ext": {
+      "name": "Extended magazine",
+      "energyName": null,
+      "slot": "mag",
+      "slotName": "Magazine",
+      "forgeLevel": 2,
+      "line": "Four in ten more rounds",
+      "fx": {
+        "mag": 1.4
+      },
+      "fitsRule": "(d) => d.mag >= 4",
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "ray",
+        "smg",
+        "carbine",
+        "battle",
+        "autoshot",
+        "lmg"
+      ]
+    },
+    "pair": {
+      "name": "Coupled magazines",
+      "energyName": null,
+      "slot": "mag",
+      "slotName": "Magazine",
+      "forgeLevel": 3,
+      "line": "Reloads in two thirds the time",
+      "fx": {
+        "rel": 0.66
+      },
+      "fitsRule": "(d) => d.mag >= 4",
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "ray",
+        "smg",
+        "carbine",
+        "battle",
+        "autoshot",
+        "lmg"
+      ]
+    },
+    "drum": {
+      "name": "Drum",
+      "energyName": null,
+      "slot": "mag",
+      "slotName": "Magazine",
+      "forgeLevel": 7,
+      "line": "Twice the rounds, slower to change",
+      "fx": {
+        "mag": 2,
+        "rel": 1.2
+      },
+      "fitsRule": "(d) => d.mag >= 8",
+      "weapons": [
+        "smg",
+        "carbine",
+        "battle",
+        "autoshot",
+        "lmg"
+      ]
+    },
+    "fore": {
+      "name": "Foregrip",
+      "energyName": null,
+      "slot": "under",
+      "slotName": "Underbarrel",
+      "forgeLevel": 3,
+      "line": "Steadier from the hip",
+      "fx": {
+        "hip": 0.7,
+        "kick": 0.85
+      },
+      "fitsRule": null,
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "ray",
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "pump",
+        "autoshot",
+        "lmg",
+        "minigun",
+        "nade",
+        "plasma",
+        "rail",
+        "crossbow",
+        "claw",
+        "sword",
+        "maul",
+        "trowel"
+      ]
+    },
+    "laser": {
+      "name": "Laser sight",
+      "energyName": null,
+      "slot": "under",
+      "slotName": "Underbarrel",
+      "forgeLevel": 4,
+      "line": "Shots from the hip land close",
+      "fx": {
+        "hip": 0.55
+      },
+      "fitsRule": "(d) => !d.kind || d.kind === 'energy'",
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "ray",
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "pump",
+        "autoshot",
+        "lmg",
+        "minigun",
+        "plasma",
+        "rail",
+        "crossbow"
+      ]
+    },
+    "bipod": {
+      "name": "Folding bipod",
+      "energyName": null,
+      "slot": "under",
+      "slotName": "Underbarrel",
+      "forgeLevel": 7,
+      "line": "Hardly climbs at all",
+      "fx": {
+        "kick": 0.5,
+        "spread": 0.9
+      },
+      "fitsRule": "(d) => d.slot === 'p' && !d.pellets",
+      "weapons": [
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "lmg",
+        "minigun",
+        "nade",
+        "plasma",
+        "rail",
+        "crossbow"
+      ]
+    },
+    "reflex": {
+      "name": "Reflex sight",
+      "energyName": null,
+      "slot": "optic",
+      "slotName": "Optic",
+      "forgeLevel": 2,
+      "line": "Quicker on target down the sights",
+      "fx": {
+        "ads": 0.7
+      },
+      "fitsRule": null,
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "sawn",
+        "ray",
+        "flint",
+        "smg",
+        "carbine",
+        "battle",
+        "pump",
+        "autoshot",
+        "lmg",
+        "minigun",
+        "rocket",
+        "nade",
+        "plasma",
+        "crossbow",
+        "flame",
+        "claw",
+        "sword",
+        "maul",
+        "trowel"
+      ]
+    },
+    "match": {
+      "name": "Match sights",
+      "energyName": null,
+      "slot": "optic",
+      "slotName": "Optic",
+      "forgeLevel": 5,
+      "line": "Dead on down the sights",
+      "fx": {
+        "ads": 0.5
+      },
+      "fitsRule": null,
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "sawn",
+        "ray",
+        "flint",
+        "smg",
+        "carbine",
+        "battle",
+        "pump",
+        "autoshot",
+        "lmg",
+        "minigun",
+        "rocket",
+        "nade",
+        "plasma",
+        "crossbow",
+        "flame",
+        "claw",
+        "sword",
+        "maul",
+        "trowel"
+      ]
+    },
+    "scope": {
+      "name": "Telescopic sight",
+      "energyName": null,
+      "slot": "optic",
+      "slotName": "Optic",
+      "forgeLevel": 6,
+      "line": "Twice the magnification, steadier",
+      "fx": {
+        "zoom": 0.6,
+        "ads": 0.6
+      },
+      "fitsRule": "(d) => d.slot === 'p' && !d.pellets && (!d.m || d.m.sight !== 3)",
+      "weapons": [
+        "smg",
+        "carbine",
+        "battle",
+        "lmg",
+        "rocket",
+        "plasma",
+        "flame"
+      ]
+    },
+    "pad": {
+      "name": "Padded stock",
+      "energyName": null,
+      "slot": "stock",
+      "slotName": "Stock",
+      "forgeLevel": 3,
+      "line": "Soaks up the kick",
+      "fx": {
+        "kick": 0.75
+      },
+      "fitsRule": "(d) => d.slot === 'p'",
+      "weapons": [
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "pump",
+        "autoshot",
+        "lmg",
+        "minigun",
+        "nade",
+        "plasma",
+        "rail",
+        "crossbow"
+      ]
+    },
+    "mark": {
+      "name": "Marksman stock",
+      "energyName": null,
+      "slot": "stock",
+      "slotName": "Stock",
+      "forgeLevel": 6,
+      "line": "Tighter in every stance",
+      "fx": {
+        "spread": 0.85,
+        "ads": 0.85
+      },
+      "fitsRule": "(d) => d.slot === 'p'",
+      "weapons": [
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "pump",
+        "autoshot",
+        "lmg",
+        "minigun",
+        "nade",
+        "plasma",
+        "rail",
+        "crossbow"
+      ]
+    },
+    "brace": {
+      "name": "Pistol brace",
+      "energyName": null,
+      "slot": "stock",
+      "slotName": "Stock",
+      "forgeLevel": 4,
+      "line": "Steadier one-handed shooting",
+      "fx": {
+        "hip": 0.8,
+        "kick": 0.85
+      },
+      "fitsRule": "(d) => d.slot === 's'",
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "sawn",
+        "ray",
+        "flint"
+      ]
+    },
+    "hollow": {
+      "name": "Hollow points",
+      "energyName": "Overcharged cell",
+      "slot": "ammo",
+      "slotName": "Rounds",
+      "forgeLevel": 5,
+      "line": "More damage",
+      "fx": {
+        "dmg": 1.15
+      },
+      "fitsRule": null,
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "sawn",
+        "ray",
+        "flint",
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "pump",
+        "autoshot",
+        "lmg",
+        "minigun",
+        "rocket",
+        "nade",
+        "plasma",
+        "rail",
+        "crossbow",
+        "flame",
+        "claw",
+        "sword",
+        "maul",
+        "trowel"
+      ]
+    },
+    "silver": {
+      "name": "Silver rounds",
+      "energyName": "Ghost-light cell",
+      "slot": "ammo",
+      "slotName": "Rounds",
+      "forgeLevel": 8,
+      "line": "Bane of the dead",
+      "fx": {
+        "dmg": 1.3
+      },
+      "fitsRule": null,
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "sawn",
+        "ray",
+        "flint",
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "pump",
+        "autoshot",
+        "lmg",
+        "minigun",
+        "rocket",
+        "nade",
+        "plasma",
+        "rail",
+        "crossbow",
+        "flame",
+        "claw",
+        "sword",
+        "maul",
+        "trowel"
+      ]
+    },
+    "gold": {
+      "name": "Bentley gold rounds",
+      "energyName": "Bentley gold core",
+      "slot": "ammo",
+      "slotName": "Rounds",
+      "forgeLevel": 10,
+      "line": "The cursed gold, turned on them",
+      "fx": {
+        "dmg": 1.45
+      },
+      "fitsRule": null,
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "sawn",
+        "ray",
+        "flint",
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "pump",
+        "autoshot",
+        "lmg",
+        "minigun",
+        "rocket",
+        "nade",
+        "plasma",
+        "rail",
+        "crossbow",
+        "flame",
+        "claw",
+        "sword",
+        "maul",
+        "trowel"
+      ]
+    },
+    "honed": {
+      "name": "Honed edge",
+      "energyName": null,
+      "slot": "edge",
+      "slotName": "Edge",
+      "forgeLevel": 1,
+      "line": "Cuts deeper",
+      "fx": {
+        "dmg": 1.15
+      },
+      "fitsRule": null,
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "sawn",
+        "ray",
+        "flint",
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "pump",
+        "autoshot",
+        "lmg",
+        "minigun",
+        "rocket",
+        "nade",
+        "plasma",
+        "rail",
+        "crossbow",
+        "flame",
+        "claw",
+        "sword",
+        "maul",
+        "trowel"
+      ]
+    },
+    "serr": {
+      "name": "Serrated back",
+      "energyName": null,
+      "slot": "edge",
+      "slotName": "Edge",
+      "forgeLevel": 5,
+      "line": "Tears as it comes out",
+      "fx": {
+        "dmg": 1.3
+      },
+      "fitsRule": null,
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "sawn",
+        "ray",
+        "flint",
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "pump",
+        "autoshot",
+        "lmg",
+        "minigun",
+        "rocket",
+        "nade",
+        "plasma",
+        "rail",
+        "crossbow",
+        "flame",
+        "claw",
+        "sword",
+        "maul",
+        "trowel"
+      ]
+    },
+    "wrap": {
+      "name": "Wrapped grip",
+      "energyName": null,
+      "slot": "hilt",
+      "slotName": "Grip",
+      "forgeLevel": 2,
+      "line": "Quicker swings",
+      "fx": {
+        "rate": 0.85
+      },
+      "fitsRule": null,
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "sawn",
+        "ray",
+        "flint",
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "pump",
+        "autoshot",
+        "lmg",
+        "minigun",
+        "rocket",
+        "nade",
+        "plasma",
+        "rail",
+        "crossbow",
+        "flame",
+        "claw",
+        "sword",
+        "maul",
+        "trowel"
+      ]
+    },
+    "weight": {
+      "name": "Weighted pommel",
+      "energyName": null,
+      "slot": "hilt",
+      "slotName": "Grip",
+      "forgeLevel": 6,
+      "line": "Longer reach, heavier blows",
+      "fx": {
+        "reach": 1.25,
+        "dmg": 1.1
+      },
+      "fitsRule": null,
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "sawn",
+        "ray",
+        "flint",
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "pump",
+        "autoshot",
+        "lmg",
+        "minigun",
+        "rocket",
+        "nade",
+        "plasma",
+        "rail",
+        "crossbow",
+        "flame",
+        "claw",
+        "sword",
+        "maul",
+        "trowel"
+      ]
+    },
+    "silvm": {
+      "name": "Silvered",
+      "energyName": null,
+      "slot": "metal",
+      "slotName": "Metal",
+      "forgeLevel": 8,
+      "line": "Bane of the dead",
+      "fx": {
+        "dmg": 1.3
+      },
+      "fitsRule": null,
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "sawn",
+        "ray",
+        "flint",
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "pump",
+        "autoshot",
+        "lmg",
+        "minigun",
+        "rocket",
+        "nade",
+        "plasma",
+        "rail",
+        "crossbow",
+        "flame",
+        "claw",
+        "sword",
+        "maul",
+        "trowel"
+      ]
+    },
+    "goldm": {
+      "name": "Bentley gold",
+      "energyName": null,
+      "slot": "metal",
+      "slotName": "Metal",
+      "forgeLevel": 10,
+      "line": "The cursed gold, turned on them",
+      "fx": {
+        "dmg": 1.5
+      },
+      "fitsRule": null,
+      "weapons": [
+        "pistol",
+        "revolver",
+        "mpistol",
+        "sawn",
+        "ray",
+        "flint",
+        "smg",
+        "carbine",
+        "battle",
+        "lever",
+        "bolt",
+        "pump",
+        "autoshot",
+        "lmg",
+        "minigun",
+        "rocket",
+        "nade",
+        "plasma",
+        "rail",
+        "crossbow",
+        "flame",
+        "claw",
+        "sword",
+        "maul",
+        "trowel"
+      ]
+    }
+  }
+}

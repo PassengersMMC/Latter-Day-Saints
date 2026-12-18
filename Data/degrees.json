@@ -1,0 +1,307 @@
+{
+  "_source": {
+    "table": "src/main.js:3069-3081",
+    "bodies": "src/main.js:3068-3068",
+    "xpFormula": "src/main.js:9487-9488"
+  },
+  "xpFormula": "xpToReach(degree) = round(350 * (degree - 1)^1.75); degree 1 at 0 XP, max 33",
+  "xpSource": "every positive point award in any game (addPts) counts as XP",
+  "bodies": [
+    {
+      "index": 0,
+      "name": "Blue Lodge",
+      "colour": "#6ea8ff"
+    },
+    {
+      "index": 1,
+      "name": "Lodge of Perfection",
+      "colour": "#e8c964"
+    },
+    {
+      "index": 2,
+      "name": "Chapter of Rose Croix",
+      "colour": "#ff7a8c"
+    },
+    {
+      "index": 3,
+      "name": "Council of Kadosh",
+      "colour": "#d8d8e2"
+    },
+    {
+      "index": 4,
+      "name": "Consistory",
+      "colour": "#c79bff"
+    },
+    {
+      "index": 5,
+      "name": "Supreme Council",
+      "colour": "#ffffff"
+    }
+  ],
+  "degrees": [
+    {
+      "degree": 1,
+      "name": "Entered Apprentice",
+      "line": "Beginning. The rough ashlar.",
+      "body": 0,
+      "bodyName": "Blue Lodge",
+      "xpRequired": 0
+    },
+    {
+      "degree": 2,
+      "name": "Fellowcraft",
+      "line": "Learning. The winding stairs.",
+      "body": 0,
+      "bodyName": "Blue Lodge",
+      "xpRequired": 350
+    },
+    {
+      "degree": 3,
+      "name": "Master Mason",
+      "line": "Fidelity. The sprig of acacia.",
+      "body": 0,
+      "bodyName": "Blue Lodge",
+      "xpRequired": 1177
+    },
+    {
+      "degree": 4,
+      "name": "Secret Master",
+      "line": "Duty, reflection and silence.",
+      "body": 1,
+      "bodyName": "Lodge of Perfection",
+      "xpRequired": 2393
+    },
+    {
+      "degree": 5,
+      "name": "Perfect Master",
+      "line": "Honesty and respect for the departed.",
+      "body": 1,
+      "bodyName": "Lodge of Perfection",
+      "xpRequired": 3960
+    },
+    {
+      "degree": 6,
+      "name": "Intimate Secretary",
+      "line": "Zeal, faithfulness and trust.",
+      "body": 1,
+      "bodyName": "Lodge of Perfection",
+      "xpRequired": 5851
+    },
+    {
+      "degree": 7,
+      "name": "Provost and Judge",
+      "line": "Justice without partiality.",
+      "body": 1,
+      "bodyName": "Lodge of Perfection",
+      "xpRequired": 8051
+    },
+    {
+      "degree": 8,
+      "name": "Intendant of the Building",
+      "line": "Charity and care for others.",
+      "body": 1,
+      "bodyName": "Lodge of Perfection",
+      "xpRequired": 10544
+    },
+    {
+      "degree": 9,
+      "name": "Elu of the Nine",
+      "line": "Courage against ignorance.",
+      "body": 1,
+      "bodyName": "Lodge of Perfection",
+      "xpRequired": 13319
+    },
+    {
+      "degree": 10,
+      "name": "Elu of the Fifteen",
+      "line": "Tolerance and freedom.",
+      "body": 1,
+      "bodyName": "Lodge of Perfection",
+      "xpRequired": 16368
+    },
+    {
+      "degree": 11,
+      "name": "Elu of the Twelve",
+      "line": "Honest dealing and good citizenship.",
+      "body": 1,
+      "bodyName": "Lodge of Perfection",
+      "xpRequired": 19682
+    },
+    {
+      "degree": 12,
+      "name": "Master Architect",
+      "line": "Wisdom gained by contemplation.",
+      "body": 1,
+      "bodyName": "Lodge of Perfection",
+      "xpRequired": 23254
+    },
+    {
+      "degree": 13,
+      "name": "Royal Arch of Solomon",
+      "line": "Perseverance. The hidden vault.",
+      "body": 1,
+      "bodyName": "Lodge of Perfection",
+      "xpRequired": 27079
+    },
+    {
+      "degree": 14,
+      "name": "Perfect Elu",
+      "line": "Completion of the first temple.",
+      "body": 1,
+      "bodyName": "Lodge of Perfection",
+      "xpRequired": 31151
+    },
+    {
+      "degree": 15,
+      "name": "Knight of the East",
+      "line": "Fidelity to conviction. Rebuilding.",
+      "body": 2,
+      "bodyName": "Chapter of Rose Croix",
+      "xpRequired": 35464
+    },
+    {
+      "degree": 16,
+      "name": "Prince of Jerusalem",
+      "line": "Truth and fair judgement.",
+      "body": 2,
+      "bodyName": "Chapter of Rose Croix",
+      "xpRequired": 40015
+    },
+    {
+      "degree": 17,
+      "name": "Knight of the East and West",
+      "line": "The search for truth.",
+      "body": 2,
+      "bodyName": "Chapter of Rose Croix",
+      "xpRequired": 44800
+    },
+    {
+      "degree": 18,
+      "name": "Knight Rose Croix",
+      "line": "Faith, hope and charity.",
+      "body": 2,
+      "bodyName": "Chapter of Rose Croix",
+      "xpRequired": 49814
+    },
+    {
+      "degree": 19,
+      "name": "Grand Pontiff",
+      "line": "Building for those who come after.",
+      "body": 3,
+      "bodyName": "Council of Kadosh",
+      "xpRequired": 55055
+    },
+    {
+      "degree": 20,
+      "name": "Master of the Symbolic Lodge",
+      "line": "Leading by example.",
+      "body": 3,
+      "bodyName": "Council of Kadosh",
+      "xpRequired": 60518
+    },
+    {
+      "degree": 21,
+      "name": "Noachite, or Prussian Knight",
+      "line": "Humility. Justice without pride.",
+      "body": 3,
+      "bodyName": "Council of Kadosh",
+      "xpRequired": 66202
+    },
+    {
+      "degree": 22,
+      "name": "Knight of the Royal Axe",
+      "line": "The dignity of labour.",
+      "body": 3,
+      "bodyName": "Council of Kadosh",
+      "xpRequired": 72103
+    },
+    {
+      "degree": 23,
+      "name": "Chief of the Tabernacle",
+      "line": "Devotion and service.",
+      "body": 3,
+      "bodyName": "Council of Kadosh",
+      "xpRequired": 78218
+    },
+    {
+      "degree": 24,
+      "name": "Prince of the Tabernacle",
+      "line": "A common faith under many symbols.",
+      "body": 3,
+      "bodyName": "Council of Kadosh",
+      "xpRequired": 84546
+    },
+    {
+      "degree": 25,
+      "name": "Knight of the Brazen Serpent",
+      "line": "Healing and renewal.",
+      "body": 3,
+      "bodyName": "Council of Kadosh",
+      "xpRequired": 91083
+    },
+    {
+      "degree": 26,
+      "name": "Prince of Mercy",
+      "line": "Compassion and forgiveness.",
+      "body": 3,
+      "bodyName": "Council of Kadosh",
+      "xpRequired": 97828
+    },
+    {
+      "degree": 27,
+      "name": "Knight Commander of the Temple",
+      "line": "Protection of the weak.",
+      "body": 3,
+      "bodyName": "Council of Kadosh",
+      "xpRequired": 104778
+    },
+    {
+      "degree": 28,
+      "name": "Knight of the Sun",
+      "line": "Reason, nature and truth.",
+      "body": 3,
+      "bodyName": "Council of Kadosh",
+      "xpRequired": 111932
+    },
+    {
+      "degree": 29,
+      "name": "Scottish Knight of Saint Andrew",
+      "line": "Equality and toleration.",
+      "body": 3,
+      "bodyName": "Council of Kadosh",
+      "xpRequired": 119287
+    },
+    {
+      "degree": 30,
+      "name": "Knight Kadosh",
+      "line": "Steadfastness against tyranny.",
+      "body": 3,
+      "bodyName": "Council of Kadosh",
+      "xpRequired": 126842
+    },
+    {
+      "degree": 31,
+      "name": "Inspector Inquisitor",
+      "line": "Judge yourself before others.",
+      "body": 4,
+      "bodyName": "Consistory",
+      "xpRequired": 134595
+    },
+    {
+      "degree": 32,
+      "name": "Master of the Royal Secret",
+      "line": "Balance of spirit and action.",
+      "body": 4,
+      "bodyName": "Consistory",
+      "xpRequired": 142545
+    },
+    {
+      "degree": 33,
+      "name": "Inspector General",
+      "line": "Service to humanity.",
+      "body": 5,
+      "bodyName": "Supreme Council",
+      "xpRequired": 150689
+    }
+  ]
+}

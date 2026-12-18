@@ -1,0 +1,106 @@
+{
+  "_source": {
+    "table": "src/main.js:8042-8046",
+    "take": "src/main.js:8070-8081",
+    "frame": "src/main.js:8082-8101",
+    "effects": "fire src/main.js:5644-5693, takeDamage src/main.js:8885-8899, movement src/main.js:1808-1836"
+  },
+  "_units": {
+    "duration": "seconds the buff lasts (0 = instant; heart lasts until used)",
+    "regenRate": "hp/second",
+    "monsterRadius": "metres",
+    "playerRadius": "metres"
+  },
+  "rules": {
+    "spawnEvery": 24,
+    "firstSpawnAfterReset": 12,
+    "maxOnMap": 2,
+    "pickupRadius": 1.3,
+    "oneBuffAtATime": "a new relic replaces the current buff",
+    "spawnRing": "radius 5..21 m around (4,2), clamped to x+-32, z+-40, >= 6 m from player; in town: a street spot",
+    "onlyIfItemExists": "a relic only spawns if the Objects library (ITEMS) has an entry with the same key"
+  },
+  "relics": {
+    "amber": {
+      "name": "Heart of amber",
+      "description": "Full health, and it keeps mending",
+      "duration": 35,
+      "effect": {
+        "refillHealth": true,
+        "regenRate": 14
+      }
+    },
+    "chain": {
+      "name": "The unbroken chain",
+      "description": "Double damage",
+      "duration": 35,
+      "effect": {
+        "damageMultiplier": 2
+      }
+    },
+    "redstone": {
+      "name": "The red stone",
+      "description": "Faster fire and no reloading",
+      "duration": 35,
+      "effect": {
+        "fireIntervalMultiplier": 0.6,
+        "noReload": true
+      }
+    },
+    "purplestone": {
+      "name": "The purple stone",
+      "description": "Swift feet",
+      "duration": 35,
+      "effect": {
+        "moveSpeedMultiplier": 1.6,
+        "moveSpeedCap": 1.7
+      }
+    },
+    "base": {
+      "name": "The Fifteen",
+      "description": "A spell in which hits barely hurt",
+      "duration": 30,
+      "effect": {
+        "damageTakenMultiplier": 0.3
+      }
+    },
+    "shard": {
+      "name": "The sharp shard",
+      "description": "Every hit lands like a headshot",
+      "duration": 35,
+      "effect": {
+        "everyHitIsHeadshot": true
+      }
+    },
+    "heart": {
+      "name": "A second life",
+      "description": "Your next fall is undone",
+      "duration": 120,
+      "effect": {
+        "secondLife": true,
+        "reviveHealth": 50
+      }
+    },
+    "cairn": {
+      "name": "The cairn",
+      "description": "A blast against everything near you",
+      "duration": 0,
+      "effect": {
+        "instant": true,
+        "monsterRadius": 12,
+        "monsterDamage": 170,
+        "playerRadius": 10,
+        "playerDamage": 45,
+        "blastVisualRadius": 9
+      }
+    },
+    "bar": {
+      "name": "The iron bar",
+      "description": "Blades and tools hit three times as hard",
+      "duration": 45,
+      "effect": {
+        "meleeDamageMultiplier": 3
+      }
+    }
+  }
+}
