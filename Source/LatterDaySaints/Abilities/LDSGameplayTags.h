@@ -6,6 +6,7 @@ namespace LDSTags
 {
 	// SetByCaller magnitudes
 	LATTERDAYSAINTS_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage);
+	LATTERDAYSAINTS_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Duration);
 
 	// Hit zones (browser BODY table: head x2, neck x1.5, chest x1, arms x0.75, legs x0.6)
 	LATTERDAYSAINTS_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitZone_Head);
@@ -27,4 +28,6 @@ namespace LDSTags
 	LATTERDAYSAINTS_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dead);
 	LATTERDAYSAINTS_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Burning);
 	LATTERDAYSAINTS_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Slowed);
+	// Damage only lands on HitZone.WeakPoint (the Rig's eyes)
+	LATTERDAYSAINTS_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Armoured);
 }

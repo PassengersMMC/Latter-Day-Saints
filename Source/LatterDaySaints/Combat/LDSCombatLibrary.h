@@ -28,4 +28,16 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Combat")
 	static bool ApplyDamage(AActor* Instigator, AActor* Causer, AActor* Target, float Damage,
 		FGameplayTag DamageType, FGameplayTag Zone);
+
+	/**
+	 * Server only. Sets Target alight: DamagePerSecond for Duration seconds, ticking every 0.25 s.
+	 * A new burn on a burning target refreshes the duration (no stacking).
+	 * The browser game's burn was visual only; this one hurts.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Combat")
+	static bool ApplyBurn(AActor* Instigator, AActor* Causer, AActor* Target, float DamagePerSecond, float Duration);
+
+	/** True when the hit would be stopped by armour (State.Armoured and not a weak point). */
+	UFUNCTION(BlueprintPure, Category = "Combat")
+	static bool IsBlockedByArmour(AActor* Target, FGameplayTag Zone);
 };

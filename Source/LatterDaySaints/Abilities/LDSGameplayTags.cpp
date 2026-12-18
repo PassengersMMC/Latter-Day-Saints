@@ -3,6 +3,7 @@
 namespace LDSTags
 {
 	UE_DEFINE_GAMEPLAY_TAG(Data_Damage, "Data.Damage");
+	UE_DEFINE_GAMEPLAY_TAG(Data_Duration, "Data.Duration");
 
 	UE_DEFINE_GAMEPLAY_TAG(HitZone_Head, "HitZone.Head");
 	UE_DEFINE_GAMEPLAY_TAG(HitZone_Neck, "HitZone.Neck");
@@ -21,4 +22,5 @@ namespace LDSTags
 	UE_DEFINE_GAMEPLAY_TAG(State_Dead, "State.Dead");
 	UE_DEFINE_GAMEPLAY_TAG(State_Burning, "State.Burning");
 	UE_DEFINE_GAMEPLAY_TAG(State_Slowed, "State.Slowed");
+	UE_DEFINE_GAMEPLAY_TAG(State_Armoured, "State.Armoured");
 }

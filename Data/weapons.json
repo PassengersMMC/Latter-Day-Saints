@@ -1764,5 +1764,9 @@
       },
       "model": "trowel"
     }
+  },
+  "_portChanges": {
+    "burn": "The browser game's flamethrower burn (2.2 s) was visual only. In the port, flame hits set the target alight for BurnDuration seconds at BurnDps (flamethrower: 2.2 s at 10/s, ticking every 0.25 s). A new hit refreshes the timer instead of stacking. Armoured targets (the Rig) don't burn.",
+    "slow": "Ray pistol slow moved into columns SlowDuration 3.5 s / SlowSpeedFactor 0.4 (values unchanged)."
   }
 }

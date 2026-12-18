@@ -45,6 +45,12 @@ struct LATTERDAYSAINTS_API FLDSWeaponRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool Quiet = false;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Tint;
 
+	// Status effects (port additions: the browser game's burn was visual only).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float BurnDuration = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float BurnDps = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float SlowDuration = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float SlowSpeedFactor = 1.f;
+
 	// Browser sound recipe (sample + synth layer); kept for reference until MetaSounds replace it.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName ShotSample;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) float ShotSamplePitch = 0.f;

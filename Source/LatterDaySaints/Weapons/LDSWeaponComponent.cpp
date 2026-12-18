@@ -372,6 +372,10 @@ void ULDSWeaponComponent::TraceShot(const FLDSWeaponRow& Row, const FVector& Ori
 		}
 		const FGameplayTag Zone = ULDSCombatLibrary::HitZoneFromBone(Hit.BoneName);
 		const float Damage = Row.Damage * ULDSCombatLibrary::HitZoneMultiplier(Zone, Row.HeadMultiplier);
+		if (Row.BurnDps > 0.f)
+		{
+			ULDSCombatLibrary::ApplyBurn(Shooter, GetOwner(), Target, Row.BurnDps, Row.BurnDuration);
+		}
 		if (ULDSCombatLibrary::ApplyDamage(Shooter, GetOwner(), Target, Damage, DamageType, Zone))
 		{
 			OnHit.Broadcast(Target, Damage);

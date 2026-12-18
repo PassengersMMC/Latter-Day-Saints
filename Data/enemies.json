@@ -317,5 +317,10 @@
       "bounty": 900,
       "derivedFrom": "shambler"
     }
+  },
+  "_portChanges": {
+    "rigRanged": "The browser Rig had ranged=1 but its shockwave branch always ran first, so it never threw fireballs. The port cycles shockwave -> strike -> fireball volley (3 bolts, 5 when frenzied, 14 damage each like the wisp's, 9.5 m/s, plus a 1.5 s burn).",
+    "rigStrike": "Strike radius 3.35 m and damage 32 were hard-coded; they are now properties of ULDSRigAttackComponent. Frenzied (below 45% HP) the Rig marks a strike under every player instead of the nearest one.",
+    "rigArmour": "Armour is the State.Armoured tag: only HitZone.WeakPoint (bones named eye*/weak*) takes damage, explosions included."
   }
 }

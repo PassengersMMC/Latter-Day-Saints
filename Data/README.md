@@ -51,3 +51,13 @@ These tables come from `src/main.js` in the browser game (10,558 lines; the `mai
 17. **`campaign.json` time of day** is in hours. `sceneSet.time` is treated as an hour elsewhere: `h > 7 && h < 19` is daylight (`5229`).
 18. **Forge has no level cap** (`9544-9551`). The magazine bonus stops at +100%, and the finish stays "Bentley gold" past level 10. The damage bonus keeps growing by 0.25 per level.
 19. **Some anchors in the brief were off.** LASH is at 7647 (its comment block starts at 7638), ATT at 4896 and the attachment slot lists at 4894. The other anchors were within a line or two.
+
+## Port changes (deliberate differences from the browser game)
+
+- **Flamethrower burn deals damage.** Flame hits set the target alight for `BurnDuration` seconds at `BurnDps`: the flamethrower burns for 2.2 s at 10 damage per second, ticking every 0.25 s. A new hit refreshes the timer rather than stacking. In the browser game the burn was visual only. The new columns in `weapons.csv` are `BurnDuration`, `BurnDps`, `SlowDuration` and `SlowSpeedFactor`.
+- **The Rig uses its ranged attack.** It cycles shockwave → marked strike → fireball volley. In the browser game its ranged flag was never used.
+- **The Rig's strike values are editable.** Its strike radius and damage are now properties of `ULDSRigAttackComponent` instead of hard-coded numbers.
+- **Frenzied Rig strikes everyone.** When frenzied, the Rig marks a strike under every player.
+- **Rig armour stops everything except its eyes**, including explosions.
+
+The same notes are recorded in `_portChanges` in `weapons.json` and `enemies.json`.

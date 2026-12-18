@@ -2,6 +2,7 @@
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
+#include "Abilities/LDSBurnEffect.h"
 #include "Abilities/LDSDamageEffect.h"
 #include "Abilities/LDSGameplayTags.h"
 
@@ -63,7 +64,7 @@ bool ULDSCombatLibrary::ApplyDamage(AActor* Instigator, AActor* Causer, AActor* 
 		return false;
 	}
 	UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
-	if (!TargetASC)
+	if (!TargetASC || IsBlockedByArmour(Target, Zone))
 	{
 		return false;
 	}
@@ -81,6 +82,35 @@ bool ULDSCombatLibrary::ApplyDamage(AActor* Instigator, AActor* Causer, AActor* 
 	{
 		Spec.AddDynamicAssetTag(Zone);
 	}
+	TargetASC->ApplyGameplayEffectSpecToSelf(Spec);
+	return true;
+}
+
+bool ULDSCombatLibrary::IsBlockedByArmour(AActor* Target, FGameplayTag Zone)
+{
+	const UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
+	return ASC && ASC->HasMatchingGameplayTag(LDSTags::State_Armoured) && Zone != LDSTags::HitZone_WeakPoint;
+}
+
+bool ULDSCombatLibrary::ApplyBurn(AActor* Instigator, AActor* Causer, AActor* Target, float DamagePerSecond, float Duration)
+{
+	if (!Target || !Target->HasAuthority() || DamagePerSecond <= 0.f || Duration <= 0.f)
+	{
+		return false;
+	}
+	UAbilitySystemComponent* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
+	if (!TargetASC || TargetASC->HasMatchingGameplayTag(LDSTags::State_Armoured))
+	{
+		return false;   // the Rig's plating doesn't catch fire
+	}
+
+	FGameplayEffectContextHandle Context = TargetASC->MakeEffectContext();
+	Context.AddInstigator(Instigator, Causer);
+
+	FGameplayEffectSpec Spec(GetDefault<ULDSBurnEffect>(), Context, 1.f);
+	Spec.SetSetByCallerMagnitude(LDSTags::Data_Damage, DamagePerSecond * ULDSBurnEffect::TickPeriod);
+	Spec.SetSetByCallerMagnitude(LDSTags::Data_Duration, Duration);
+	Spec.AddDynamicAssetTag(LDSTags::Damage_Fire);
 	TargetASC->ApplyGameplayEffectSpecToSelf(Spec);
 	return true;
 }
