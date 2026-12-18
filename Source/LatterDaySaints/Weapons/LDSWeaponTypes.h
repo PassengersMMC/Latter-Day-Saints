@@ -76,6 +76,14 @@ struct LATTERDAYSAINTS_API FLDSWeaponRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName ViewModel;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName ViewModelMesh;
 
+	// Hip pose added on top of the clips (cm / degrees, camera space), faded out while aiming.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float VmHipX = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float VmHipY = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float VmHipZ = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float VmHipPitch = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float VmHipYaw = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float VmHipRoll = 0.f;
+
 	bool IsMelee() const { return Kind == TEXT("melee"); }
 	bool IsProjectile() const { return Kind == TEXT("rocket") || Kind == TEXT("nade"); }
 };

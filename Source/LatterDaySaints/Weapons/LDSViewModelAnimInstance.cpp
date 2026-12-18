@@ -167,6 +167,8 @@ void FLDSViewModelAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Delt
 		return;
 	}
 	Instance->Advance(DeltaSeconds);
+	ArmBulk = Instance->ArmBulk;
+	HandBulk = Instance->HandBulk;
 	for (const FLDSViewModelLayer& Layer : Instance->GetLayers())
 	{
 		if (Layer.Sequence && Layer.Weight > 1e-3f)
@@ -203,5 +205,43 @@ bool FLDSViewModelAnimProxy::Evaluate(FPoseContext& Output)
 	{
 		Output.ResetToRefPose();
 	}
+	ApplyArmBulk(Output);
 	return true;
+}
+
+void FLDSViewModelAnimProxy::ApplyArmBulk(FPoseContext& Output) const
+{
+	if (FMath::IsNearlyEqual(ArmBulk, 1.f) && FMath::IsNearlyEqual(HandBulk, 1.f))
+	{
+		return;
+	}
+	const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+	auto Find = [&Bones](const TCHAR* Name)
+	{
+		const int32 Index = Bones.GetPoseBoneIndexForBoneName(FName(Name));
+		return Index == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Index));
+	};
+	// The axis a bone runs along is the one its child sits on in the reference pose.
+	auto LengthAxis = [&Bones](FCompactPoseBoneIndex Child)
+	{
+		const FVector T = Bones.GetRefPoseTransform(Child).GetTranslation().GetAbs();
+		return T.X >= T.Y && T.X >= T.Z ? 0 : (T.Y >= T.Z ? 1 : 2);
+	};
+
+	for (const TCHAR* Side : { TEXT("L"), TEXT("R") })
+	{
+		const FCompactPoseBoneIndex Upper = Find(*FString::Printf(TEXT("upperarm_%s"), Side));
+		const FCompactPoseBoneIndex Fore = Find(*FString::Printf(TEXT("forearm_%s"), Side));
+		const FCompactPoseBoneIndex Hand = Find(*FString::Printf(TEXT("hand_%s"), Side));
+		if (!Upper.IsValid() || !Fore.IsValid() || !Hand.IsValid())
+		{
+			continue;
+		}
+		// Thicken the upper arm across its length; the forearm, twist bone and hand inherit that scale
+		// (Unreal multiplies scale down the chain per axis), so the hand takes it back off.
+		FVector Scale(ArmBulk);
+		Scale[LengthAxis(Fore)] = 1.f;
+		Output.Pose[Upper].SetScale3D(Output.Pose[Upper].GetScale3D() * Scale);
+		Output.Pose[Hand].SetScale3D(Output.Pose[Hand].GetScale3D() * FVector(HandBulk) / Scale);
+	}
 }

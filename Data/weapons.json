@@ -1768,6 +1768,7 @@
   "_portChanges": {
     "burn": "The browser game's flamethrower burn (2.2 s) was visual only. In the port, flame hits set the target alight for BurnDuration seconds at BurnDps (flamethrower: 2.2 s at 10/s, ticking every 0.25 s). A new hit refreshes the timer instead of stacking. Armoured targets (the Rig) don't burn.",
     "slow": "Ray pistol slow moved into columns SlowDuration 3.5 s / SlowSpeedFactor 0.4 (values unchanged).",
+    "viewModelHip": "VmHipX..VmHipRoll: a hip pose the port adds on top of the authored view model clips (lower and further right for long guns, canted in), faded out while aiming. The browser drew the clips as authored.",
     "viewModel": "ViewModel is the browser VM_FOR entry: the folder under /Game/Imported/BrowserGame/Viewmodels whose clips are named <ViewModel><clip>. ViewModelMesh is that folder's gun skeletal mesh; the arms are always \"arms\"."
   }
 }

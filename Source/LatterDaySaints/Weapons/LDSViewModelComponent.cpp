@@ -1,6 +1,8 @@
 #include "Weapons/LDSViewModelComponent.h"
 
 #include "Animation/AnimSequence.h"
+#include "Camera/CameraComponent.h"
+#include "HAL/IConsoleManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/Pawn.h"
@@ -10,6 +12,18 @@
 
 namespace
 {
+	// View model framing. Console variables so they can be tuned live; the defaults are the tuned values.
+	TAutoConsoleVariable<float> CVarHipX(TEXT("lds.vm.HipX"), 0.f, TEXT("Added to the weapon's VmHipX: view model hip offset forward (cm, camera space). Blends to 0 when aiming."));
+	TAutoConsoleVariable<float> CVarHipY(TEXT("lds.vm.HipY"), 0.f, TEXT("Added to the weapon's VmHipY: view model hip offset right (cm)."));
+	TAutoConsoleVariable<float> CVarHipZ(TEXT("lds.vm.HipZ"), 0.f, TEXT("Added to the weapon's VmHipZ: view model hip offset up (cm)."));
+	TAutoConsoleVariable<float> CVarHipPitch(TEXT("lds.vm.HipPitch"), 0.f, TEXT("Added to the weapon's VmHipPitch: view model hip pitch (deg)."));
+	TAutoConsoleVariable<float> CVarHipYaw(TEXT("lds.vm.HipYaw"), 0.f, TEXT("Added to the weapon's VmHipYaw: view model hip yaw (deg, + turns the muzzle right)."));
+	TAutoConsoleVariable<float> CVarHipRoll(TEXT("lds.vm.HipRoll"), 0.f, TEXT("Added to the weapon's VmHipRoll: view model hip roll (deg)."));
+	TAutoConsoleVariable<float> CVarArmBulk(TEXT("lds.vm.ArmBulk"), 1.2f, TEXT("Upper arm and forearm thickness (1 = as authored)."));
+	TAutoConsoleVariable<float> CVarHandBulk(TEXT("lds.vm.HandBulk"), 1.05f, TEXT("Hand size (1 = as authored)."));
+	TAutoConsoleVariable<float> CVarFov(TEXT("lds.vm.Fov"), 100.f, TEXT("Horizontal field of view the view model is drawn with (deg)."));
+	constexpr float AdsBlendTime = 0.139f;   // the browser game's ads crossfade
+
 	// Every clip name the Blender view models use (docs/agents/vmbrief.md in the browser game).
 	const FName ClipNames[] = {
 		TEXT("idle"), TEXT("walk"), TEXT("sprint"), TEXT("ads"), TEXT("fire"), TEXT("fire_ads"), TEXT("fire_last"),
@@ -107,6 +121,8 @@ void ULDSViewModelComponent::Equip(const FLDSWeaponRow& Row)
 		}
 	}
 
+	UE_LOG(LogTemp, Log, TEXT("LDSViewModel: %s -> gun %s, arms %s, %d clips"), *Row.ViewModel.ToString(),
+		*GetNameSafe(Gun), *GetNameSafe(Arms), Clips.Num());
 	GunMesh->SetSkeletalMeshAsset(Gun);
 	ArmsMesh->SetSkeletalMeshAsset(Arms);
 	GunMesh->SetAnimInstanceClass(ULDSViewModelAnimInstance::StaticClass());
@@ -151,6 +167,7 @@ void ULDSViewModelComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	// A scoped weapon hides its view model while aiming: the scope overlay takes over.
 	const bool bScoped = Weapons->IsAiming() && Row.ScopedByDefault;
 	GunMesh->SetVisibility(!bScoped, true);
+	ArmsMesh->SetVisibility(!bScoped, true);
 
 	// Work the pump or bolt after the shot, from the shoulder when aiming.
 	if (CycleAt > 0.0 && GetWorld()->GetTimeSeconds() >= CycleAt && !Weapons->IsReloading())
@@ -164,6 +181,33 @@ void ULDSViewModelComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	}
 
 	UpdateBasePose();
+	UpdateFraming(DeltaTime);
+}
+
+void ULDSViewModelComponent::UpdateFraming(float DeltaTime)
+{
+	const bool bAiming = Weapons->IsAiming() && !Weapons->GetCurrentRow().IsMelee();
+	AdsAlpha = FMath::FInterpConstantTo(AdsAlpha, bAiming ? 1.f : 0.f, DeltaTime, 1.f / AdsBlendTime);
+	const float Hip = FMath::InterpEaseInOut(0.f, 1.f, 1.f - AdsAlpha, 2.f);
+
+	// The rigs look down -Y; the base 90 degree yaw turns them to the camera's +X. The hip pose is applied on top,
+	// in camera space, and fades out while aiming so the sights stay on the camera axis.
+	const FLDSWeaponRow& Row = Weapons->GetCurrentRow();
+	const FRotator HipRotation((Row.VmHipPitch + CVarHipPitch.GetValueOnGameThread()) * Hip,
+		(Row.VmHipYaw + CVarHipYaw.GetValueOnGameThread()) * Hip, (Row.VmHipRoll + CVarHipRoll.GetValueOnGameThread()) * Hip);
+	const FVector HipOffset = FVector(Row.VmHipX + CVarHipX.GetValueOnGameThread(), Row.VmHipY + CVarHipY.GetValueOnGameThread(),
+		Row.VmHipZ + CVarHipZ.GetValueOnGameThread()) * Hip;
+	SetRelativeLocationAndRotation(HipOffset, (HipRotation.Quaternion() * FRotator(0.f, 90.f, 0.f).Quaternion()).Rotator());
+
+	if (ULDSViewModelAnimInstance* Anim = GetAnim())
+	{
+		Anim->ArmBulk = CVarArmBulk.GetValueOnGameThread();
+		Anim->HandBulk = CVarHandBulk.GetValueOnGameThread();
+	}
+	if (UCameraComponent* Camera = Cast<UCameraComponent>(GetAttachParent()))
+	{
+		Camera->FirstPersonFieldOfView = CVarFov.GetValueOnGameThread();
+	}
 }
 
 void ULDSViewModelComponent::UpdateBasePose()

@@ -43,10 +43,10 @@ public:
 
 	/**
 	 * Console: drive the weapon without input, for scripted checks (tools/unreal/pie_viewmodel_check.py).
-	 * LDSWeapon fire | aim | unaim | reload | inspect | slot <1-3>. Does nothing in shipping builds.
+	 * LDSWeapon fire | aim | unaim | reload | inspect | slot <1-3> | give <weapon key>. Does nothing in shipping builds.
 	 */
 	UFUNCTION(Exec)
-	void LDSWeapon(const FString& Action, int32 Value = 0);
+	void LDSWeapon(const FString& Action, const FString& Arg);
 
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")

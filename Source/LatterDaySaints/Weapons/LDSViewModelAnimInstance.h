@@ -38,8 +38,11 @@ struct FLDSViewModelAnimProxy : public FAnimInstanceProxy
 
 	virtual void PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds) override;
 	virtual bool Evaluate(FPoseContext& Output) override;
+	void ApplyArmBulk(FPoseContext& Output) const;
 
 	TArray<FLDSViewModelSample> Samples;
+	float ArmBulk = 1.f;
+	float HandBulk = 1.f;
 };
 
 /**
@@ -70,6 +73,13 @@ public:
 	void Advance(float DeltaSeconds);
 
 	const TArray<FLDSViewModelLayer>& GetLayers() const { return Layers; }
+
+	/**
+	 * Thickness of the upper arms and forearms (1 = as authored), applied around each bone's length axis so the
+	 * hands stay where the clips put them. HandBulk sizes the hands themselves.
+	 */
+	float ArmBulk = 1.f;
+	float HandBulk = 1.f;
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;

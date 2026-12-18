@@ -147,7 +147,25 @@ const PORT = {
   weaponNotes: {
     burn: "The browser game's flamethrower burn (2.2 s) was visual only. In the port, flame hits set the target alight for BurnDuration seconds at BurnDps (flamethrower: 2.2 s at 10/s, ticking every 0.25 s). A new hit refreshes the timer instead of stacking. Armoured targets (the Rig) don't burn.",
     slow: 'Ray pistol slow moved into columns SlowDuration 3.5 s / SlowSpeedFactor 0.4 (values unchanged).',
+    viewModelHip: 'VmHipX..VmHipRoll: a hip pose the port adds on top of the authored view model clips (lower and further right for long guns, canted in), faded out while aiming. The browser drew the clips as authored.',
     viewModel: 'ViewModel is the browser VM_FOR entry: the folder under /Game/Imported/BrowserGame/Viewmodels whose clips are named <ViewModel><clip>. ViewModelMesh is that folder\'s gun skeletal mesh; the arms are always "arms".',
+  },
+  // First-person hip pose on top of the authored clips (cm and degrees, camera space: X forward, Y right, Z up; yaw +
+  // turns the muzzle right). It fades out while aiming, so sight alignment is untouched. By weapon type, then per weapon.
+  viewModelHip: {
+    long: { VmHipX: -2, VmHipY: 3, VmHipZ: -3, VmHipPitch: 0, VmHipYaw: -3, VmHipRoll: -4 },
+    side: { VmHipX: 0, VmHipY: -1, VmHipZ: 0.5, VmHipPitch: 0, VmHipYaw: -2, VmHipRoll: 0 },
+    melee: { VmHipX: 0, VmHipY: 0, VmHipZ: 0, VmHipPitch: 0, VmHipYaw: 0, VmHipRoll: 0 },
+    weapons: {
+      smg: { VmHipX: -5, VmHipY: 5, VmHipZ: -3.5 },   // the grease gun sits high and big: tuck it back, right and down
+      crossbow: { VmHipY: 4, VmHipZ: -3 },   // tall reflex sight: tuck it down and right
+      maul: { VmHipY: 6, VmHipZ: -2 },   // slide the hold right, off the left sleeve
+      minigun: { VmHipY: 6, VmHipZ: -5 },
+      nade: { VmHipY: 5 },
+      plasma: { VmHipY: 5, VmHipZ: -3 },
+      sawn: { VmHipY: 5 },
+      rocket: { VmHipY: 5, VmHipZ: -1 },
+    },
   },
   enemyNotes: {
     rigRanged: 'The browser Rig had ranged=1 but its shockwave branch always ran first, so it never threw fireballs. The port cycles shockwave -> strike -> fireball volley (3 bolts, 5 when frenzied, 14 damage each like the wisp\'s, 9.5 m/s, plus a 1.5 s burn).',
@@ -237,13 +255,14 @@ write('weapons.json', {
   _portChanges: PORT.weaponNotes,
 });
 const ATT_SLOT_COLS = ['muzzle', 'barrel', 'under', 'optic', 'mag', 'stock', 'ammo', 'edge', 'hilt', 'metal'];
-writeCsv('weapons.csv', ['Name', 'DisplayName', 'Slot', 'Kind', 'WeaponClass', 'Damage', 'Pellets', 'Rate', 'Automatic', 'Magazine', 'Reload', 'ReloadEffective', 'Spread', 'Range', 'AdsZoom', 'HeadMultiplier', 'ScopedByDefault', 'MeleeReach', 'ProjectileSpeed', 'SplashRadius', 'ProjectileUpKick', 'ProjectileGravity', 'Quiet', 'Tint', 'ShotSample', 'ShotSamplePitch', 'ShotSampleGain', 'SynthPitch', 'SynthLength', 'SynthWeight', ...ATT_SLOT_COLS.map((s) => 'Att_' + s), 'BurnDuration', 'BurnDps', 'SlowDuration', 'SlowSpeedFactor', 'ViewModel', 'ViewModelMesh'],
+writeCsv('weapons.csv', ['Name', 'DisplayName', 'Slot', 'Kind', 'WeaponClass', 'Damage', 'Pellets', 'Rate', 'Automatic', 'Magazine', 'Reload', 'ReloadEffective', 'Spread', 'Range', 'AdsZoom', 'HeadMultiplier', 'ScopedByDefault', 'MeleeReach', 'ProjectileSpeed', 'SplashRadius', 'ProjectileUpKick', 'ProjectileGravity', 'Quiet', 'Tint', 'ShotSample', 'ShotSamplePitch', 'ShotSampleGain', 'SynthPitch', 'SynthLength', 'SynthWeight', ...ATT_SLOT_COLS.map((s) => 'Att_' + s), 'BurnDuration', 'BurnDps', 'SlowDuration', 'SlowSpeedFactor', 'ViewModel', 'ViewModelMesh', 'VmHipX', 'VmHipY', 'VmHipZ', 'VmHipPitch', 'VmHipYaw', 'VmHipRoll'],
   Object.entries(weapons).map(([k, w]) => ({ Name: k, DisplayName: w.name, Slot: w.slot, Kind: w.kind, WeaponClass: w.class, Damage: w.damage, Pellets: w.pellets, Rate: w.rate, Automatic: w.automatic, Magazine: w.magazine ?? 0, Reload: w.reload ?? 0, ReloadEffective: w.reloadEffective ?? 0,
     Spread: w.spread ?? 0, Range: w.range ?? 0, AdsZoom: w.adsZoom ?? 0, HeadMultiplier: w.headMultiplier ?? 0, ScopedByDefault: !!w.scopedByDefault, MeleeReach: w.reach ?? 0, ProjectileSpeed: w.projectileSpeed ?? 0, SplashRadius: w.splashRadius ?? 0, ProjectileUpKick: w.projectileUpKick ?? 0, ProjectileGravity: w.projectileGravity ?? 0,
     Quiet: !!w.quiet, Tint: w.tint || '', ShotSample: w.shotSample?.sample || '', ShotSamplePitch: w.shotSample?.pitch ?? 0, ShotSampleGain: w.shotSample?.gain ?? 0, SynthPitch: w.synthSound?.pitch ?? 0, SynthLength: w.synthSound?.length ?? 0, SynthWeight: w.synthSound?.weight ?? 0,
     ...Object.fromEntries(ATT_SLOT_COLS.map((s) => ['Att_' + s, (w.attachments[s] || []).join(';')])),
     BurnDuration: 0, BurnDps: 0, SlowDuration: 0, SlowSpeedFactor: 1, ...PORT.weaponStatus[k],
-    ViewModel: G('VM_FOR')[k] || '', ViewModelMesh: G('VM_FOR')[k] ? vmMesh(G('VM_FOR')[k]) : '' })));
+    ViewModel: G('VM_FOR')[k] || '', ViewModelMesh: G('VM_FOR')[k] ? vmMesh(G('VM_FOR')[k]) : '',
+    ...PORT.viewModelHip[w.kind === 'melee' ? 'melee' : w.slot === 's' ? 'side' : 'long'], ...PORT.viewModelHip.weapons[k] })));
 
 // ---------------------------------------------------------------- attachments
 const attachments = {}, slotLabel = Object.fromEntries([...G('ATT_GUN'), ...G('ATT_BLADE')]);

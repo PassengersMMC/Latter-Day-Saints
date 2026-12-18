@@ -274,7 +274,7 @@ void ALDSCharacter::NextWeapon() { Weapons->CycleWeapon(1); }
 void ALDSCharacter::PrevWeapon() { Weapons->CycleWeapon(-1); }
 void ALDSCharacter::SelectSlot1() { Weapons->SelectSlot(0); }
 void ALDSCharacter::SelectSlot2() { Weapons->SelectSlot(1); }
-void ALDSCharacter::LDSWeapon(const FString& Action, int32 Value)
+void ALDSCharacter::LDSWeapon(const FString& Action, const FString& Arg)
 {
 #if !UE_BUILD_SHIPPING
 	if (Action == TEXT("fire"))
@@ -301,7 +301,11 @@ void ALDSCharacter::LDSWeapon(const FString& Action, int32 Value)
 	}
 	else if (Action == TEXT("slot"))
 	{
-		Weapons->SelectSlot(Value - 1);
+		Weapons->SelectSlot(FCString::Atoi(*Arg) - 1);
+	}
+	else if (Action == TEXT("give") && HasAuthority())
+	{
+		Weapons->GiveWeapon(FName(*Arg));
 	}
 #endif
 }

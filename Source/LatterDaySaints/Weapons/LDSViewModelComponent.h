@@ -55,6 +55,7 @@ private:
 	void Equip(const FLDSWeaponRow& Row);
 	UAnimSequence* Clip(FName Name) const;
 	void UpdateBasePose();
+	void UpdateFraming(float DeltaTime);
 
 	UFUNCTION()
 	void HandleFired(FName WeaponKey, bool bEmptied);
@@ -72,6 +73,7 @@ private:
 
 	ULDSViewModelAnimInstance* GetAnim() const;
 
+	float AdsAlpha = 0.f;   // 0 at the hip, 1 aimed
 	FName CurrentViewModel;
 	FName CurrentWeaponKey;
 	int32 SwingCount = 0;
