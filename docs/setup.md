@@ -10,7 +10,7 @@
    ```
    winget install --id Microsoft.VisualStudio.2022.Community --exact --override "--wait --passive --norestart --add Microsoft.VisualStudio.Workload.NativeGame --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.Windows11SDK.22621 --add Microsoft.Net.Component.4.6.2.TargetingPack --add Component.Unreal --add Component.Unreal.Ide --includeRecommended"
    ```
-2. **Epic Games Launcher**: install it with `winget install --id EpicGames.EpicGamesLauncher --exact`. Sign in, then go to **Unreal Engine → Library → +** and install **5.8**.
+2. **Epic Games Launcher**: install it with `winget install --id EpicGames.EpicGamesLauncher --exact`. Sign in, then go to **Unreal Engine → Library → +** and install **5.9**.
    - Before installing, open **Options** and untick:
      - Editor symbols for debugging (60+ GB)
      - every target platform except Windows

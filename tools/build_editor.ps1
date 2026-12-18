@@ -7,10 +7,10 @@ $uproject = Join-Path $root 'LatterDaySaints.uproject'
 
 $engine = $env:UE_ROOT
 if (-not $engine) {
-    $engine = (Get-ItemProperty 'HKLM:\SOFTWARE\EpicGames\Unreal Engine\5.8' -ErrorAction SilentlyContinue).InstalledDirectory
+    $engine = (Get-ItemProperty 'HKLM:\SOFTWARE\EpicGames\Unreal Engine\5.9' -ErrorAction SilentlyContinue).InstalledDirectory
 }
-if (-not $engine) { $engine = 'C:\Program Files\Epic Games\UE_5.8' }
-if (-not (Test-Path $engine)) { throw "Unreal 5.8 not found at $engine; set UE_ROOT" }
+if (-not $engine) { $engine = 'C:\Program Files\Epic Games\UE_5.9' }
+if (-not (Test-Path $engine)) { throw "Unreal 5.9 not found at $engine; set UE_ROOT" }
 
 & "$engine\Engine\Build\BatchFiles\Build.bat" LatterDaySaintsEditor Win64 Development "-Project=$uproject" -WaitMutex -NoHotReloadFromIDE
 if ($LASTEXITCODE -ne 0) { throw "Build failed ($LASTEXITCODE)" }

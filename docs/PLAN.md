@@ -1,4 +1,4 @@
-# Plan: porting Chapmanville 1863 to Unreal Engine 5.8
+# Plan: porting Chapmanville 1863 to Unreal Engine 5.9
 
 Status: **approved, Phase 0 in progress** (2026-12-18). Decisions still open are marked **[decide]**; see section 8 for what's settled.
 
@@ -259,7 +259,7 @@ Settled by the owner on 2026-12-18:
 
 | Question | Decision |
 |---|---|
-| Engine | Unreal 5.8, launcher build |
+| Engine | Unreal **5.9** (launcher build, released 2026-12-10). The owner first approved 5.8; we switched to 5.9 once it showed up in the launcher, for Unreal MCP and expanded editor Python (agent-driven editor work) and faster Nanite culling. |
 | Hardware | **No upgrades.** Develop and target the GTX 1660 SUPER, 6 GB VRAM and the existing C: drive. The Cinematic preset stays in the plan but can't be fully judged on this machine. |
 | Large files | **Kept on this PC.** Git LFS stores objects in `C:\GameDev\LatterDaySaints-lfs.git` (see `.lfsconfig`). GitHub gets code, config, docs and LFS pointer files only. Note that a fresh clone from GitHub has no binary assets. |
 | Online services and store | Not now. Multiplayer is developed on LAN and listen servers first. |
