@@ -17,6 +17,7 @@ public class LatterDaySaints : ModuleRules
 			"GameplayAbilities",
 			"GameplayTags",
 			"GameplayTasks",
+			"Landscape",
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]

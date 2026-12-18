@@ -24,8 +24,12 @@
    3. `tools/unreal/fix_masked_materials.py` puts the foliage and fur back on a masked parent.
    4. `tools/unreal/own_gltf_master.py` reparents the imported materials to the project's `/Game/Materials/Masters/M_GLTF`, which carries the skeletal-mesh usage flag. Without it, skinned meshes render with the default material in PIE and packaged builds. Re-run it after any re-import.
    5. `tools/unreal/import_data_tables.py` builds `/Game/Data/DT_Weapons` from `Data/weapons.csv`. Regenerate the CSVs first with `node tools/data/extract_browser_data.js <browser repo>/src/main.js Data`.
-   6. `tools/unreal/create_sandbox_map.py` creates `/Game/Maps/L_Sandbox`.
+   6. `tools/unreal/create_sandbox_map.py` creates `/Game/Maps/L_Sandbox`. The game starts in `L_Valley` (below); `L_Sandbox` stays for movement and look-dev.
+   7. `tools/unreal/create_valley_map.py` builds `/Game/Maps/L_Valley` and `/Game/Materials/Landscape/M_ValleyGround` from `SourceArt/Terrain/bentley_valley_2017.png`. This one is **not** headless: landscape edit layers merge on the GPU, so run it in the full editor with `UnrealEditor.exe LatterDaySaints.uproject -ExecCmds="py <abs path>/tools/unreal/create_valley_map.py"`. It quits by itself and is safe to re-run.
 7. **Visual checks** need the full editor, so they run through `-ExecCmds="py <abs path>"`. Don't use `-ExecutePythonScript`: in 5.9 it closes the editor as soon as the script returns.
    - `tools/unreal/asset_lineup.py` lines up the imported characters and props.
    - `tools/unreal/pie_viewmodel_check.py` plays in editor and steps the first-person weapon through idle, ADS, fire, reload and the knife.
+   - `tools/unreal/pie_arms_survey.py` screenshots every weapon's view model, idle and aimed, to review the arm poses. Set `LDS_SURVEY` to a comma-separated list of weapon keys to shoot only those. Shots are `LDS_arms_<weapon>_{idle,ads}.png`.
+   - `tools/unreal/pie_vm_tune.py` screenshots view model variants for tuning the `lds.vm.*` framing console variables. Set `LDS_TUNE` to a JSON list of `{"name", "weapon", "aim", "cvars"}` entries. Shots are `LDS_tune_<name>.png`.
+   - The weapon hip framing is data: `PORT.viewModelHip` in `tools/data/extract_browser_data.js` becomes the `VmHip*` columns of `Data/weapons.csv`. After changing it, regenerate the CSVs and re-run `import_data_tables.py` to rebuild `DT_Weapons`. The `lds.vm.Hip*` console variables are added on top of it.
    - Screenshots land in `Saved/Screenshots/WindowsEditor/`.

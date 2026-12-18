@@ -20,7 +20,8 @@ if not level_subsystem.new_level(MAP):
 
 
 def spawn(cls, loc=(0, 0, 0), rot=(0, 0, 0), label=None):
-    actor = actors.spawn_actor_from_class(cls, unreal.Vector(*loc), unreal.Rotator(*rot))
+    # rot is (roll, pitch, yaw), passed by keyword: Rotator's positional order is not (roll, pitch, yaw).
+    actor = actors.spawn_actor_from_class(cls, unreal.Vector(*loc), unreal.Rotator(roll=rot[0], pitch=rot[1], yaw=rot[2]))
     if label:
         actor.set_actor_label(label)
     return actor
