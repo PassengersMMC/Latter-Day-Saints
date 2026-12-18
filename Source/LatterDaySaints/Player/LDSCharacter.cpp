@@ -2,6 +2,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "Game/LDSPlayerState.h"
+#include "Weapons/LDSViewModelComponent.h"
 #include "Weapons/LDSWeaponComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -13,6 +14,7 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+#include "TimerManager.h"
 
 ALDSCharacter::ALDSCharacter()
 {
@@ -25,8 +27,18 @@ ALDSCharacter::ALDSCharacter()
 	FirstPersonCamera->SetRelativeLocation(FVector(0.f, 0.f, EyeHeight - 92.f));
 	FirstPersonCamera->bUsePawnControlRotation = true;
 	FirstPersonCamera->SetFieldOfView(90.f);
+	// The view models were previewed at 58 degrees vertical in Blender but played at the browser game's default
+	// 68 degrees vertical, about 100 degrees across at 16:9: keep what players saw.
+	// Drawing them with a fixed first-person FOV keeps that framing whatever the world FOV or ADS zoom, and the
+	// first-person scale squashes them toward the eye so they never poke through walls.
+	FirstPersonCamera->bEnableFirstPersonFieldOfView = true;
+	FirstPersonCamera->FirstPersonFieldOfView = 100.f;
+	FirstPersonCamera->bEnableFirstPersonScale = true;
+	FirstPersonCamera->FirstPersonScale = 0.6f;
 
 	Weapons = CreateDefaultSubobject<ULDSWeaponComponent>(TEXT("Weapons"));
+	ViewModel = CreateDefaultSubobject<ULDSViewModelComponent>(TEXT("ViewModel"));
+	ViewModel->SetupAttachment(FirstPersonCamera);
 
 	bUseControllerRotationYaw = true;
 	bUseControllerRotationPitch = false;
@@ -94,6 +106,7 @@ void ALDSCharacter::BuildDefaultInput()
 	MakeAction(Slot1Action, TEXT("IA_Slot1"), EInputActionValueType::Boolean);
 	MakeAction(Slot2Action, TEXT("IA_Slot2"), EInputActionValueType::Boolean);
 	MakeAction(Slot3Action, TEXT("IA_Slot3"), EInputActionValueType::Boolean);
+	MakeAction(InspectAction, TEXT("IA_Inspect"), EInputActionValueType::Boolean);
 
 	if (MappingContext)
 	{
@@ -140,6 +153,8 @@ void ALDSCharacter::BuildDefaultInput()
 	MappingContext->MapKey(Slot1Action, EKeys::One);
 	MappingContext->MapKey(Slot2Action, EKeys::Two);
 	MappingContext->MapKey(Slot3Action, EKeys::Three);
+	MappingContext->MapKey(InspectAction, EKeys::I);   // as in the browser game
+	MappingContext->MapKey(InspectAction, EKeys::Gamepad_DPad_Up);
 }
 
 void ALDSCharacter::AddMappingContext() const
@@ -187,6 +202,7 @@ void ALDSCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 	Input->BindAction(Slot1Action, ETriggerEvent::Started, this, &ALDSCharacter::SelectSlot1);
 	Input->BindAction(Slot2Action, ETriggerEvent::Started, this, &ALDSCharacter::SelectSlot2);
 	Input->BindAction(Slot3Action, ETriggerEvent::Started, this, &ALDSCharacter::SelectSlot3);
+	Input->BindAction(InspectAction, ETriggerEvent::Started, this, &ALDSCharacter::InspectPressed);
 }
 
 void ALDSCharacter::Move(const FInputActionValue& Value)
@@ -258,6 +274,45 @@ void ALDSCharacter::NextWeapon() { Weapons->CycleWeapon(1); }
 void ALDSCharacter::PrevWeapon() { Weapons->CycleWeapon(-1); }
 void ALDSCharacter::SelectSlot1() { Weapons->SelectSlot(0); }
 void ALDSCharacter::SelectSlot2() { Weapons->SelectSlot(1); }
+void ALDSCharacter::LDSWeapon(const FString& Action, int32 Value)
+{
+#if !UE_BUILD_SHIPPING
+	if (Action == TEXT("fire"))
+	{
+		Weapons->StartFire();
+		FTimerHandle Release;
+		GetWorldTimerManager().SetTimer(Release, FTimerDelegate::CreateWeakLambda(this, [this]() { Weapons->StopFire(); }), 0.05f, false);
+	}
+	else if (Action == TEXT("aim"))
+	{
+		AimPressed();
+	}
+	else if (Action == TEXT("unaim"))
+	{
+		AimReleased();
+	}
+	else if (Action == TEXT("reload"))
+	{
+		ReloadPressed();
+	}
+	else if (Action == TEXT("inspect"))
+	{
+		InspectPressed();
+	}
+	else if (Action == TEXT("slot"))
+	{
+		Weapons->SelectSlot(Value - 1);
+	}
+#endif
+}
+
+void ALDSCharacter::InspectPressed()
+{
+	if (!Weapons->IsAiming())
+	{
+		ViewModel->Inspect();
+	}
+}
 void ALDSCharacter::SelectSlot3() { Weapons->SelectSlot(2); }
 
 void ALDSCharacter::StartSlide()

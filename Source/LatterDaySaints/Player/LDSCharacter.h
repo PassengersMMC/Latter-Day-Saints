@@ -8,6 +8,7 @@
 class UAbilitySystemComponent;
 class UCameraComponent;
 class ULDSWeaponComponent;
+class ULDSViewModelComponent;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
@@ -40,12 +41,23 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Movement")
 	bool IsSliding() const { return SlideTimeLeft > 0.f; }
 
+	/**
+	 * Console: drive the weapon without input, for scripted checks (tools/unreal/pie_viewmodel_check.py).
+	 * LDSWeapon fire | aim | unaim | reload | inspect | slot <1-3>. Does nothing in shipping builds.
+	 */
+	UFUNCTION(Exec)
+	void LDSWeapon(const FString& Action, int32 Value = 0);
+
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<UCameraComponent> FirstPersonCamera;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon")
 	TObjectPtr<ULDSWeaponComponent> Weapons;
+
+	// First-person gun and arms, on the camera.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon")
+	TObjectPtr<ULDSViewModelComponent> ViewModel;
 
 	// Optional overrides. Left empty, defaults are built in code (WASD, mouse, Space, Shift, C/Ctrl).
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
@@ -76,6 +88,8 @@ protected:
 	TObjectPtr<UInputAction> Slot2Action;
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> Slot3Action;
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> InspectAction;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Movement")
 	float WalkSpeed = 220.f;
@@ -116,6 +130,7 @@ private:
 	void SelectSlot1();
 	void SelectSlot2();
 	void SelectSlot3();
+	void InspectPressed();
 
 	bool bSprinting = false;
 	float StillTime = 0.f;

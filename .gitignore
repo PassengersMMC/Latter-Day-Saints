@@ -38,3 +38,6 @@ __pycache__/
 
 # Raw source drops that stay local (see docs/pipeline.md)
 SourceArt/_import_cache/
+
+# extractor debug output
+tools/data/_counts.json

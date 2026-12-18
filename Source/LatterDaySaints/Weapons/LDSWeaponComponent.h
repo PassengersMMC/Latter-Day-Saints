@@ -7,7 +7,10 @@
 
 class UDataTable;
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FLDSWeaponFired, FName, WeaponKey);
+// bEmptied: this shot spent the magazine's last round (pistols lock their slide open).
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FLDSWeaponFired, FName, WeaponKey, bool, bEmptied);
+// Duration is the reload time actually used; bEmpty picks the empty-magazine reload.
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FLDSReloadStarted, bool, bEmpty, float, Duration);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FLDSWeaponHit, AActor*, Target, float, Damage);
 
 /**
@@ -50,11 +53,17 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon")
 	bool IsReloading() const { return ReloadTimeLeft > 0.f; }
 
+	/** Seconds until the next shot is allowed (local prediction). */
+	UFUNCTION(BlueprintPure, Category = "Weapon")
+	float GetCooldownRemaining() const { return Cooldown; }
+
 	// Server: replace the weapon in a slot (wall buy, serpent's egg).
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Weapon")
 	void GiveWeapon(FName Key);
 
+	// Local events for the shooter's own view model, sounds and HUD.
 	UPROPERTY(BlueprintAssignable) FLDSWeaponFired OnFired;
+	UPROPERTY(BlueprintAssignable) FLDSReloadStarted OnReloadStarted;
 	UPROPERTY(BlueprintAssignable) FLDSWeaponHit OnHit;
 
 protected:

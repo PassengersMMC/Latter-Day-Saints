@@ -140,6 +140,7 @@ void ULDSWeaponComponent::Reload()
 		return;
 	}
 	ReloadTimeLeft = Row.ReloadEffective;
+	OnReloadStarted.Broadcast(Kit[CurrentIndex].Ammo <= 0, ReloadTimeLeft);
 	ServerReload();
 }
 
@@ -286,13 +287,14 @@ void ULDSWeaponComponent::FireOnce()
 	GetView(Origin, Aim);
 	const int32 Seed = FMath::Rand();
 	const bool bMoving = GetOwner()->GetVelocity().Size2D() > 50.f;
+	const bool bEmptied = !Row.IsMelee() && Kit[CurrentIndex].Ammo <= 1;
 
 	// Remote clients predict the round; the server (including a listen-server host) spends it in ServerFire.
 	if (!Row.IsMelee() && !GetOwner()->HasAuthority())
 	{
 		Kit[CurrentIndex].Ammo = FMath::Max(0, Kit[CurrentIndex].Ammo - 1);
 	}
-	OnFired.Broadcast(Kit[CurrentIndex].Key);
+	OnFired.Broadcast(Kit[CurrentIndex].Key, bEmptied);
 	ServerFire(Origin, Aim, Seed, bMoving);
 
 	if (!Row.IsMelee() && Kit[CurrentIndex].Ammo == 0)

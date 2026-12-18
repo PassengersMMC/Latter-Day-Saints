@@ -71,6 +71,11 @@ struct LATTERDAYSAINTS_API FLDSWeaponRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Att_hilt;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FString Att_metal;
 
+	// First-person view model: the folder under /Game/Imported/BrowserGame/Viewmodels (clips are <ViewModel><clip>)
+	// and the gun skeletal mesh in it. The arms are always "arms".
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName ViewModel;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName ViewModelMesh;
+
 	bool IsMelee() const { return Kind == TEXT("melee"); }
 	bool IsProjectile() const { return Kind == TEXT("rocket") || Kind == TEXT("nade"); }
 };

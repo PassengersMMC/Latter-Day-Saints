@@ -20,6 +20,7 @@ const R = {};
 R.guns = block(/^const GUNS = \{/, /^\};/);
 R.slots = [find(/^const SLOTS = /), find(/^const MODES = /)];
 R.load = find(/^const LOAD = \{/);
+R.vmFor = block(/^const VM_FOR = \{/, /\};\s*$/);
 R.att = block(/^const ATT_GUN = /, /^const attName = /);
 R.shot = block(/^const SHOT = \{/, /^let SHOT_OF/);
 R.body = [find(/^const BODY = \{/), find(/^const BODY_NAME = /)];
@@ -133,7 +134,42 @@ run(lines(...R.forge).replace(/^const /gm, 'var '));
 run(L[R.lash - 1].replace(/^const /, 'var '));
 run(L[R.diff - 1].replace(/^const /, 'var '));
 run(lines(...R.modeInfo).replace(/^const /, 'var '));
+run(lines(...R.vmFor).replace(/^const /, 'var '));
 const G = (n) => ctx[n];
+
+// ---------------------------------------------------------------- port changes
+// Gameplay the port changes on purpose. Kept here, not hand-edited into Data/, so a re-extract keeps them.
+const PORT = {
+  weaponStatus: {   // extra weapons.csv columns; every other weapon gets 0 / 0 / 0 / 1
+    flame: { BurnDuration: 2.2, BurnDps: 10 },
+    ray: { SlowDuration: 3.5, SlowSpeedFactor: 0.4 },
+  },
+  weaponNotes: {
+    burn: "The browser game's flamethrower burn (2.2 s) was visual only. In the port, flame hits set the target alight for BurnDuration seconds at BurnDps (flamethrower: 2.2 s at 10/s, ticking every 0.25 s). A new hit refreshes the timer instead of stacking. Armoured targets (the Rig) don't burn.",
+    slow: 'Ray pistol slow moved into columns SlowDuration 3.5 s / SlowSpeedFactor 0.4 (values unchanged).',
+    viewModel: 'ViewModel is the browser VM_FOR entry: the folder under /Game/Imported/BrowserGame/Viewmodels whose clips are named <ViewModel><clip>. ViewModelMesh is that folder\'s gun skeletal mesh; the arms are always "arms".',
+  },
+  enemyNotes: {
+    rigRanged: 'The browser Rig had ranged=1 but its shockwave branch always ran first, so it never threw fireballs. The port cycles shockwave -> strike -> fireball volley (3 bolts, 5 when frenzied, 14 damage each like the wisp\'s, 9.5 m/s, plus a 1.5 s burn).',
+    rigStrike: 'Strike radius 3.35 m and damage 32 were hard-coded; they are now properties of ULDSRigAttackComponent. Frenzied (below 45% HP) the Rig marks a strike under every player instead of the nearest one.',
+    rigArmour: 'Armour is the State.Armoured tag: only HitZone.WeakPoint (bones named eye*/weak*) takes damage, explosions included.',
+  },
+};
+
+// The gun mesh of each imported view model, read from the imported content: Interchange sometimes suffixes a hash
+// (pump_<hash>), so the name can't be predicted from the GLB. It is the skeletal mesh that is neither the arms
+// nor one of the <ViewModel><clip> animations.
+const VM_CLIPS = new Set(['ads', 'draw', 'fire', 'fire_ads', 'fire_last', 'holster', 'idle', 'inspect', 'reload', 'reload_empty',
+  'sprint', 'walk', 'cycle', 'cycle_ads', 'spin', 'slash_a', 'slash_b', 'stab']);
+const VM_DIR = path.join(__dirname, '..', '..', 'Content', 'Imported', 'BrowserGame', 'Viewmodels');
+const vmMesh = (vmName) => {
+  const dir = path.join(VM_DIR, vmName, vmName, 'SkeletalMeshes');
+  if (!fs.existsSync(dir)) return '';
+  const found = fs.readdirSync(dir).filter((f) => f.endsWith('.uasset')).map((f) => f.slice(0, -7))
+    .filter((n) => n !== 'arms' && n !== 'root_Skeleton' && !n.endsWith('_PhysicsAsset') && !(n.startsWith(vmName) && VM_CLIPS.has(n.slice(vmName.length))));
+  if (found.length !== 1) throw new Error(`view model ${vmName}: expected one gun mesh in ${dir}, found ${JSON.stringify(found)}`);
+  return found[0];
+};
 const GUNS = G('GUNS'), ATT = G('ATT'), MOBS = G('MOBS'), STORY = G('STORY'), SITE = G('SITE');
 
 const write = (name, obj) => fs.writeFileSync(path.join(OUT, name), JSON.stringify(obj, null, 2) + '\n');
@@ -198,13 +234,16 @@ write('weapons.json', {
   },
   loadoutDefault: G('LOAD'), loadoutDefault_source: rng(R.load, R.load),
   weapons,
+  _portChanges: PORT.weaponNotes,
 });
 const ATT_SLOT_COLS = ['muzzle', 'barrel', 'under', 'optic', 'mag', 'stock', 'ammo', 'edge', 'hilt', 'metal'];
-writeCsv('weapons.csv', ['Name', 'DisplayName', 'Slot', 'Kind', 'Class', 'Damage', 'Pellets', 'Rate', 'Automatic', 'Magazine', 'Reload', 'ReloadEffective', 'Spread', 'Range', 'AdsZoom', 'HeadMultiplier', 'ScopedByDefault', 'MeleeReach', 'ProjectileSpeed', 'SplashRadius', 'ProjectileUpKick', 'ProjectileGravity', 'Quiet', 'Tint', 'ShotSample', 'ShotSamplePitch', 'ShotSampleGain', 'SynthPitch', 'SynthLength', 'SynthWeight', ...ATT_SLOT_COLS.map((s) => 'Att_' + s)],
-  Object.entries(weapons).map(([k, w]) => ({ Name: k, DisplayName: w.name, Slot: w.slot, Kind: w.kind, Class: w.class, Damage: w.damage, Pellets: w.pellets, Rate: w.rate, Automatic: w.automatic, Magazine: w.magazine ?? 0, Reload: w.reload ?? 0, ReloadEffective: w.reloadEffective ?? 0,
+writeCsv('weapons.csv', ['Name', 'DisplayName', 'Slot', 'Kind', 'WeaponClass', 'Damage', 'Pellets', 'Rate', 'Automatic', 'Magazine', 'Reload', 'ReloadEffective', 'Spread', 'Range', 'AdsZoom', 'HeadMultiplier', 'ScopedByDefault', 'MeleeReach', 'ProjectileSpeed', 'SplashRadius', 'ProjectileUpKick', 'ProjectileGravity', 'Quiet', 'Tint', 'ShotSample', 'ShotSamplePitch', 'ShotSampleGain', 'SynthPitch', 'SynthLength', 'SynthWeight', ...ATT_SLOT_COLS.map((s) => 'Att_' + s), 'BurnDuration', 'BurnDps', 'SlowDuration', 'SlowSpeedFactor', 'ViewModel', 'ViewModelMesh'],
+  Object.entries(weapons).map(([k, w]) => ({ Name: k, DisplayName: w.name, Slot: w.slot, Kind: w.kind, WeaponClass: w.class, Damage: w.damage, Pellets: w.pellets, Rate: w.rate, Automatic: w.automatic, Magazine: w.magazine ?? 0, Reload: w.reload ?? 0, ReloadEffective: w.reloadEffective ?? 0,
     Spread: w.spread ?? 0, Range: w.range ?? 0, AdsZoom: w.adsZoom ?? 0, HeadMultiplier: w.headMultiplier ?? 0, ScopedByDefault: !!w.scopedByDefault, MeleeReach: w.reach ?? 0, ProjectileSpeed: w.projectileSpeed ?? 0, SplashRadius: w.splashRadius ?? 0, ProjectileUpKick: w.projectileUpKick ?? 0, ProjectileGravity: w.projectileGravity ?? 0,
     Quiet: !!w.quiet, Tint: w.tint || '', ShotSample: w.shotSample?.sample || '', ShotSamplePitch: w.shotSample?.pitch ?? 0, ShotSampleGain: w.shotSample?.gain ?? 0, SynthPitch: w.synthSound?.pitch ?? 0, SynthLength: w.synthSound?.length ?? 0, SynthWeight: w.synthSound?.weight ?? 0,
-    ...Object.fromEntries(ATT_SLOT_COLS.map((s) => ['Att_' + s, (w.attachments[s] || []).join(';')])) })));
+    ...Object.fromEntries(ATT_SLOT_COLS.map((s) => ['Att_' + s, (w.attachments[s] || []).join(';')])),
+    BurnDuration: 0, BurnDps: 0, SlowDuration: 0, SlowSpeedFactor: 1, ...PORT.weaponStatus[k],
+    ViewModel: G('VM_FOR')[k] || '', ViewModelMesh: G('VM_FOR')[k] ? vmMesh(G('VM_FOR')[k]) : '' })));
 
 // ---------------------------------------------------------------- attachments
 const attachments = {}, slotLabel = Object.fromEntries([...G('ATT_GUN'), ...G('ATT_BLADE')]);
@@ -257,6 +296,7 @@ write('enemies.json', {
     statusSlow: 'ray pistol: 3.5 s at 0.4x speed',
   },
   enemies,
+  _portChanges: PORT.enemyNotes,
 });
 writeCsv('enemies.csv', ['Name', 'DisplayName', 'HP', 'Speed', 'Damage', 'Cooldown', 'Reach', 'Radius', 'Height', 'Scale', 'SoundPitch', 'Undead', 'Musket', 'BayonetDamage', 'Ranged', 'Flies', 'Shockwave', 'Bounty', 'HpScaling', 'DerivedFrom'],
   Object.entries(enemies).map(([k, e]) => ({ Name: k, DisplayName: e.name, HP: e.hp, Speed: e.speed, Damage: e.damage, Cooldown: e.cooldown, Reach: e.reach, Radius: e.radius, Height: e.height, Scale: e.scale, SoundPitch: e.soundPitch, Undead: e.undead, Musket: e.musket, BayonetDamage: e.bayonetDamage ?? 0, Ranged: e.ranged, Flies: e.flies, Shockwave: e.shockwave, Bounty: e.bounty, HpScaling: e.hpScaling, DerivedFrom: e.derivedFrom || '' })));
