@@ -24,12 +24,20 @@ ULDSBurnEffect::ULDSBurnEffect()
 	Modifiers.Add(Mod);
 
 	// One burn per target; re-igniting refreshes the timer but keeps the tick rhythm.
+	// StackingType is deprecated for direct access (5.7) and SetStackingType is editor-only, so a native
+	// effect can't set it in a packaged game any other way. TODO: move burn to a GE asset before UE 6.
+	PRAGMA_DISABLE_DEPRECATION_WARNINGS
 	StackingType = EGameplayEffectStackingType::AggregateByTarget;
+	PRAGMA_ENABLE_DEPRECATION_WARNINGS
 	StackLimitCount = 1;
 	StackDurationRefreshPolicy = EGameplayEffectStackingDurationPolicy::RefreshOnSuccessfulApplication;
 	StackPeriodResetPolicy = EGameplayEffectStackingPeriodPolicy::NeverReset;
 
 	FInheritedTagContainer Granted;
 	Granted.AddTag(LDSTags::State_Burning);
-	FindOrAddComponent<UTargetTagsGameplayEffectComponent>().SetAndApplyTargetTagChanges(Granted);
+	// GE components must be default subobjects when created in a constructor (FindOrAddComponent uses NewObject).
+	UTargetTagsGameplayEffectComponent* TargetTags =
+		CreateDefaultSubobject<UTargetTagsGameplayEffectComponent>(TEXT("TargetTags"));
+	GEComponents.Add(TargetTags);
+	TargetTags->SetAndApplyTargetTagChanges(Granted);
 }

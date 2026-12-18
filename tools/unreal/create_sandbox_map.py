@@ -13,7 +13,10 @@ actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 
 if unreal.EditorAssetLibrary.does_asset_exist(MAP):
     unreal.EditorAssetLibrary.delete_asset(MAP)
-level_subsystem.new_level(MAP)
+if unreal.EditorAssetLibrary.does_asset_exist(MAP):
+    raise RuntimeError(f"{MAP} exists and could not be deleted; delete Content/Maps/L_Sandbox.umap and re-run")
+if not level_subsystem.new_level(MAP):
+    raise RuntimeError(f"could not create {MAP}")
 
 
 def spawn(cls, loc=(0, 0, 0), rot=(0, 0, 0), label=None):
@@ -40,7 +43,7 @@ sky_comp.set_editor_property("real_time_capture", True)
 
 fog = spawn(unreal.ExponentialHeightFog, (0, 0, 0), label="HeightFog")
 fog_comp = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
-fog_comp.set_editor_property("volumetric_fog", True)
+fog_comp.set_editor_property("enable_volumetric_fog", True)
 fog_comp.set_editor_property("fog_density", 0.02)
 
 ppv = spawn(unreal.PostProcessVolume, label="PostProcess")
