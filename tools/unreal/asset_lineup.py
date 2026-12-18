@@ -1,7 +1,8 @@
 """Visual check of the imported browser-game art: lines models up in L_Sandbox and saves screenshots.
 
 Run with the full editor (it needs to render), e.g.
-  UnrealEditor.exe LatterDaySaints.uproject -ExecutePythonScript="<abs>/tools/unreal/asset_lineup.py"
+  UnrealEditor.exe LatterDaySaints.uproject -ExecCmds="py <abs>/tools/unreal/asset_lineup.py"
+Not -ExecutePythonScript: in 5.9 that closes the editor as soon as the script returns, before the tick callback fires.
 Shots land in Saved/Screenshots/LDS_*.png; the editor quits when done. Nothing is saved to the map.
 """
 import unreal
