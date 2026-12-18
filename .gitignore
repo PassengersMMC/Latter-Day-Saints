@@ -1,0 +1,40 @@
+# Unreal Engine generated folders
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
+.vs/
+.idea/
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+
+# Plugin build output
+Plugins/**/Binaries/
+Plugins/**/Intermediate/
+
+# Compiled code
+*.pdb
+*.dll
+*.exe
+*.lib
+*.obj
+*.o
+
+# Packaged builds
+Packaged/
+Releases/
+
+# Tooling
+node_modules/
+__pycache__/
+*.pyc
+*.blend1
+*.blend2
+
+# Raw source drops that stay local (see docs/pipeline.md)
+SourceArt/_import_cache/
