@@ -1,0 +1,36 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Category": "",
+	"Description": "Latter Day Saints: an Unreal rebuild of Chapmanville 1863.",
+	"Modules": [
+		{
+			"Name": "LatterDaySaints",
+			"Type": "Runtime",
+			"LoadingPhase": "Default",
+			"AdditionalDependencies": [
+				"Engine",
+				"CoreUObject"
+			]
+		}
+	],
+	"Plugins": [
+		{ "Name": "ModelingToolsEditorMode", "Enabled": true, "TargetAllowList": [ "Editor" ] },
+		{ "Name": "GameplayAbilities", "Enabled": true },
+		{ "Name": "EnhancedInput", "Enabled": true },
+		{ "Name": "CommonUI", "Enabled": true },
+		{ "Name": "StateTree", "Enabled": true },
+		{ "Name": "GameplayStateTree", "Enabled": true },
+		{ "Name": "PCG", "Enabled": true },
+		{ "Name": "PoseSearch", "Enabled": true },
+		{ "Name": "Chooser", "Enabled": true },
+		{ "Name": "MotionWarping", "Enabled": true },
+		{ "Name": "Interchange", "Enabled": true },
+		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] },
+		{ "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": [ "Editor" ] },
+		{ "Name": "OpenXR", "Enabled": false }
+	],
+	"TargetPlatforms": [
+		"Windows"
+	]
+}

@@ -1,0 +1,88 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "LDSCharacter.generated.h"
+
+class UCameraComponent;
+class UInputAction;
+class UInputMappingContext;
+struct FInputActionValue;
+
+/**
+ * First-person player. Movement numbers start from the browser game (walk 2.2 m/s, sprint 5.0 m/s,
+ * eye height 1.66 m, jump 5.4 m/s against 15 m/s^2 gravity) and add crouch and slide.
+ * Input actions are created in code when none are assigned, so the project runs with no input assets.
+ */
+UCLASS()
+class LATTERDAYSAINTS_API ALDSCharacter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	ALDSCharacter();
+
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+	virtual void PawnClientRestart() override;
+
+	UFUNCTION(BlueprintPure, Category = "Movement")
+	bool IsSprinting() const { return bSprinting; }
+
+	UFUNCTION(BlueprintPure, Category = "Movement")
+	bool IsSliding() const { return SlideTimeLeft > 0.f; }
+
+protected:
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	TObjectPtr<UCameraComponent> FirstPersonCamera;
+
+	// Optional overrides. Left empty, defaults are built in code (WASD, mouse, Space, Shift, C/Ctrl).
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputMappingContext> MappingContext;
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> MoveAction;
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> LookAction;
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> JumpAction;
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> SprintAction;
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> CrouchAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Movement")
+	float WalkSpeed = 220.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Movement")
+	float SprintSpeed = 500.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Movement")
+	float CrouchSpeed = 140.f;
+	// Sprint stops after standing still this long, as in the original's toggle sprint.
+	UPROPERTY(EditDefaultsOnly, Category = "Movement")
+	float SprintIdleCancel = 0.8f;
+	UPROPERTY(EditDefaultsOnly, Category = "Movement")
+	float SlideBoost = 250.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Movement")
+	float SlideDuration = 0.75f;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera")
+	float EyeHeight = 166.f;
+	UPROPERTY(EditDefaultsOnly, Category = "Camera")
+	float CrouchEyeHeight = 110.f;
+
+private:
+	void BuildDefaultInput();
+	void AddMappingContext() const;
+
+	void Move(const FInputActionValue& Value);
+	void Look(const FInputActionValue& Value);
+	void ToggleSprint();
+	void CrouchPressed();
+	void CrouchReleased();
+	void StartSlide();
+
+	bool bSprinting = false;
+	float StillTime = 0.f;
+	float SlideTimeLeft = 0.f;
+	float DefaultGroundFriction = 8.f;
+	float DefaultBrakingDecel = 2048.f;
+	float CurrentEyeHeight = 166.f;
+};

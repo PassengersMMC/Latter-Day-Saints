@@ -1,0 +1,11 @@
+{
+ "tile_m": 2.0,
+ "tile_w_m": 1.0,
+ "size": [
+  1024,
+  2048
+ ],
+ "normal": "OpenGL (+Y up)",
+ "orm": "R ao, G roughness, B 0",
+ "albedo": "near-neutral grey-brown, value variation only; tint per tree"
+}

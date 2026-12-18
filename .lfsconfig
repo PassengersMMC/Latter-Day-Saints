@@ -1,0 +1,3 @@
+[lfs]
+	url = file:///C:/GameDev/LatterDaySaints-lfs.git
+	locksverify = false

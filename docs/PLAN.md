@@ -1,6 +1,6 @@
 # Plan: porting Chapmanville 1863 to Unreal Engine 5.8
 
-Status: **draft for the owner's review** (2026-12-18). Decisions still open are marked **[decide]**.
+Status: **approved, Phase 0 in progress** (2026-12-18). Decisions still open are marked **[decide]**; see section 8 for what's settled.
 
 The source game is described in [source-game.md](source-game.md).
 
@@ -253,11 +253,18 @@ Lean fully into a pulp grindhouse tone: bright, loud, over-the-top, Evil Dead me
 | Asset licences unclear (scans, photos, `guns/`) | Audit in Phase 0, and replace anything that can't be confirmed. |
 | **Title** | "Latter-day Saints" is the name members of The Church of Jesus Christ of Latter-day Saints use for themselves. For a game about undead and Masonic occultism this may cause store-review or PR friction. **[decide]** Keep it as the repo and code name, or choose a release title such as keeping "Chapmanville 1863". |
 
-## 8. Decisions needed from the owner
+## 8. Decisions
 
-1. A creative direction from section 6 (A, B, C or a mix).
-2. GPU and drive upgrade: yes or no. This sets the target graphics tier.
-3. Large-file hosting: GitHub LFS data pack, self-hosted LFS, or Perforce or Diversion.
-4. Steam or Epic for the online services and the store.
-5. The release title.
-6. Whether to install Unreal 5.8 and Visual Studio now on C:, or wait for a new drive.
+Settled by the owner on 2026-12-18:
+
+| Question | Decision |
+|---|---|
+| Engine | Unreal 5.8, launcher build |
+| Hardware | **No upgrades.** Develop and target the GTX 1660 SUPER, 6 GB VRAM and the existing C: drive. The Cinematic preset stays in the plan but can't be fully judged on this machine. |
+| Large files | **Kept on this PC.** Git LFS stores objects in `C:\GameDev\LatterDaySaints-lfs.git` (see `.lfsconfig`). GitHub gets code, config, docs and LFS pointer files only. Note that a fresh clone from GitHub has no binary assets. |
+| Online services and store | Not now. Multiplayer is developed on LAN and listen servers first. |
+| Title | **Latter Day Saints** |
+| Install timing | Now, on C:. |
+
+Still open:
+1. The creative direction from section 6, to be decided later.
