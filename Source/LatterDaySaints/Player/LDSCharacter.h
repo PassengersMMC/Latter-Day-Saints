@@ -1,9 +1,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AbilitySystemInterface.h"
 #include "GameFramework/Character.h"
 #include "LDSCharacter.generated.h"
 
+class UAbilitySystemComponent;
 class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
@@ -15,7 +17,7 @@ struct FInputActionValue;
  * Input actions are created in code when none are assigned, so the project runs with no input assets.
  */
 UCLASS()
-class LATTERDAYSAINTS_API ALDSCharacter : public ACharacter
+class LATTERDAYSAINTS_API ALDSCharacter : public ACharacter, public IAbilitySystemInterface
 {
 	GENERATED_BODY()
 
@@ -25,6 +27,11 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void PawnClientRestart() override;
+	virtual void PossessedBy(AController* NewController) override;
+	virtual void OnRep_PlayerState() override;
+
+	// The ability system lives on the player state (ALDSPlayerState).
+	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 
 	UFUNCTION(BlueprintPure, Category = "Movement")
 	bool IsSprinting() const { return bSprinting; }
@@ -69,6 +76,7 @@ protected:
 	float CrouchEyeHeight = 110.f;
 
 private:
+	void InitAbilityActorInfo();
 	void BuildDefaultInput();
 	void AddMappingContext() const;
 

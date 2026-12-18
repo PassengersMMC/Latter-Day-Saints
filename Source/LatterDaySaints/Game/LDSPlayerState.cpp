@@ -1,0 +1,55 @@
+#include "Game/LDSPlayerState.h"
+
+#include "AbilitySystemComponent.h"
+#include "Abilities/LDSAttributeSet.h"
+#include "Net/UnrealNetwork.h"
+
+ALDSPlayerState::ALDSPlayerState()
+{
+	AbilitySystem = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("AbilitySystem"));
+	AbilitySystem->SetIsReplicated(true);
+	AbilitySystem->SetReplicationMode(EGameplayEffectReplicationMode::Mixed);
+
+	Attributes = CreateDefaultSubobject<ULDSAttributeSet>(TEXT("Attributes"));
+
+	// Ability systems on a player state need a faster update than the 1 Hz default.
+	SetNetUpdateFrequency(100.f);
+}
+
+UAbilitySystemComponent* ALDSPlayerState::GetAbilitySystemComponent() const
+{
+	return AbilitySystem;
+}
+
+bool ALDSPlayerState::AddPoints(int32 Delta)
+{
+	if (!HasAuthority() || (Delta < 0 && Points + Delta < 0))
+	{
+		return false;
+	}
+	const int32 Old = Points;
+	Points += Delta;
+	OnPointsChanged.Broadcast(Points, Points - Old);
+	return true;
+}
+
+void ALDSPlayerState::ResetForMatch()
+{
+	if (HasAuthority())
+	{
+		const int32 Old = Points;
+		Points = StartingPoints;
+		OnPointsChanged.Broadcast(Points, Points - Old);
+	}
+}
+
+void ALDSPlayerState::OnRep_Points(int32 OldPoints)
+{
+	OnPointsChanged.Broadcast(Points, Points - OldPoints);
+}
+
+void ALDSPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ALDSPlayerState, Points);
+}

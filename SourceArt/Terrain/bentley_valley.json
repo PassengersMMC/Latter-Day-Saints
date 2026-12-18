@@ -1,0 +1,84 @@
+{
+  "heightmap": "bentley_valley_2017.png",
+  "size_px": 2017,
+  "metres_per_px": 1.0,
+  "landscape_scale_cm": [
+    100.0,
+    100.0,
+    100.0
+  ],
+  "landscape_location_cm": [
+    -100800.0,
+    -100800.0,
+    10200.0
+  ],
+  "height_range_m": [
+    -37.30719223502661,
+    241.84329120082285
+  ],
+  "scan_origin_world_cm": [
+    0,
+    0,
+    0
+  ],
+  "town_centre_world_cm": [
+    42000.0,
+    0.0,
+    -3000.0
+  ],
+  "river_polyline_m": [
+    [
+      -200,
+      -1100
+    ],
+    [
+      40,
+      -420
+    ],
+    [
+      190,
+      -150
+    ],
+    [
+      330,
+      -95
+    ],
+    [
+      520,
+      -105
+    ],
+    [
+      760,
+      -60
+    ],
+    [
+      1100,
+      -140
+    ]
+  ],
+  "hollow_polyline_m": [
+    [
+      -520,
+      60
+    ],
+    [
+      -260,
+      20
+    ],
+    [
+      0,
+      0
+    ],
+    [
+      180,
+      -15
+    ],
+    [
+      330,
+      -40
+    ]
+  ],
+  "landscape_components": "2017 px = 16 x 16 components, 2 x 2 sections, 63 quads per section",
+  "seed": 1863,
+  "note": "Blockout. Rows are Unreal +Y (browser z), columns Unreal +X (browser x)."
+}

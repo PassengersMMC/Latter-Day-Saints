@@ -1,5 +1,7 @@
 #include "Player/LDSCharacter.h"
 
+#include "AbilitySystemComponent.h"
+#include "Game/LDSPlayerState.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "EnhancedInputComponent.h"
@@ -38,6 +40,32 @@ ALDSCharacter::ALDSCharacter()
 	Move->SetCrouchedHalfHeight(58.f);
 	Move->GetNavAgentPropertiesRef().bCanCrouch = true;
 	Move->bCanWalkOffLedgesWhenCrouching = true;
+}
+
+UAbilitySystemComponent* ALDSCharacter::GetAbilitySystemComponent() const
+{
+	const ALDSPlayerState* PS = GetPlayerState<ALDSPlayerState>();
+	return PS ? PS->GetAbilitySystemComponent() : nullptr;
+}
+
+void ALDSCharacter::InitAbilityActorInfo()
+{
+	if (ALDSPlayerState* PS = GetPlayerState<ALDSPlayerState>())
+	{
+		PS->GetAbilitySystemComponent()->InitAbilityActorInfo(PS, this);
+	}
+}
+
+void ALDSCharacter::PossessedBy(AController* NewController)
+{
+	Super::PossessedBy(NewController);
+	InitAbilityActorInfo();
+}
+
+void ALDSCharacter::OnRep_PlayerState()
+{
+	Super::OnRep_PlayerState();
+	InitAbilityActorInfo();
 }
 
 void ALDSCharacter::BuildDefaultInput()
