@@ -29,7 +29,14 @@ copy_dir body               PlayerBody
 copy_dir arms               ArmsLegacy
 copy_dir scan               Scan
 copy_dir sounds             Sounds
-cp -u "$SRC/assets/gallery-packed.glb" "$DST/Props/gallery.glb"
+# The gallery GLB is meshopt-compressed, which Unreal can't read: keep the original aside and decode it.
+mkdir -p "$DST/_compressed"
+cp -u "$SRC/assets/gallery-packed.glb" "$DST/_compressed/gallery.glb"
+cp "$ROOT/tools/gltf/decompress.mjs" "$SRC/.lds_decompress.mjs"   # run from the source repo to use its node_modules
+node "$SRC/.lds_decompress.mjs" "$DST/_compressed/gallery.glb" "$DST/Props/gallery.glb"
+cp "$ROOT/tools/gltf/merge_anims.mjs" "$SRC/.lds_merge.mjs"   # player clips onto the body (anim.glb has no mesh)
+node "$SRC/.lds_merge.mjs" "$DST/PlayerBody/m.glb" "$DST/PlayerBody/anim.glb" "$DST/PlayerBody/m_anims.glb"
+rm -f "$SRC/.lds_decompress.mjs" "$SRC/.lds_merge.mjs"
 cp -u "$SRC/src/site.json" "$SRC/src/layout.json" "$DST/"
 
 ( cd "$SRC" && git rev-parse HEAD ) > "$DST/SOURCE_COMMIT.txt"

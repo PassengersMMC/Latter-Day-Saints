@@ -25,7 +25,8 @@ GLB_FOLDERS = {
     "Scan": "Scan",
 }
 TEXTURE_FOLDERS = ["Materials", "Vegetation", "Forge"]
-SKIP_GLB = {"hound.glb", "brute.glb"}  # replaced in the game by wolf.glb and craftsman.glb
+SKIP_GLB = {"hound.glb", "brute.glb",   # replaced in the game by wolf.glb and craftsman.glb
+            "anim.glb", "m_anims.glb", "gallery.glb"}  # handled by import_fixups.py
 
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
 
