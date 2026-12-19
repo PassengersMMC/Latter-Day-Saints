@@ -12,9 +12,11 @@ The editor quits when it's done. Safe to re-run: it replaces the material and th
     (masks as colour), 2 (grass albedo) or 3 (rock albedo) to output a debug base colour.
   * Heightmap: SourceArt/Terrain/bentley_valley_2017.png, written by the browser-data tools at 1 m/px. Its .json gives the
     layout; stored values are 32768 + (h - Location.Z) * 128 / Scale.Z, so the import is exact.
-  * Lighting as L_Sandbox, a PlayerStart on the ground at the scan origin.
+  * Lighting as L_Sandbox, a PlayerStart on the ground at the browser's walk start, and the woods, town and ground-cover
+    sub-levels streamed in (tools/unreal/attach_valley_sublevels.py).
 """
 import json
+import math
 import os
 
 import unreal
@@ -239,6 +241,18 @@ def spawn(cls, loc=(0, 0, 0), rot=(0, 0, 0), label=None):
     return actor
 
 
+# Auto exposure may not brighten past EV100 MIN_EV: in the shaded woods it otherwise opened up two stops and blew out the
+# sunlit slopes and the gun. The sunlit meadow meters above this, so it is unaffected.
+MIN_EV = float(os.environ.get("LDS_VALLEY_MIN_EV", "1.0"))
+
+
+def set_exposure(ppv):
+    pp = ppv.get_editor_property("settings")
+    pp.set_editor_property("override_auto_exposure_min_brightness", True)
+    pp.set_editor_property("auto_exposure_min_brightness", MIN_EV)
+    ppv.set_editor_property("settings", pp)
+
+
 def build_map(mat):
     info = json.load(open(os.path.join(TERRAIN, "bentley_valley.json")))
     png = os.path.join(TERRAIN, info["heightmap"])
@@ -286,24 +300,31 @@ def build_map(mat):
     fc.set_editor_property("fog_density", 0.01)
     ppv = spawn(unreal.PostProcessVolume, label="PostProcess")
     ppv.set_editor_property("unbound", True)
+    set_exposure(ppv)
     return ls
 
 
+# The browser's walk-mode start, walk.pos (2.6, -13.5) m (main.js, const walk): the south edge of the Bentley Branch clearing,
+# outside its undergrowth. The player faces the scan centre.
+START_XY = (260.0, -1350.0)
+START_YAW = math.degrees(math.atan2(-START_XY[1], -START_XY[0]))
+
+
 def place_start(ls):
-    """PlayerStart on the ground at the scan origin, facing along the valley towards the town."""
+    """PlayerStart on the ground at the browser's walk start, facing into the woods."""
     lib = getattr(unreal, "LDSWorldLibrary", None)
     h = None
     if lib:
-        r = lib.get_landscape_height(ls, unreal.Vector(0, 0, 0))
+        r = lib.get_landscape_height(ls, unreal.Vector(START_XY[0], START_XY[1], 0))
         unreal.log(f"[valley] get_landscape_height -> {r}")
         # Python folds the bool return into the out value: a float, or None when Location is off the landscape.
         if isinstance(r, tuple):
             r = r[1] if r[0] else None
         h = r if isinstance(r, float) else None
     if h is None:
-        unreal.log_warning("[valley] no landscape height at the origin, using 0")
+        unreal.log_warning("[valley] no landscape height at the start, using 0")
         h = 0.0
-    spawn(unreal.PlayerStart, (0, 0, h + 120), (0, 0, 0), "PlayerStart")
+    spawn(unreal.PlayerStart, (START_XY[0], START_XY[1], h + 120), (0, 0, START_YAW), "PlayerStart")
     unreal.log(f"[valley] player start at ground height {h:.0f} cm")
 
 
@@ -319,8 +340,14 @@ def tick(_dt):
             state["ls"] = build_map(build_material())
         elif f == 300:
             place_start(state["ls"])
+        elif f == 320 and not os.environ.get("LDS_VALLEY_NO_SUBLEVELS"):
+            # Stream the woods, town and ground-cover sub-levels back in (rebuilding the map drops them).
+            import sys
+            sys.path.insert(0, os.path.join(ROOT, "tools", "unreal"))
+            import attach_valley_sublevels
+            attach_valley_sublevels.attach(unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world())
         elif f == 330:
-            level_subsystem.save_current_level()
+            level_subsystem.save_all_dirty_levels()
             unreal.log(f"[valley] saved {MAP}")
         elif f == 340:
             unreal.unregister_slate_post_tick_callback(handle)

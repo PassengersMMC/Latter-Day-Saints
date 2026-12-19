@@ -26,6 +26,14 @@
    5. `tools/unreal/import_data_tables.py` builds `/Game/Data/DT_Weapons` from `Data/weapons.csv`. Regenerate the CSVs first with `node tools/data/extract_browser_data.js <browser repo>/src/main.js Data`.
    6. `tools/unreal/create_sandbox_map.py` creates `/Game/Maps/L_Sandbox`. The game starts in `L_Valley` (below); `L_Sandbox` stays for movement and look-dev.
    7. `tools/unreal/create_valley_map.py` builds `/Game/Maps/L_Valley` and `/Game/Materials/Landscape/M_ValleyGround` from `SourceArt/Terrain/bentley_valley_2017.png`. This one is **not** headless: landscape edit layers merge on the GPU, so run it in the full editor with `UnrealEditor.exe LatterDaySaints.uproject -ExecCmds="py <abs path>/tools/unreal/create_valley_map.py"`. It quits by itself and is safe to re-run.
+   8. The two browser maps are sub-levels of `L_Valley` under `/Game/Maps/Valley`. Build them in this order:
+      1. Bentley Branch, the woods at the scan origin: `python tools/data/extract_woods.py`, then run `tools/unreal/build_woods_level.py` headless (`-run=pythonscript`). It writes `L_Valley_Woods`.
+      2. Ground cover: `python tools/data/scatter_ground_cover.py`, then run `tools/unreal/build_cover_level.py` in the full editor (it reads landscape heights). It writes `L_Valley_Cover`.
+      3. Chapmanville, 420 m down the valley: `bash tools/town/export_town.sh` exports the browser town to `SourceArt/Town`, then run `tools/unreal/build_town_level.py`. It writes `L_Valley_Town`.
+      4. `create_valley_map.py` attaches all three when it finishes (set `LDS_VALLEY_NO_SUBLEVELS=1` to skip this). After rebuilding only a sub-level, re-attach with `tools/unreal/attach_valley_sublevels.py` (headless).
+
+      For collision, use `set_collision_profile_name("NoCollision")`, not `set_collision_enabled`: the profile is re-applied on level load and overrides the flag. Tree meshes have no collision because their simple collision is a hull around the whole crown; the trunk cylinders block instead.
+      `shoot_valley.py`, `shoot_woods.py` and `shoot_town.py` take editor screenshots into `Saved/Screenshots`.
 7. **Visual checks** need the full editor, so they run through `-ExecCmds="py <abs path>"`. Don't use `-ExecutePythonScript`: in 5.9 it closes the editor as soon as the script returns.
    - `tools/unreal/asset_lineup.py` lines up the imported characters and props.
    - `tools/unreal/pie_viewmodel_check.py` plays in editor and steps the first-person weapon through idle, ADS, fire, reload and the knife.
