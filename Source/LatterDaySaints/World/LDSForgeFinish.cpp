@@ -22,10 +22,10 @@ const FLDSFinishLook& ULDSForgeLibrary::LookFor(int32 Level)
 		{ { 0.34f, 0.22f, 0.46f }, 0.20f, { 0.85f, 0.45f, 0.12f }, 1.2f, None, 0.f, 0 },                   // 4 case-hardened
 		{ { 0.10f, 0.14f, 0.27f }, 0.13f, { 1.f, 0.76f, 0.33f }, 1.4f, None, 0.f, 0 },                     // 5 gold-inlaid on blued
 		{ { 0.40f, 0.40f, 0.41f }, 0.27f, { 1.f, 0.76f, 0.33f }, 1.4f, None, 0.f, 0 },                     // 6 Damascus, gold inlay
-		{ { 0.022f, 0.021f, 0.021f }, 0.42f, { 0.06f, 0.025f, 0.012f }, 1.f, { 1.f, 0.30f, 0.055f }, 0.4f, 1 }, // 7 ember
+		{ { 0.022f, 0.021f, 0.021f }, 0.42f, { 0.06f, 0.025f, 0.012f }, 1.f, { 1.f, 0.30f, 0.055f }, 0.15f, 1 }, // 7 ember
 		{ { 0.13f, 0.13f, 0.14f }, 0.07f, { 1.f, 0.80f, 0.40f }, 1.6f, None, 0.f, 0 },                     // 8 black chrome, gold
-		{ { 0.10f, 0.105f, 0.115f }, 0.34f, { 0.2f, 0.4f, 0.6f }, 1.f, { 0.50f, 0.78f, 1.f }, 0.3f, 2 },    // 9 spectral
-		{ { 0.95f, 0.62f, 0.22f }, 0.12f, { 1.f, 0.85f, 0.4f }, 1.f, { 0.62f, 1.f, 0.35f }, 0.1f, 3 },     // 10 Bentley gold
+		{ { 0.10f, 0.105f, 0.115f }, 0.34f, { 0.2f, 0.4f, 0.6f }, 1.f, { 0.50f, 0.78f, 1.f }, 0.12f, 2 },    // 9 spectral
+		{ { 0.95f, 0.62f, 0.22f }, 0.12f, { 1.f, 0.85f, 0.4f }, 1.f, { 0.62f, 1.f, 0.35f }, 0.025f, 3 },     // 10 Bentley gold
 	};
 	return T[FMath::Clamp(Level, 1, 10) - 1];
 }

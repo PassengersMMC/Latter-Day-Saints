@@ -267,11 +267,12 @@ bool ULDSProgressionSubsystem::Tick(float Dt)
 		}
 		if (ALDSWaveDirector* D = Director.Get())
 		{
-			if (D->IsRunning() && D->GetWave() > 0)
+			if (!D->IsRunning() || D->GetWave() == 0 || !D->IsWiped()) { bRunFiled = false; }   // a new match: the next wipe files a run again
+			if (D->IsRunning() && D->GetWave() > 0 && !bRunFiled)
 			{
 				if (!bRunActive) { bRunActive = true; RunWave = 0; RunScore = 0; RunKills = 0; RunStart = BoundWorld->GetTimeSeconds(); }
 				if (D->GetWave() != RunWave) { HandleWave(D->GetWave()); }
-				if (D->IsWiped()) { FinishRun(); }
+				if (D->IsWiped()) { FinishRun(); bRunFiled = true; }   // once: without the flag the wiped frames re-opened and re-filed the run every tick
 			}
 			else if (bRunActive && (!D->IsRunning() || D->GetWave() == 0)) { FinishRun(); }
 		}

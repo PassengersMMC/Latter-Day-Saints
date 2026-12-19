@@ -25,8 +25,8 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FLDSCampaignEnded, ELDSCampaignEnding /*Choi
  * and the ending choice.
  *
  * It is an ALDSWaveDirector (so the wave read-out, the muster bell, the atmosphere hook and the game mode's GetWaveDirector() all keep
- * working) that runs its own wave loop: the base class has no hooks for a wave override, so the base's Tick is not called while a
- * campaign runs and its replicated state (Wave, Remaining, lull) is written by reflection. See docs/campaign.md "Hooks wanted".
+ * working) that rides the base wave loop through its hooks: BuildWaveList, OnWaveBegan, OnWaveCleared, GetLullSeconds, OnPlayersWiped
+ * and the virtual StartMatch / StopMatch / KillAll (so LDSWaves start | stop | kill work in a campaign too).
  *
  * Started by ALDSGameMode::StartPlay for ?mode=campaign, or by the console: LDSCampaign start | chapter N | wave N | ending take|seal
  * | dig <spot> | kill | status.
@@ -43,6 +43,16 @@ public:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
+	// The base wave loop's hooks.
+	virtual void StartMatch() override;   // a campaign director starts the campaign
+	virtual void StopMatch() override;
+	virtual void KillAll() override;
+	virtual TArray<ELDSEnemyType> BuildWaveList(int32 WaveNumber) const override;
+	virtual void OnWaveBegan(int32 WaveNumber) override;
+	virtual void OnWaveCleared(int32 WaveNumber) override;
+	virtual float GetLullSeconds(int32 ClearedWave) const override;
+	virtual bool OnPlayersWiped() override;
+
 	/** The URL option a menu appends to the valley's URL to start the campaign: OpenLevel("L_Valley", true, "mode=campaign"). */
 	static FString MapOptions() { return TEXT("mode=campaign"); }
 
@@ -50,8 +60,6 @@ public:
 	void StartCampaign();
 	/** Server, testing. Jumps so that wave N (1-20) begins in a moment, with the clues of the waves before it. */
 	void JumpToWave(int32 WaveNumber);
-	/** Server, testing. Kills every campaign enemy (LDSWaves kill only reaches the survival director's list). */
-	void KillAllCampaign();
 	/** Server. Completes a dig at once, whatever the rules say (testing). */
 	void ForceDig(FName SpotKey);
 	/** The dig at a spot, begun by F. */
@@ -90,8 +98,6 @@ private:
 		double T0 = 0.0;
 	};
 
-	void BeginCampaignWave(int32 N);
-	void CampaignWaveCleared(int32 N);
 	void UpdatePlayers(double Now);
 	void UpdateSpots();
 	void UpdateDig(double Now);
@@ -100,12 +106,6 @@ private:
 	void ShowEndingCard();
 	void RemoveEndingCard();
 	void ApplyChapterLighting(int32 ChapterIndex, bool bReset);
-	bool TrySpawnOne();
-	bool FindSpawnPointCampaign(FVector& Out) const;
-	bool FindTownSpotCampaign(const TArray<FVector>& Players, FVector& Out) const;
-	bool IsReachableCampaign(const FVector& From, const FVector& To) const;
-	void OnCampaignEnemyDied(ALDSEnemy* Enemy);
-	void CullStuckCampaign(double Now);
 	ALDSEnemy* SpawnExtra(ELDSEnemyType Type);
 
 	/** A caption for every local player; one slot, so a later one replaces an earlier one, as in the browser. */
@@ -117,10 +117,6 @@ private:
 	void Chime();
 	void GrantNumber(int32 Value);
 
-	void SetWaveState(int32 InWave, bool bInLull, double LullEnds);
-	void SetRemainingState(int32 InRemaining);
-	void SetWipedState(bool bInWiped);
-
 	bool bCampaignOn = false;
 	int32 Fin = 0;
 	ELDSCampaignEnding Ending = ELDSCampaignEnding::None;
@@ -130,15 +126,8 @@ private:
 	FDig ActiveDig;
 	int32 LastChapter = -1;
 
-	TArray<ELDSEnemyType> CQueue;
-	TArray<TObjectPtr<ALDSEnemy>> CAlive;
 	TWeakObjectPtr<ALDSEnemy> Boss;
-	TMap<TWeakObjectPtr<ALDSEnemy>, TPair<FVector, double>> Tracks;
-	double NextTrickleAt = 0.0, NextCullAt = 0.0, WipeRestartAt = 0.0, FinDownSince = -1.0;
-	FVector PackSpot = FVector::ZeroVector;
-	double PackUntil = 0.0;
-	bool bWipedLocal = false;
-	TMap<TWeakObjectPtr<ALDSCampaignDigSpot>, bool> SpotsSeen;
+	double WipeRestartAt = -1.0, FinDownSince = -1.0;
 
 	TSharedPtr<SLDSEndingOverlay> EndingCard;
 	friend class SLDSEndingOverlay;

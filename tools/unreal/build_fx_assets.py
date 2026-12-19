@@ -145,7 +145,7 @@ def shape_masks(g, uv, hard, shape):
     l3 = g.sin(g.add(g.mul(ang, g.c(3.0)), s13), tau)
     edge = g.add(g.c(0.9), g.add(g.mul(l1, g.c(0.07)), g.add(g.mul(l2, g.c(0.04)), g.mul(l3, g.c(0.06)))))
     rr = g.sat(g.inv(g.bin(unreal.MaterialExpressionDivide, r, edge)))
-    inner = g.add(g.c(0.8), g.mul(g.mul(g.sin(g.add(g.mul(px, g.c(3.1)), s40), tau), g.sin(g.add(g.mul(py, g.c(2.7)), s90), tau)), g.c(0.2)))
+    inner = g.add(g.c(0.68), g.mul(g.mul(g.sin(g.add(g.mul(px, g.c(3.1)), s40), tau), g.sin(g.add(g.mul(py, g.c(2.7)), s90), tau)), g.c(0.32)))
     lick = g.mul(g.pw(rr, g.mul(hard, g.c(1.1))), inner)
     wl = g.sat(g.mul(g.sub(shape, g.c(3.5)), g.c(4.0)))
     out = None
@@ -168,9 +168,20 @@ def sprite(name, additive):
     uv = g.n(unreal.MaterialExpressionTextureCoordinate)
     mask = shape_masks(g, uv, hard, shape)
     if additive:
-        mel.connect_material_property(g.mul(rgb, g.mul(mask, alpha)), "", P.MP_EMISSIVE_COLOR)
+        # a lick of flame is hotter in the middle: add a yellow-white core on top of the tint
+        wl = g.sat(g.mul(g.sub(shape, g.c(3.5)), g.c(4.0)))
+        hot = g.n(unreal.MaterialExpressionConstant3Vector)
+        hot.set_editor_property("constant", unreal.LinearColor(1.0, 0.8, 0.4, 1.0))
+        core = g.mul(hot, g.mul(g.pw(g.sat(mask), g.c(3.0)), g.mul(wl, g.mul(alpha, g.c(0.6)))))
+        mel.connect_material_property(g.add(g.mul(rgb, g.mul(mask, alpha)), core), "", P.MP_EMISSIVE_COLOR)
     else:
-        mel.connect_material_property(rgb, "", P.MP_EMISSIVE_COLOR)
+        # fire drawn as a solid body (bright tint): lighter in the middle of each lump; dark smoke gets none of it
+        wl = g.sat(g.mul(g.sub(shape, g.c(3.5)), g.c(4.0)))
+        glow = g.sat(g.sub(r, g.c(0.5)))
+        hot = g.n(unreal.MaterialExpressionConstant3Vector)
+        hot.set_editor_property("constant", unreal.LinearColor(1.2, 1.0, 0.55, 1.0))
+        core = g.mul(hot, g.mul(g.pw(g.sat(mask), g.c(2.0)), g.mul(wl, g.mul(glow, g.c(1.4)))))
+        mel.connect_material_property(g.add(rgb, core), "", P.MP_EMISSIVE_COLOR)
         mel.connect_material_property(g.mul(mask, alpha), "", P.MP_OPACITY)
     mel.recompile_material(mat)
     assets.save_loaded_asset(mat)

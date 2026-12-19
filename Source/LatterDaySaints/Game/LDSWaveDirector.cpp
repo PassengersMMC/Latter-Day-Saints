@@ -225,7 +225,7 @@ void ALDSWaveDirector::StartMatch()
 	bWiped = false;
 	Wave = 0;
 	bLull = true;
-	LullEndsAt = GetWorld()->GetTimeSeconds() + FirstLull;
+	LullEndsAt = GetWorld()->GetTimeSeconds() + GetLullSeconds(0);
 }
 
 void ALDSWaveDirector::StopMatch()
@@ -297,6 +297,7 @@ void ALDSWaveDirector::BeginWave()
 	Queue = BuildWaveList(Wave);
 	Remaining = Queue.Num();
 	NextTrickle = GetWorld()->GetTimeSeconds() + 1.f;
+	OnWaveBegan(Wave);
 }
 
 void ALDSWaveDirector::Tick(float DeltaSeconds)
@@ -316,7 +317,7 @@ void ALDSWaveDirector::Tick(float DeltaSeconds)
 
 	if (bWiped)
 	{
-		if (Now > RestartAt)
+		if (RestartAt >= 0.f && Now > RestartAt)
 		{
 			StartMatch();
 		}
@@ -349,8 +350,9 @@ void ALDSWaveDirector::Tick(float DeltaSeconds)
 	if (Remaining == 0)
 	{
 		bLull = true;
-		LullEndsAt = Now + Lull;
+		LullEndsAt = Now + GetLullSeconds(Wave);
 		ResetPlayers();   // anyone down comes back between waves, as in the browser
+		OnWaveCleared(Wave);
 	}
 }
 
@@ -396,6 +398,10 @@ void ALDSWaveDirector::CheckPlayers()
 	{
 		bWiped = true;
 		RestartAt = Now + RestartDelay;
+		if (!OnPlayersWiped())
+		{
+			RestartAt = -1.f;   // the mode restarts (or ends) the match itself
+		}
 		for (ALDSEnemy* E : Alive)
 		{
 			if (IsValid(E))

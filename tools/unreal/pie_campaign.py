@@ -97,22 +97,37 @@ def script():
                 return
         say(f"!! wave {n} not cleared in {limit}s: wave={D.get_wave()} remaining={D.get_remaining()}")
 
+    def d2(a, b):
+        return math.hypot(a.x - b.x, a.y - b.y)
+
     def to_spot(key, dist=75.0):
-        """Stand beside the spot on the free side that keeps every other spot farther away than this one, looking down at it."""
+        """Stand beside the spot, within use range, on a free side (teleport fails inside collision) that keeps every other spot
+        farther away than this one, looking down at it."""
         s = spots[key]
         l = s.get_actor_location()
-        others = [o.get_actor_location() for k, o in spots.items() if (o.get_actor_location() - l).size() > 20.0]
-        best = None
-        for i in range(12):
-            a = math.radians(i * 30.0)
-            p = unreal.Vector(l.x + math.cos(a) * dist, l.y + math.sin(a) * dist, l.z + 110.0)
-            margin = min([(o - p).size2d() for o in others] + [999.0]) - (l - p).size2d()
-            if best is None or margin > best[0]:
-                best = (margin, p, a)
-        _, p, a = best
-        pawn.set_actor_location(p, False, True)
-        yaw = math.degrees(a) + 180.0
-        pc.set_control_rotation(unreal.Rotator(roll=0, pitch=-40, yaw=yaw))
+        others = [o.get_actor_location() for k, o in spots.items() if d2(o.get_actor_location(), l) > 20.0]
+        cands = []
+        for r in (70.0, 100.0, 130.0, 160.0):
+            for i in range(24):
+                a = math.radians(i * 15.0)
+                p = unreal.Vector(l.x + math.cos(a) * r, l.y + math.sin(a) * r, l.z + 100.0)
+                margin = min([d2(o, p) for o in others] + [999.0]) - d2(l, p)
+                if margin > 5.0:
+                    cands.append((margin - r * 0.2, p, a))
+        cands.sort(key=lambda c: -c[0])
+        if S.get("pos_" + key) is not None:
+            cands.insert(0, S["pos_" + key])
+        for c in cands[:40]:
+            _, p, a = c
+            pawn.set_actor_location(p, True, True)   # a swept move stops short of anything in the way
+            q = pawn.get_actor_location()
+            if math.hypot(q.x - p.x, q.y - p.y) < 3.0 and abs(q.z - p.z) < 3.0:
+                S["pos_" + key] = c
+                pc.set_control_rotation(unreal.Rotator(roll=0, pitch=-35, yaw=math.degrees(a) + 180.0))
+                return True
+        say(f"!! no free standing place by {key}")
+        pawn.set_actor_location(unreal.Vector(l.x + 60, l.y, l.z + 100), False, True)
+        return False
 
     def dig(key, extra=0.5):
         to_spot(key)
@@ -157,6 +172,8 @@ def script():
         yield 1.5
         shot("c1_w5_bossbar")
         yield 0.5
+    cmd("LDSSpawn hurt 100000")
+    pawn.set_actor_location(spots["node"].get_actor_location() + unreal.Vector(250, 250, 110), False, True)   # back to open ground by the survey
     yield from kill_wave(5, {1: "c1_w5_clue"})
     yield 2.0
     shot("c1_w5_clue2")
@@ -184,6 +201,8 @@ def script():
     yield from dig("chain")
     yield from dig("ouro")
     shot("dig_ouro")
+    yield 4.5
+    shot("look_ouro")
     yield 6.0
     yield from kill_wave(D.get_wave())   # the three hounds the serpent stone sets loose
     cmd("LDSCampaign wave 16")
@@ -195,10 +214,14 @@ def script():
     shot("dig_pocket")
     yield from dig("wall")
     shot("dig_wall")
+    yield 4.5
+    shot("look_wall")
     yield 4.0
     cmd("LDSCampaign kill")
     yield from dig("cross")
     shot("dig_cross")
+    yield 4.5
+    shot("look_cross")
     yield 9.0
     # the last wave and the colonel
     cmd("LDSCampaign wave 20")
@@ -216,6 +239,8 @@ def script():
         yield 1.5
         shot("c4_w20_bossbar")
         yield 0.5
+    cmd("LDSSpawn hurt 100000")
+    pawn.set_actor_location(spots["node"].get_actor_location() + unreal.Vector(250, 250, 110), False, True)
     yield from kill_wave(20)
     yield 3.0
     say(f"finale: fin={D.get_finale()} numbers {D.get_numbers_text()}")
@@ -224,8 +249,11 @@ def script():
     yield from dig("gold")
     shot("dig_gold")
     yield 4.5
+    shot("look_gold")
+    yield 4.5
     shot("ending_card")
     say(f"ending card; fin={D.get_finale()}")
+    yield 1.0   # the shot is taken a frame after the command: let it see the card before the choice removes it
     cmd("LDSCampaign ending seal")
     yield 1.5
     shot("ending_sealed")

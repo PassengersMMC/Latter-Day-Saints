@@ -115,6 +115,7 @@ void ALDSDoor::GatherTownParts()
 		P.Comp = Copy;
 		P.Side = Side;
 		P.bBrace = Kind == EPartKind::Brace;
+		P.Profile = Orig->GetCollisionProfileName();
 		Parts.Add(P);
 		A->SetActorHiddenInGame(true);
 		A->SetActorEnableCollision(false);
@@ -164,11 +165,39 @@ void ALDSDoor::Open()
 	OnRep_Open();
 }
 
+void ALDSDoor::ResetDoor()
+{
+	if (!bOpen && !bSwinging && Alpha == 0.f)
+	{
+		return;
+	}
+	bOpen = false;
+	bSwinging = false;
+	Alpha = 0.f;
+	for (USceneComponent* P : Pivots)
+	{
+		if (P) { P->SetRelativeRotation(FRotator::ZeroRotator); }
+	}
+	for (const FPart& P : Parts)
+	{
+		if (P.bBrace && P.Comp)
+		{
+			P.Comp->SetVisibility(true);
+			P.Comp->SetCollisionProfileName(P.Profile);
+		}
+	}
+	Blocker->SetCollisionProfileName(TEXT("BlockAll"));
+}
+
 void ALDSDoor::OnRep_Open()
 {
 	if (bOpen)
 	{
 		StartOpening();
+	}
+	else
+	{
+		ResetDoor();
 	}
 }
 
@@ -205,7 +234,7 @@ void ALDSDoor::Tick(float DeltaSeconds)
 	const float Ease = FMath::InterpEaseOut(0.f, 1.f, Alpha, 2.5f);
 	for (int32 i = 0; i < Pivots.Num() && i < 2; ++i)
 	{
-		Pivots[i]->SetWorldRotation(FRotator(0.f, SwingSign[i] * 95.f * Ease, 0.f));
+		Pivots[i]->SetRelativeRotation(FRotator(0.f, SwingSign[i] * 95.f * Ease, 0.f));   // relative: the door actor itself is yawed
 	}
 	if (Alpha >= 1.f)
 	{

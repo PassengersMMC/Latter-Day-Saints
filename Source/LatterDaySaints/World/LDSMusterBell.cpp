@@ -25,7 +25,8 @@ bool ALDSMusterBell::IsLull() const
 {
 	const ALDSGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ALDSGameMode>() : nullptr;
 	const ALDSWaveDirector* D = GM ? GM->GetWaveDirector() : nullptr;
-	return D && D->IsRunning() && D->IsLull();
+	// Not while the players lie fallen, and not once the bell has been rung (the wave is 2.5 s off).
+	return D && D->IsRunning() && D->IsLull() && !D->IsWiped() && D->GetLullLeft() > D->BellDelay + 0.2f;
 }
 
 bool ALDSMusterBell::GetInteractionPrompt(const APawn* User, FText& OutPrompt) const
@@ -43,13 +44,16 @@ FText ALDSMusterBell::Interact(APawn* User)
 {
 	const ALDSGameMode* GM = GetWorld()->GetAuthGameMode<ALDSGameMode>();
 	ALDSWaveDirector* D = GM ? GM->GetWaveDirector() : nullptr;
-	if (!D || !D->IsRunning() || !D->IsLull())
+	if (!D || !D->IsRunning() || !D->IsLull() || D->IsWiped())
 	{
 		return Deny(TEXT("The dead are already here"));
 	}
+	if (D->GetLullLeft() <= D->BellDelay + 0.2f)
+	{
+		return FText::GetEmpty();   // already rung
+	}
 	SwingTime = GetWorld()->GetTimeSeconds();
-	ULDSSound::PlayNamedAtLocation(this, TEXT("bell_muster"), GetActorLocation() + FVector(0.f, 0.f, 200.f), ELDSAttenuation::World);
-	D->CallNextWave();
+	D->CallNextWave();   // plays the bell itself (once: a second ring here doubled it)
 	return FText::FromString(TEXT("The muster bell  ·  they are coming"));
 }
 

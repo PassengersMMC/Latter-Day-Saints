@@ -6,6 +6,7 @@
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
+#include "Campaign/LDSCampaignDirector.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Menu/LDSMenuSettings.h"
@@ -157,13 +158,14 @@ void SLDSMenuWidget::BuildHome()
 	{
 		Button(LOCTEXT("PlaySurvival", "Play Survival"), [this] { OpenMap(TEXT("/Game/Maps/L_Valley"), FString()); });
 		Button(LOCTEXT("Explore", "Explore"), [this] { OpenMap(TEXT("/Game/Maps/L_Valley"), TEXT("nowaves")); });
+		Button(LOCTEXT("Campaign", "Campaign"), [this] { OpenMap(TEXT("/Game/Maps/L_Valley"), ALDSCampaignDirector::MapOptions()); });
 		Button(LOCTEXT("Settings", "Settings"), [this] { SetPage(EPage::Settings); });
 		Button(LOCTEXT("Quit", "Quit"), [this]
 		{
 			UWorld* W = World.Get();
 			UKismetSystemLibrary::QuitGame(W, W ? W->GetFirstPlayerController() : nullptr, EQuitPreference::Quit, false);
 		});
-		static const TCHAR* Soon[] = { TEXT("Campaign"), TEXT("Face the Rig"), TEXT("Among monsters"), TEXT("Duel"), TEXT("Gun game"), TEXT("Scenic walks"), TEXT("Build") };
+		static const TCHAR* Soon[] = { TEXT("Face the Rig"), TEXT("Among monsters"), TEXT("Duel"), TEXT("Gun game"), TEXT("Scenic walks"), TEXT("Build") };
 		for (const TCHAR* Name : Soon)
 		{
 			FItem& I = Items.AddDefaulted_GetRef();

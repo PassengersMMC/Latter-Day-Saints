@@ -116,6 +116,7 @@ private:
 	float DirtyFor = 0.f;
 	// run
 	bool bRunActive = false;
+	bool bRunFiled = false;   // this wipe's run is on the board
 	int32 RunWave = 0, RunScore = 0, RunKills = 0;
 	double RunStart = 0.0;
 	// streak (browser: kills within 4.5 s)

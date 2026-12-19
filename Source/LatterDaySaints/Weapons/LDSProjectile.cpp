@@ -210,9 +210,9 @@ void ALDSProjectile::BuildVisuals()
 		Glow = NewObject<UPointLightComponent>(this);
 		Glow->SetMobility(EComponentMobility::Movable);
 		Glow->SetIntensityUnits(ELightUnits::Candelas);
-		Glow->SetIntensity(Kind == ELDSProjectileKind::Rocket ? 9000.f : 5000.f);
+		Glow->SetIntensity(Kind == ELDSProjectileKind::Rocket ? 3500.f : 2200.f);
 		Glow->SetLightColor(FLinearColor(1.f, 0.55f, 0.2f));
-		Glow->SetAttenuationRadius(Kind == ELDSProjectileKind::Rocket ? 700.f : 500.f);
+		Glow->SetAttenuationRadius(Kind == ELDSProjectileKind::Rocket ? 550.f : 380.f);
 		Glow->SetCastShadows(false);
 		Glow->SetVolumetricScatteringIntensity(0.f);
 		Glow->SetAffectTranslucentLighting(false);
@@ -494,7 +494,7 @@ void ALDSProjectile::PlayDetonationFx()
 	if (Glow) { Glow->SetVisibility(false); }
 	if (ULDSWeaponFX* Fx = ULDSWeaponFX::Get(this))
 	{
-		Fx->Explosion(FVector(DetonationPoint), FVector(DetonationNormal), SplashCm * 0.55f);
+		Fx->Explosion(FVector(DetonationPoint), FVector(DetonationNormal), SplashCm * 0.8f);
 	}
 }
 

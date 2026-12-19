@@ -4,8 +4,8 @@
   UnrealEditor.exe LatterDaySaints.uproject -ExecCmds="py <abs>/tools/unreal/pie_fx_shots.py"
 Each step is a dict; every key is optional and they run in this order:
   "move": [forward, right, up] cm from where the player started (rotated by the start yaw); "yaw": degrees from the start yaw;
-  "pitch": absolute pitch; "cmds": [console commands]; "hold": {"cmd": "LDSWeapon fire", "every": 3, "frames": 60} repeats a command;
-  "wait": frames to wait before the shot (default 20); "shot": name  -> Saved/Screenshots/WindowsEditor/LDS_fx_<name>.png
+  "pitch": absolute pitch; "cmds": [console commands]; "hold": {"cmd": "LDSWeapon fire", "every": 0.05, "seconds": 1.5} repeats a command;
+  "wait": game seconds to wait before the shot (default 0.3); "gap": seconds after the shot; "shot": name  -> Saved/Screenshots/WindowsEditor/LDS_fx_<name>.png
   "res": [w, h]
 """
 import json
@@ -13,7 +13,12 @@ import math
 import os
 import unreal
 
-SPEC = json.load(open(os.environ["LDS_FX"], encoding="utf-8"))
+try:
+    SPEC = json.load(open(os.environ["LDS_FX"], encoding="utf-8"))
+except Exception as e:   # noqa
+    unreal.log_error(f"[fxshot] cannot read the spec: {e}")
+    unreal.SystemLibrary.quit_editor()
+    raise
 level_editor = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 editor = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
 level_editor.load_level("/Game/Maps/" + os.environ.get("LDS_FX_MAP", "L_Sandbox"))
@@ -24,12 +29,24 @@ def run(world, pc, cmd):
     unreal.SystemLibrary.execute_console_command(world, cmd, pc)
 
 
+def now(world):
+    return unreal.GameplayStatics.get_time_seconds(world)
+
+
+def pause(world, seconds, min_frames=2):
+    """Waits for game time (frames here can be a millisecond long after a screenshot)."""
+    t_end = now(world) + seconds
+    n = 0
+    while n < min_frames or now(world) < t_end:
+        n += 1
+        yield
+
+
 def script(world, pc):
     pawn = pc.get_controlled_pawn()
     loc0 = pawn.get_actor_location()
     yaw0 = pc.get_control_rotation().yaw
-    for _ in range(300):
-        yield
+    yield from pause(world, 4.0, 200)
     for st in SPEC:
         if "move" in st or "yaw" in st or "pitch" in st:
             f, r, z = st.get("move", [0, 0, 0])
@@ -52,26 +69,43 @@ def script(world, pc):
                                 bad.setdefault(comp.get_class().get_name(), []).append(a.get_name())
                         except Exception as e:   # noqa
                             bad.setdefault("ERR " + str(e)[:60], []).append(a.get_name())
+            mats = {}
+            for a in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.Actor):
+                if "Landscape" not in a.get_class().get_name() and "StaticMeshActor" not in a.get_class().get_name():
+                    continue
+                for comp in a.get_components_by_class(unreal.PrimitiveComponent):
+                    for m in [comp.get_material(i) for i in range(min(comp.get_num_materials(), 4))]:
+                        if m is None:
+                            continue
+                        base = m.get_base_material() if hasattr(m, "get_base_material") else m
+                        key = m.get_name()
+                        if key in mats or len(mats) > 40:
+                            continue
+                        try:
+                            mats[key] = f"{a.get_class().get_name()} domain={base.get_editor_property('material_domain').name} blend={base.get_editor_property('blend_mode').name} response={base.get_editor_property('material_decal_response').name}"
+                        except Exception as e:   # noqa
+                            mats[key] = f"{a.get_class().get_name()} ERR {str(e)[:50]}"
+            for k, v in mats.items():
+                unreal.log(f"[fxaudit] material {k}: {v}")
             unreal.log(f"[fxaudit] {total} components; no-decals: " + "; ".join(f"{k}: {len(v)} e.g. {v[:4]}" for k, v in bad.items()))
         for c in st.get("cmds", []):
             run(world, pc, c)
             yield
         h = st.get("hold")
         if h:
-            n = 0
-            while n < h["frames"]:
-                if n % h.get("every", 3) == 0:
+            t_end = now(world) + h["seconds"]
+            t_next = 0.0
+            while now(world) < t_end:
+                if now(world) >= t_next:
                     run(world, pc, h["cmd"])
+                    t_next = now(world) + h.get("every", 0.05)
                 yield
-                n += 1
-        for _ in range(st.get("wait", 20)):
-            yield
+        yield from pause(world, st.get("wait", 0.3))
         if "shot" in st:
             w, hh = st.get("res", [1280, 720])
             run(world, pc, f"HighResShot {w}x{hh} filename=LDS_fx_{st['shot']}")
-            unreal.log(f"[fxshot] {st['shot']} t={unreal.GameplayStatics.get_time_seconds(world):.2f}")
-            for _ in range(st.get("gap", 50)):
-                yield
+            unreal.log(f"[fxshot] {st['shot']} t={now(world):.2f}")
+            yield from pause(world, st.get("gap", 0.0), min_frames=6)
     unreal.log("[fxshot] done")
 
 
@@ -98,6 +132,11 @@ def tick(_dt):
     try:
         next(S["gen"])
     except StopIteration:
+        level_editor.editor_request_end_play()
+        S["quit_at"] = S["frame"] + 60
+    except Exception as e:   # noqa
+        import traceback
+        unreal.log_error("[fxshot] script error: " + traceback.format_exc())
         level_editor.editor_request_end_play()
         S["quit_at"] = S["frame"] + 60
 

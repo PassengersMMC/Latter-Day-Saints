@@ -58,11 +58,11 @@ UStaticMeshComponent* ALDSCampaignDigSpot::AddPiece(const TCHAR* MeshPath, const
 
 void ALDSCampaignDigSpot::SnapToGround()
 {
-	// The authored Z is only a guess: find the floor nearest it (trunks and rocks are in the way of a plain trace).
+	// The authored Z is only a guess (from the nearest trees): find the floor within a few metres of it. A short trace, because a rock or branch above would stop a long one.
 	TArray<FHitResult> Hits;
 	const FVector P = GetActorLocation();
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(LDSDigSnap), false, this);
-	GetWorld()->LineTraceMultiByChannel(Hits, P + FVector(0.f, 0.f, 1500.f), P - FVector(0.f, 0.f, 1500.f), ECC_WorldStatic, Params);
+	GetWorld()->LineTraceMultiByChannel(Hits, P + FVector(0.f, 0.f, 300.f), P - FVector(0.f, 0.f, 600.f), ECC_WorldStatic, Params);
 	const FHitResult* Best = nullptr;
 	for (const FHitResult& H : Hits)
 	{

@@ -35,7 +35,7 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	/** Server. Starts a fresh match: wave 0, a lull, then wave 1. */
-	void StartMatch();
+	virtual void StartMatch();
 	/** Server. Ends the lull now. */
 	void SkipLull();
 	/**
@@ -44,9 +44,9 @@ public:
 	 */
 	bool CallNextWave();
 	/** Server. Kills every enemy, for testing. */
-	void KillAll();
+	virtual void KillAll();
 	/** Server. Stops spawning and removes every enemy. */
-	void StopMatch();
+	virtual void StopMatch();
 
 	UFUNCTION(BlueprintPure, Category = "Waves") int32 GetWave() const { return Wave; }
 	UFUNCTION(BlueprintPure, Category = "Waves") int32 GetRemaining() const { return Remaining; }
@@ -58,7 +58,17 @@ public:
 	int32 GetQueued() const { return Queue.Num(); }
 
 	/** The mix for wave n, in the order they're drawn: they are spawned from the back. Types with no class yet are dropped or replaced. */
-	TArray<ELDSEnemyType> BuildWaveList(int32 WaveNumber) const;
+	virtual TArray<ELDSEnemyType> BuildWaveList(int32 WaveNumber) const;
+
+	// Hooks for modes built on the survival loop (the campaign). Server only.
+	/** Wave n has begun; its list is in the queue. */
+	virtual void OnWaveBegan(int32 WaveNumber) {}
+	/** Wave n is cleared; the lull that follows lasts GetLullSeconds(n). */
+	virtual void OnWaveCleared(int32 WaveNumber) {}
+	/** The lull after wave n (0: before wave 1). */
+	virtual float GetLullSeconds(int32 ClearedWave) const { return ClearedWave == 0 ? FirstLull : Lull; }
+	/** Every player is down. Return false to keep the match from restarting by itself. */
+	virtual bool OnPlayersWiped() { return true; }
 
 	UPROPERTY(EditAnywhere, Category = "Waves") float FirstLull = 100.f;   // before wave 1
 	UPROPERTY(EditAnywhere, Category = "Waves") float Lull = 75.f;         // after each wave
@@ -78,7 +88,6 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
-private:
 	bool TrySpawn();
 	/** A point on the floor where the next enemy may rise, or false. Town zones if the first player is in Chapmanville. */
 	/** bOutsideWire: ground enemies rise outside the fort's wire by a breach (they tear their way in); flyers and the Rig use the ring inside. */

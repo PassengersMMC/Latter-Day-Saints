@@ -122,6 +122,8 @@ public:
 
 	/** Weapons the player holds, as far as the shop knows: starts with the default loadout, updated by every purchase. */
 	bool HasWeapon(FName Key) const { return Carried.Contains(Key); }
+	int32 GetPerkBits() const { return PerkBits; }
+	int32 NumCarried() const { return Carried.Num(); }
 	/** Server. Replaces whatever sat in that weapon's slot. */
 	void RecordWeapon(FName Key, FName Slot);
 

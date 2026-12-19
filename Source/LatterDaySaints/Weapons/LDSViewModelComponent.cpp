@@ -40,8 +40,8 @@ namespace
 	TAutoConsoleVariable<float> CVarGripAbduct(TEXT("lds.vm.Grip.Abduct"), 0.f, TEXT("Degrees added to the thumb's abduction."));
 	TAutoConsoleVariable<float> CVarGripTwist(TEXT("lds.vm.Grip.Twist"), 0.f, TEXT("Degrees added to the thumb's twist."));
 	TAutoConsoleVariable<float> CVarGripThumbCurl(TEXT("lds.vm.Grip.ThumbCurl"), 0.f, TEXT("Degrees added to the thumb's curl."));
-	TAutoConsoleVariable<float> CVarArmBulk(TEXT("lds.vm.ArmBulk"), 1.2f, TEXT("Upper arm and forearm thickness (1 = as authored)."));
-	TAutoConsoleVariable<float> CVarHandBulk(TEXT("lds.vm.HandBulk"), 1.05f, TEXT("Hand size (1 = as authored)."));
+	TAutoConsoleVariable<float> CVarArmBulk(TEXT("lds.vm.ArmBulk"), 1.1f, TEXT("Upper arm and forearm thickness (1 = as authored)."));
+	TAutoConsoleVariable<float> CVarHandBulk(TEXT("lds.vm.HandBulk"), 0.95f, TEXT("Hand size (1 = as authored)."));
 	TAutoConsoleVariable<float> CVarFov(TEXT("lds.vm.Fov"), 100.f, TEXT("Horizontal field of view the view model is drawn with (deg)."));
 	TAutoConsoleVariable<int32> CVarDump(TEXT("lds.vm.Dump"), 0, TEXT("Set to 1: log every view-model bone position in camera space, once."));
 	TAutoConsoleVariable<float> CVarSupWeight(TEXT("lds.vm.Sup.Weight"), 1.f, TEXT("Support-hand IK strength: 0 = the clips' hand, 1 = on the fore-end."));
@@ -297,8 +297,10 @@ void ULDSViewModelComponent::UpdateFraming(float DeltaTime)
 
 	if (ULDSViewModelAnimInstance* Anim = GetAnim())
 	{
-		Anim->ArmBulk = CVarArmBulk.GetValueOnGameThread();
-		Anim->HandBulk = CVarHandBulk.GetValueOnGameThread();
+		// the pistols' hands are the reference look: they keep the original proportions; the other hands are slimmer
+		const bool bPistol = Row.GripFamily == TEXT("pistol");
+		Anim->ArmBulk = bPistol ? 1.2f : CVarArmBulk.GetValueOnGameThread();
+		Anim->HandBulk = bPistol ? 1.05f : CVarHandBulk.GetValueOnGameThread();
 		Anim->ThumbScale = CVarThumbScale.GetValueOnGameThread();
 		Anim->ThumbRot = FVector(CVarThumbX.GetValueOnGameThread(), CVarThumbY.GetValueOnGameThread(), CVarThumbZ.GetValueOnGameThread());
 	}

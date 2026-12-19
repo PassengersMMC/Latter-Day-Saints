@@ -199,7 +199,7 @@ void ULDSWeaponComponent::ServerSetAiming_Implementation(bool bNewAiming)
 void ULDSWeaponComponent::Reload()
 {
 	const FLDSWeaponRow& Row = GetCurrentRow();
-	if (Row.IsMelee() || IsReloading() || !Kit.IsValidIndex(CurrentIndex) || Kit[CurrentIndex].Ammo >= MagazineFor(Row, Kit[CurrentIndex].Key))
+	if (Row.IsMelee() || IsReloading() || InfiniteMagazine() || !Kit.IsValidIndex(CurrentIndex) || Kit[CurrentIndex].Ammo >= MagazineFor(Row, Kit[CurrentIndex].Key))
 	{
 		return;
 	}
@@ -285,6 +285,23 @@ void ULDSWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
 	Cooldown = FMath::Max(0.f, Cooldown - DeltaTime);
+	if (GetOwner()->HasAuthority())
+	{
+		if (const ULDSShopComponent* Shop = GetShop())
+		{
+			for (FLDSCarriedWeapon& Slot : Kit)
+			{
+				const int32 Level = Shop->GetForgeLevel(Slot.Key);
+				if (Level > Slot.ForgeLevel)
+				{
+					// a forge upgrade refills the magazine to its new size (browser forgeUse)
+					if (const FLDSWeaponRow* R = FindRow(Slot.Key)) { Slot.Ammo = MagazineFor(*R, Slot.Key); }
+					UE_LOG(LogTemp, Log, TEXT("LDSMod: forge %s level %d -> %d, magazine refilled to %d"), *Slot.Key.ToString(), Slot.ForgeLevel, Level, Slot.Ammo);
+				}
+				Slot.ForgeLevel = Level;
+			}
+		}
+	}
 	if (ReloadTimeLeft > 0.f)
 	{
 		ReloadTimeLeft -= DeltaTime;
@@ -331,7 +348,13 @@ bool ULDSWeaponComponent::CanFire() const
 		return false;
 	}
 	const FLDSWeaponRow& Row = GetCurrentRow();
-	return Row.IsMelee() || Kit[CurrentIndex].Ammo > 0;
+	return Row.IsMelee() || Kit[CurrentIndex].Ammo > 0 || InfiniteMagazine();
+}
+
+bool ULDSWeaponComponent::InfiniteMagazine() const
+{
+	const ULDSShopComponent* Shop = GetShop();
+	return Shop && Shop->IsInfiniteMagazine();
 }
 
 void ULDSWeaponComponent::GetView(FVector& Origin, FVector& Aim) const
@@ -358,18 +381,19 @@ float ULDSWeaponComponent::ComputeSpread(const FLDSWeaponRow& Row, float MoveFac
 void ULDSWeaponComponent::FireOnce()
 {
 	const FLDSWeaponRow& Row = GetCurrentRow();
-	Cooldown = Row.Rate;
+	const ULDSShopComponent* ShopNow = GetShop();
+	Cooldown = Row.Rate * (ShopNow ? ShopNow->GetFireIntervalMultiplier() : 1.f);
 
 	FVector Origin, Aim;
 	GetView(Origin, Aim);
 	const int32 Seed = FMath::Rand();
 	const bool bMoving = GetOwner()->GetVelocity().Size2D() > 50.f;
-	const bool bEmptied = !Row.IsMelee() && Kit[CurrentIndex].Ammo <= 1;
+	const bool bEmptied = !Row.IsMelee() && Kit[CurrentIndex].Ammo <= 1 && !InfiniteMagazine();
 
 	// Remote clients predict the round; the server (including a listen-server host) spends it in ServerFire.
 	if (!Row.IsMelee() && !GetOwner()->HasAuthority())
 	{
-		Kit[CurrentIndex].Ammo = FMath::Max(0, Kit[CurrentIndex].Ammo - 1);
+		if (!InfiniteMagazine()) { Kit[CurrentIndex].Ammo = FMath::Max(0, Kit[CurrentIndex].Ammo - 1); }
 	}
 	OnFired.Broadcast(Kit[CurrentIndex].Key, bEmptied);
 	if (!Row.IsMelee())
@@ -398,7 +422,7 @@ void ULDSWeaponComponent::FireOnce()
 		ULDSSound::PlayGunshotById(this, Kit[CurrentIndex].Key, Muzzle);
 	}
 
-	if (!Row.IsMelee() && Kit[CurrentIndex].Ammo == 0)
+	if (!Row.IsMelee() && Kit[CurrentIndex].Ammo == 0 && !InfiniteMagazine())
 	{
 		Reload();   // the browser game's auto-reload setting, on by default
 	}
@@ -413,11 +437,11 @@ void ULDSWeaponComponent::ServerFire_Implementation(FVector_NetQuantize Origin, 
 	const FLDSWeaponRow& Row = GetCurrentRow();
 	const float Now = GetWorld()->GetTimeSeconds();
 	// Lenient rate check: tolerate network jitter but stop rapid-fire cheats.
-	if (LastServerFireTime >= 0.f && Now - LastServerFireTime < Row.Rate * 0.75f)
+	if (LastServerFireTime >= 0.f && Now - LastServerFireTime < Row.Rate * 0.75f * (GetShop() ? GetShop()->GetFireIntervalMultiplier() : 1.f))
 	{
 		return;
 	}
-	if (!Row.IsMelee() && Kit[CurrentIndex].Ammo <= 0)
+	if (!Row.IsMelee() && Kit[CurrentIndex].Ammo <= 0 && !InfiniteMagazine())
 	{
 		return;
 	}
@@ -435,7 +459,7 @@ void ULDSWeaponComponent::ServerFire_Implementation(FVector_NetQuantize Origin, 
 		MeleeSwing(Row, Origin, Aim, true);
 		return;
 	}
-	Kit[CurrentIndex].Ammo = FMath::Max(0, Kit[CurrentIndex].Ammo - 1);
+	if (!InfiniteMagazine()) { Kit[CurrentIndex].Ammo = FMath::Max(0, Kit[CurrentIndex].Ammo - 1); }
 	if (SpawnProjectile(Row, Origin, Aim))
 	{
 		return;
@@ -600,7 +624,8 @@ void ULDSWeaponComponent::TraceShot(const FLDSWeaponRow& Row, const FVector& Ori
 		const bool bHit = World->LineTraceSingleByChannel(Hit, Origin, Origin + Dir * RangeCm, ECC_Visibility, Params);
 		AActor* Target = bHit ? Hit.GetActor() : nullptr;
 		const bool bBody = Target && UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
-		const FGameplayTag Zone = bBody ? ULDSCombatLibrary::HitZoneFromBone(Hit.BoneName) : FGameplayTag();
+		const ULDSShopComponent* ShotShop = GetShop();
+		const FGameplayTag Zone = bBody ? ((ShotShop && ShotShop->AllHitsAreHeadshots()) ? FGameplayTag(LDSTags::HitZone_Head) : ULDSCombatLibrary::HitZoneFromBone(Hit.BoneName)) : FGameplayTag();
 		const FVector End = bHit ? Hit.ImpactPoint : Origin + Dir * RangeCm;
 
 		if (Fx && (FxBudget > 0 || Pellet == 0))

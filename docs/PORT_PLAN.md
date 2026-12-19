@@ -71,13 +71,13 @@ Each work package is sized for one agent and owns a set of files. Packages in th
 - **P3b. The fortified field in the woods** ✅ done
   - wire, the 12 breaches, planks that are torn off and nailed back (10 points each)
   - graves, obelisks, and the two pairs of pillar portals between the woods and the town
-- **P3c. The forge, relics and drops**
+- **P3c. The forge, relics and drops** ✅ done (forge look overexposed: polish)
   - forge levels: +25% damage per level, finishes from Blued to Bentley gold
   - relics every 24 s
   - honey, the double-points coin, the gavel nuke
 
 ### Phase P4: completing the arsenal
-- **P4a. Projectiles and radial damage:** rocket, grenade launcher, crossbow bolts that pin, rail and plasma beams.
+- **P4a. Projectiles and radial damage:** ✅ done (FX fixes in progress) rocket, grenade launcher, crossbow bolts that pin, rail and plasma beams.
 - **P4b. Effects:** muzzle flashes, tracers, impact effects and decals, a flamethrower stream, shell ejection.
 - **P4c. Attachments:** 7 gun slots and 3 blade slots, with gunsmith UI.
 - **P4d. Third-person:** weapons on other players' bodies, plus the player body for co-op.
@@ -88,7 +88,7 @@ Each work package is sized for one agent and owns a set of files. Packages in th
 - **P5c.** Attenuation, interior reverb and music stings.
 
 ### Phase P6: modes and menus
-- **P6a.** Main menu, mode select and pause menu, plus settings: scalability presets, sensitivity, FOV, key rebinding.
+- **P6a.** ✅ done. Main menu, mode select and pause menu, plus settings: scalability presets, sensitivity, FOV, key rebinding.
 - **P6b. Campaign: "The gold of Bentley Branch".** (in progress)
   - 4 chapters and 20 waves, with bosses at waves 5 and 20
   - story captions, and the Euclid's-47th clue dig
@@ -104,7 +104,7 @@ Each work package is sized for one agent and owns a set of files. Packages in th
 ### Phase P8: progression ✅ done
 - XP through the 33 degrees, 14 achievements and a local leaderboard, all saved to disk.
 
-### Phase P9: atmosphere
+### Phase P9: atmosphere ✅ done (thunder sound, landscape wetness still to do)
 - Time of day and weather: golden hour, night, dawn, storm, rain and lightning.
 - The red mist (`#cc0f0f`).
 - River and waterfall.

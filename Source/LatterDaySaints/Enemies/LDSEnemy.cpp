@@ -299,10 +299,18 @@ FVector ALDSEnemy::PathDirection(const FVector& Goal, float Now)
 		PathIndex = 1;
 		if (UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(GetWorld(), GetActorLocation(), Goal, this))
 		{
-			if (Path->IsValid() && !Path->IsPartial() && Path->PathPoints.Num() > 1)
+			if (Path->IsValid() && Path->PathPoints.Num() > 1)
 			{
-				PathPoints = Path->PathPoints;
+				PathPoints = Path->PathPoints;   // a partial path leads to the nearest reachable point: better than ramming a cliff
 			}
+			if (bLoggedNoProgress || NoProgressTime > 2.f)
+			{
+				UE_LOG(LogTemp, Display, TEXT("[enemy] %s path from %s to %s: valid=%d partial=%d points=%d"), *GetName(), *GetActorLocation().ToString(), *Goal.ToString(), Path->IsValid(), Path->IsPartial(), Path->PathPoints.Num());
+			}
+		}
+		else if (bLoggedNoProgress || NoProgressTime > 2.f)
+		{
+			UE_LOG(LogTemp, Display, TEXT("[enemy] %s no path object from %s to %s"), *GetName(), *GetActorLocation().ToString(), *Goal.ToString());
 		}
 	}
 	const FVector Here = GetActorLocation();
@@ -310,7 +318,19 @@ FVector ALDSEnemy::PathDirection(const FVector& Goal, float Now)
 	{
 		++PathIndex;
 	}
-	return PathPoints.IsValidIndex(PathIndex) ? (PathPoints[PathIndex] - Here).GetSafeNormal2D() : FVector::ZeroVector;
+	if (!PathPoints.IsValidIndex(PathIndex))
+	{
+		return FVector::ZeroVector;
+	}
+	// Progress along a winding path is the length still to walk, not the straight-line distance (a detour round a bank
+	// makes that grow); the 8 s no-progress check reads it.
+	float Remaining = FVector::Dist2D(Here, PathPoints[PathIndex]);
+	for (int32 I = PathIndex + 1; I < PathPoints.Num(); ++I)
+	{
+		Remaining += FVector::Dist2D(PathPoints[I - 1], PathPoints[I]);
+	}
+	CurrentGoalDist = Remaining;
+	return (PathPoints[PathIndex] - Here).GetSafeNormal2D();
 }
 
 void ALDSEnemy::SteerAlong(const FVector& WantDir, float Now)

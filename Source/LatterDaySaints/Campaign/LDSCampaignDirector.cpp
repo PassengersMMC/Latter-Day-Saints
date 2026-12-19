@@ -15,11 +15,8 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
-#include "NavigationPath.h"
-#include "NavigationSystem.h"
 #include "Styling/CoreStyle.h"
 #include "UI/LDSHUDSubsystem.h"
-#include "UObject/UnrealType.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -33,35 +30,10 @@ namespace
 {
 	constexpr float CampRegenDelay = 4.f, CampRegenRate = 12.f;
 
-	// The base ALDSWaveDirector keeps its state in private UPROPERTYs and has no hook for a wave override, so the campaign writes
-	// them by reflection. When the lead adds the hooks (docs/campaign.md), this goes.
-	template <class TProp, class TVal>
-	void CampSetBase(UObject* O, const TCHAR* Name, TVal V)
-	{
-		if (TProp* P = FindFProperty<TProp>(O->GetClass(), Name))
-		{
-			P->SetPropertyValue_InContainer(O, V);
-		}
-		else
-		{
-			UE_LOG(LogLDSCampaign, Error, TEXT("ALDSWaveDirector::%s is gone: the campaign's reflection hook is broken"), Name);
-		}
-	}
-
 	const TCHAR* CampTakeTitle = TEXT("You took the gold");
 	const TCHAR* CampTakeSub = TEXT("The valley is richer, and the lodge will not forget who opened its wall.");
 	const TCHAR* CampSealTitle = TEXT("You sealed the cache");
 	const TCHAR* CampSealSub = TEXT("The markers are set back. The gold of Bentley Branch stays where the lodge put it.");
-
-	FVector CampNearestTo(const TArray<FVector>& Pl, const FVector& P)
-	{
-		FVector Best = Pl[0];
-		for (const FVector& V : Pl)
-		{
-			if (FVector::Dist2D(V, P) < FVector::Dist2D(Best, P)) { Best = V; }
-		}
-		return Best;
-	}
 }
 
 /** The ending card: the box under the cross, "Take the gold" or "Seal it again" (the browser's storyEnding). */
@@ -208,23 +180,6 @@ int32 ALDSCampaignDirector::GetChapter() const
 	return LDSCampaignData::ChapterIndexFor(FMath::Max(1, GetWave())) + 1;
 }
 
-void ALDSCampaignDirector::SetWaveState(int32 InWave, bool bInLull, double LullEnds)
-{
-	CampSetBase<FIntProperty>(this, TEXT("Wave"), InWave);
-	CampSetBase<FBoolProperty>(this, TEXT("bLull"), bInLull);
-	CampSetBase<FFloatProperty>(this, TEXT("LullEndsAt"), (float)LullEnds);
-}
-
-void ALDSCampaignDirector::SetRemainingState(int32 InRemaining)
-{
-	CampSetBase<FIntProperty>(this, TEXT("Remaining"), InRemaining);
-}
-
-void ALDSCampaignDirector::SetWipedState(bool bInWiped)
-{
-	CampSetBase<FBoolProperty>(this, TEXT("bWiped"), bInWiped);
-}
-
 void ALDSCampaignDirector::ApplyChapterLighting(int32 ChapterIndex, bool bReset)
 {
 	if (!bChapterLighting || !GetWorld())
@@ -247,6 +202,49 @@ void ALDSCampaignDirector::ApplyChapterLighting(int32 ChapterIndex, bool bReset)
 	}
 }
 
+// ---- the base wave loop's hooks -------------------------------------------------------------------------------------------
+
+void ALDSCampaignDirector::StartMatch()
+{
+	StartCampaign();   // LDSWaves start, a wipe's restart: a campaign director always starts the campaign
+}
+
+void ALDSCampaignDirector::StopMatch()
+{
+	Boss.Reset();
+	if (bCampaignOn && GetWorld())
+	{
+		if (APlayerController* PC = GetWorld()->GetFirstPlayerController()) { ULDSHUDSubsystem::ClearBossBar(PC); }
+	}
+	Super::StopMatch();
+}
+
+void ALDSCampaignDirector::KillAll()
+{
+	Boss.Reset();
+	Super::KillAll();
+}
+
+TArray<ELDSEnemyType> ALDSCampaignDirector::BuildWaveList(int32 N) const
+{
+	return bCampaignOn ? LDSCampaignData::BuildWaveList(N) : Super::BuildWaveList(N);
+}
+
+float ALDSCampaignDirector::GetLullSeconds(int32 ClearedWave) const
+{
+	return Super::GetLullSeconds(ClearedWave);   // 100 s before wave 1, 75 s after each (OnWaveCleared stretches it for the captions)
+}
+
+bool ALDSCampaignDirector::OnPlayersWiped()
+{
+	if (!bCampaignOn)
+	{
+		return true;
+	}
+	WipeRestartAt = GetWorld()->GetTimeSeconds() + RestartDelay;   // Tick starts the campaign over
+	return false;
+}
+
 // ---- starting -------------------------------------------------------------------------------------------------------------
 
 void ALDSCampaignDirector::StartCampaign()
@@ -264,8 +262,8 @@ void ALDSCampaignDirector::StartCampaign()
 	RemoveEndingCard();
 	LastChapter = -1;
 	FinDownSince = -1.0;
-	KillAllCampaign();
-	StartMatch();   // the base class: players back to the start, wave 0, the first lull
+	WipeRestartAt = -1.0;
+	Super::StartMatch();   // stops, resets the players, wave 0, the first lull
 	bCampaignOn = true;
 	ApplyChapterLighting(0, true);
 	for (TActorIterator<ALDSCampaignDigSpot> It(GetWorld()); It; ++It)
@@ -290,18 +288,21 @@ void ALDSCampaignDirector::JumpToWave(int32 N)
 	}
 	if (!IsRunning())
 	{
-		StartMatch();   // after the finale the base was stopped
+		Super::StartMatch();   // after the finale the base was stopped
 	}
 	Schedule.Reset();
 	ActiveDig = FDig();
 	RemoveEndingCard();
 	Fin = 0;
 	Ending = ELDSCampaignEnding::None;
-	SetWipedState(false);
-	KillAllCampaign();
+	WipeRestartAt = -1.0;
+	KillAll();
+	bWiped = false;
 	if (N > 5) { Nums.AddUnique(9); }
 	if (N > 10) { Nums.AddUnique(15); }
-	SetWaveState(N - 1, true, GetWorld()->GetTimeSeconds());
+	Wave = N - 1;
+	bLull = true;
+	LullEndsAt = GetWorld()->GetTimeSeconds();
 	UE_LOG(LogLDSCampaign, Log, TEXT("jump: wave %d (chapter %d) begins now"), N, LDSCampaignData::ChapterIndexFor(N) + 1);
 }
 
@@ -309,76 +310,51 @@ void ALDSCampaignDirector::JumpToWave(int32 N)
 
 void ALDSCampaignDirector::Tick(float DeltaSeconds)
 {
-	if (!bCampaignOn)
+	if (bCampaignOn && HasAuthority())
 	{
-		Super::Tick(DeltaSeconds);   // adds the wave read-out; the base returns early while it is not running
-		return;
+		const double Now = GetWorld()->GetTimeSeconds();
+		for (int32 i = 0; i < Schedule.Num();)
+		{
+			if (Schedule[i].At <= Now)
+			{
+				TFunction<void()> Fn = MoveTemp(Schedule[i].Fn);
+				Schedule.RemoveAt(i);
+				Fn();
+			}
+			else
+			{
+				++i;
+			}
+		}
 	}
-	if (!HasAuthority())
+	Super::Tick(DeltaSeconds);   // the waves, the lulls, regeneration, the wipe check, the read-out
+	if (!bCampaignOn || !HasAuthority())
 	{
 		return;
 	}
 	const double Now = GetWorld()->GetTimeSeconds();
-
-	for (int32 i = 0; i < Schedule.Num();)
-	{
-		if (Schedule[i].At <= Now)
-		{
-			TFunction<void()> Fn = MoveTemp(Schedule[i].Fn);
-			Schedule.RemoveAt(i);
-			Fn();
-		}
-		else
-		{
-			++i;
-		}
-	}
 	UpdatePlayers(Now);
 	UpdateSpots();
 	UpdateDig(Now);
-	if (!IsRunning())
+	if (bWiped && WipeRestartAt > 0.0 && Now > WipeRestartAt)
 	{
-		return;   // the finale: the waves are over
-	}
-	if (IsWiped())
-	{
-		if (Now > WipeRestartAt)
-		{
-			StartCampaign();
-		}
+		StartCampaign();
 		return;
 	}
-	if (IsLull())
+	if (IsRunning() && !IsLull() && !IsWiped())
 	{
-		if (GetLullLeft() <= 0.f)
-		{
-			BeginCampaignWave(GetWave() + 1);
-		}
-		return;
-	}
-
-	CAlive.RemoveAll([](const TObjectPtr<ALDSEnemy>& E) { return !IsValid(E) || E->IsDead(); });
-	const int32 Cap = FMath::Min(MaxAlive, 5 + FMath::Min(7, GetWave()));
-	if (Now > NextCullAt)
-	{
-		NextCullAt = Now + 1.0;
-		CullStuckCampaign(Now);
-	}
-	if (CQueue.Num() > 0 && CAlive.Num() < Cap && Now > NextTrickleAt)
-	{
-		NextTrickleAt = Now + TrickleInterval;
-		TrySpawnOne();
-	}
-	SetRemainingState(CQueue.Num() + CAlive.Num());
-	UpdateBossBar();
-	if (CQueue.Num() + CAlive.Num() == 0)
-	{
-		CampaignWaveCleared(GetWave());
+		UpdateBossBar();
 	}
 }
 
 void ALDSCampaignDirector::UpdatePlayers(double Now)
 {
+	if (IsRunning())
+	{
+		FinDownSince = -1.0;   // the base regenerates and handles a wipe
+		return;
+	}
+	// The finale (the waves are over) has no wipe: whoever falls at the hole gets up again after a few seconds.
 	int32 Players = 0, Down = 0;
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
@@ -410,31 +386,18 @@ void ALDSCampaignDirector::UpdatePlayers(double Now)
 		FinDownSince = -1.0;
 		return;
 	}
-	if (IsRunning())
+	if (FinDownSince < 0.0) { FinDownSince = Now; }
+	if (Now - FinDownSince > RestartDelay)
 	{
-		if (!IsWiped())
+		FinDownSince = -1.0;
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 		{
-			SetWipedState(true);
-			WipeRestartAt = Now + RestartDelay;
-			for (ALDSEnemy* E : CAlive) { if (IsValid(E)) { E->SetActorTickEnabled(false); } }
-		}
-	}
-	else
-	{
-		// The finale has no wipe: whoever falls at the hole gets up again after a few seconds.
-		if (FinDownSince < 0.0) { FinDownSince = Now; }
-		if (Now - FinDownSince > RestartDelay)
-		{
-			FinDownSince = -1.0;
-			for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+			ALDSPlayerState* PS = It->Get() ? It->Get()->GetPlayerState<ALDSPlayerState>() : nullptr;
+			if (PS && PS->GetAttributes())
 			{
-				ALDSPlayerState* PS = It->Get() ? It->Get()->GetPlayerState<ALDSPlayerState>() : nullptr;
-				if (PS && PS->GetAttributes())
-				{
-					PS->GetAttributes()->Revive();
-					PS->RegenLastHealth = PS->GetAttributes()->GetHealth();
-					It->Get()->ResetIgnoreMoveInput();
-				}
+				PS->GetAttributes()->Revive();
+				PS->RegenLastHealth = PS->GetAttributes()->GetHealth();
+				It->Get()->ResetIgnoreMoveInput();
 			}
 		}
 	}
@@ -442,27 +405,32 @@ void ALDSCampaignDirector::UpdatePlayers(double Now)
 
 // ---- waves ----------------------------------------------------------------------------------------------------------------
 
-void ALDSCampaignDirector::BeginCampaignWave(int32 N)
+void ALDSCampaignDirector::OnWaveBegan(int32 N)
 {
-	const double Now = GetWorld()->GetTimeSeconds();
+	Super::OnWaveBegan(N);
+	if (!bCampaignOn)
+	{
+		return;
+	}
 	const FLDSChapterDef& C = LDSCampaignData::ChapterFor(N);
 	const int32 ChapterIdx = LDSCampaignData::ChapterIndexFor(N);
-	SetWaveState(N, false, Now);
-	CQueue = LDSCampaignData::BuildWaveList(N);
-	SetRemainingState(CQueue.Num());
-	NextTrickleAt = Now + 1.0;
-	PackUntil = 0.0;
+	const int32 Count = Queue.Num();
 	const bool bBossWave = N == C.To && C.bHasBoss;
-	ULDSSound::PlayUI(this, bBossWave ? TEXT("bell_deep") : TEXT("wave"));
-	UE_LOG(LogLDSCampaign, Log, TEXT("wave %d (%s) begins: %d to come"), N, *C.Name, CQueue.Num());
+	if (bBossWave && N % 10 != 0)
+	{
+		ULDSSound::PlayUI(this, TEXT("bell_deep"));   // the base rings it for every tenth wave only
+	}
+	UE_LOG(LogLDSCampaign, Log, TEXT("wave %d (%s) begins: %d to come"), N, *C.Name, Count);
 
 	const FString Stamp = FString::Printf(TEXT("Wave %s"), *LDSCampaignData::Roman(N));
+	if (ChapterIdx != LastChapter)
+	{
+		ApplyChapterLighting(ChapterIdx, false);   // also when a test jumps into the middle of a chapter
+		LastChapter = ChapterIdx;
+	}
 	if (N == C.From)
 	{
-		ApplyChapterLighting(ChapterIdx, false);
-		LastChapter = ChapterIdx;
 		const float Wait = Say(C.Intro, 0.4f);
-		const int32 Count = CQueue.Num();
 		const FString Name = C.Name;
 		At(Wait, [this, Stamp, Name, Count]() { Caption(Stamp, FString::Printf(TEXT("%s. %d are coming."), *Name, Count), 4.f, true); });
 	}
@@ -478,12 +446,17 @@ void ALDSCampaignDirector::BeginCampaignWave(int32 N)
 	}
 }
 
-void ALDSCampaignDirector::CampaignWaveCleared(int32 N)
+void ALDSCampaignDirector::OnWaveCleared(int32 N)
 {
+	Super::OnWaveCleared(N);
+	if (!bCampaignOn)
+	{
+		return;
+	}
 	const double Now = GetWorld()->GetTimeSeconds();
 	const FLDSChapterDef& C = LDSCampaignData::ChapterFor(N);
 	UE_LOG(LogLDSCampaign, Log, TEXT("wave %d cleared"), N);
-	SetRemainingState(0);
+	Boss.Reset();
 	if (APlayerController* PC = GetWorld()->GetFirstPlayerController()) { ULDSHUDSubsystem::ClearBossBar(PC); }
 
 	TArray<FLDSCaptionLine> Lines;
@@ -511,23 +484,11 @@ void ALDSCampaignDirector::CampaignWaveCleared(int32 N)
 		Wait = Say(Lines, 0.3f);
 	}
 
-	// Anyone down comes back between waves.
-	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
-	{
-		ALDSPlayerState* PS = It->Get() ? It->Get()->GetPlayerState<ALDSPlayerState>() : nullptr;
-		if (PS && PS->GetAttributes() && PS->GetAttributes()->IsDead())
-		{
-			PS->GetAttributes()->Revive();
-			PS->RegenLastHealth = PS->GetAttributes()->GetHealth();
-			It->Get()->ResetIgnoreMoveInput();
-		}
-	}
-
 	if (N >= 20)
 	{
 		// The last wave is down. The waves are over; what is left is to find the cross and dig under it.
 		Fin = 1;
-		StopMatch();   // the base: no more wave read-out, no bell
+		StopMatch();   // no more wave read-out, no bell
 		At(Wait + 0.5f, [this]()
 		{
 			const bool bCross = Dug.Contains(TEXT("cross"));
@@ -536,110 +497,51 @@ void ALDSCampaignDirector::CampaignWaveCleared(int32 N)
 		});
 		return;
 	}
-	SetWaveState(N, true, Now + FMath::Max(Lull, Wait + 1.5f));
+	LullEndsAt = FMath::Max(LullEndsAt, (float)Now + Wait + 1.5f);   // the captions finish before the next wave
 }
 
-// ---- spawning (the base class's rules; its spawn code is private) ---------------------------------------------------------
-
-bool ALDSCampaignDirector::TrySpawnOne()
-{
-	if (CQueue.Num() == 0)
-	{
-		return false;
-	}
-	const ELDSEnemyType Type = CQueue.Last();
-	const double Now = GetWorld()->GetTimeSeconds();
-	FVector Where;
-	if (Type == ELDSEnemyType::Hound && Now < PackUntil)
-	{
-		const float A = FMath::FRand() * UE_TWO_PI;
-		Where = PackSpot + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * FMath::FRandRange(80.f, 260.f);
-		FHitResult Hit;
-		FCollisionQueryParams Params(SCENE_QUERY_STAT(LDSCampPack), false);
-		if (GetWorld()->LineTraceSingleByChannel(Hit, Where + FVector(0.f, 0.f, 400.f), Where - FVector(0.f, 0.f, 800.f), ECC_WorldStatic, Params)) { Where = Hit.ImpactPoint; }
-	}
-	else if (!FindSpawnPointCampaign(Where))
-	{
-		return false;
-	}
-	ALDSEnemy* E = LDSEnemies::Spawn(GetWorld(), Type, Where, FMath::FRand() * 360.f, GetWave());
-	if (!E)
-	{
-		return false;
-	}
-	if (Type == ELDSEnemyType::Hound && Now >= PackUntil)
-	{
-		PackSpot = Where;
-		PackUntil = Now + 12.0;
-	}
-	CQueue.Pop(EAllowShrinking::No);
-	E->OnEnemyDied.AddUObject(this, &ALDSCampaignDirector::OnCampaignEnemyDied);
-	CAlive.Add(E);
-	if (Type == ELDSEnemyType::Captain || Type == ELDSEnemyType::Colonel)
-	{
-		Boss = E;
-		UE_LOG(LogLDSCampaign, Log, TEXT("boss risen: %s at (%.0f, %.0f)"), *E->GetDisplayName().ToString(), Where.X, Where.Y);
-	}
-	return true;
-}
+// ---- extras and the boss bar ----------------------------------------------------------------------------------------------
 
 ALDSEnemy* ALDSCampaignDirector::SpawnExtra(ELDSEnemyType Type)
 {
 	FVector Where;
-	if (!FindSpawnPointCampaign(Where))
+	if (!FindSpawnPoint(Where))
 	{
 		return nullptr;
 	}
 	ALDSEnemy* E = LDSEnemies::Spawn(GetWorld(), Type, Where, FMath::FRand() * 360.f, FMath::Max(1, GetWave()));
 	if (E)
 	{
-		E->OnEnemyDied.AddUObject(this, &ALDSCampaignDirector::OnCampaignEnemyDied);
-		CAlive.Add(E);
+		E->OnEnemyDied.AddUObject(this, &ALDSCampaignDirector::OnEnemyDied);
+		Alive.Add(E);
 	}
 	return E;
 }
 
-void ALDSCampaignDirector::OnCampaignEnemyDied(ALDSEnemy* Enemy)
-{
-	CAlive.Remove(Enemy);
-	SetRemainingState(CQueue.Num() + CAlive.Num());
-	if (Boss.Get() == Enemy)
-	{
-		Boss.Reset();
-		if (APlayerController* PC = GetWorld()->GetFirstPlayerController()) { ULDSHUDSubsystem::ClearBossBar(PC); }
-		UE_LOG(LogLDSCampaign, Log, TEXT("boss down"));
-	}
-}
-
-void ALDSCampaignDirector::KillAllCampaign()
-{
-	if (!HasAuthority())
-	{
-		return;
-	}
-	CQueue.Reset();
-	for (ALDSEnemy* E : TArray<TObjectPtr<ALDSEnemy>>(CAlive))
-	{
-		if (IsValid(E))
-		{
-			if (E->GetAbilitySystemComponent())
-			{
-				E->GetAbilitySystemComponent()->SetNumericAttributeBase(ULDSAttributeSet::GetHealthAttribute(), 0.f);
-			}
-			OnCampaignEnemyDied(E);
-			E->Destroy();
-		}
-	}
-	CAlive.Reset();
-	Boss.Reset();
-}
-
 void ALDSCampaignDirector::UpdateBossBar()
 {
-	ALDSEnemy* B = Boss.Get();
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	if (!PC || !IsValid(B) || B->IsDead())
+	if (!PC) { return; }
+	ALDSEnemy* B = Boss.Get();
+	if (!B)
 	{
+		for (ALDSEnemy* E : Alive)
+		{
+			if (IsValid(E) && !E->IsDead() && (E->GetEnemyType() == ELDSEnemyType::Captain || E->GetEnemyType() == ELDSEnemyType::Colonel))
+			{
+				Boss = E;
+				B = E;
+				UE_LOG(LogLDSCampaign, Log, TEXT("boss risen: %s at (%.0f, %.0f)"), *E->GetDisplayName().ToString(), E->GetActorLocation().X, E->GetActorLocation().Y);
+				break;
+			}
+		}
+		if (!B) { return; }
+	}
+	if (!IsValid(B) || B->IsDead())
+	{
+		Boss.Reset();
+		ULDSHUDSubsystem::ClearBossBar(PC);
+		UE_LOG(LogLDSCampaign, Log, TEXT("boss down"));
 		return;
 	}
 	float Frac = 1.f;
@@ -649,125 +551,6 @@ void ALDSCampaignDirector::UpdateBossBar()
 		Frac = Max > 0.f ? ASC->GetNumericAttribute(ULDSAttributeSet::GetHealthAttribute()) / Max : 1.f;
 	}
 	ULDSHUDSubsystem::SetBossBar(PC, B->GetDisplayName(), Frac);
-}
-
-void ALDSCampaignDirector::CullStuckCampaign(double Now)
-{
-	for (int32 i = CAlive.Num() - 1; i >= 0; --i)
-	{
-		ALDSEnemy* E = CAlive[i];
-		if (!IsValid(E)) { continue; }
-		const ELDSEnemyType T = E->GetEnemyType();
-		if (T == ELDSEnemyType::Rig || T == ELDSEnemyType::Wisp || T == ELDSEnemyType::Bee || T == ELDSEnemyType::Captain || T == ELDSEnemyType::Colonel) { continue; }
-		TPair<FVector, double>& Track = Tracks.FindOrAdd(E, TPair<FVector, double>(FVector::ZeroVector, 0.0));
-		if (Track.Value == 0.0 || FVector::Dist(Track.Key, E->GetActorLocation()) > 150.f)
-		{
-			Track = TPair<FVector, double>(E->GetActorLocation(), Now);
-			continue;
-		}
-		float Nearest = TNumericLimits<float>::Max();
-		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
-		{
-			if (const APawn* P = It->Get() ? It->Get()->GetPawn() : nullptr) { Nearest = FMath::Min(Nearest, FVector::Dist2D(P->GetActorLocation(), E->GetActorLocation())); }
-		}
-		if (Now - Track.Value > 8.0 && Nearest > 1800.f)
-		{
-			Tracks.Remove(E);
-			CAlive.RemoveAt(i);
-			E->Destroy();
-			CQueue.Add(T);
-		}
-	}
-	for (auto It = Tracks.CreateIterator(); It; ++It) { if (!It.Key().IsValid()) { It.RemoveCurrent(); } }
-}
-
-bool ALDSCampaignDirector::IsReachableCampaign(const FVector& From, const FVector& To) const
-{
-	if (UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
-	{
-		if (const UNavigationPath* Path = Nav->FindPathToLocationSynchronously(GetWorld(), From, To))
-		{
-			if (Path->IsValid() && !Path->IsPartial()) { return true; }
-		}
-	}
-	const float Dist = FVector::Dist2D(From, To);
-	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dist / 150.f), 1, 60);
-	const float LowLimit = FMath::Min(From.Z, To.Z) - 250.f;
-	float PrevZ = From.Z;
-	int32 Blocked = 0;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(LDSCampReach), false);
-	for (int32 i = 1; i <= Steps; ++i)
-	{
-		const FVector P = FMath::Lerp(From, To, float(i) / Steps);
-		FHitResult Hit;
-		if (!GetWorld()->LineTraceSingleByChannel(Hit, FVector(P.X, P.Y, PrevZ + 300.f), FVector(P.X, P.Y, PrevZ - 1000.f), ECC_WorldStatic, Params)) { return false; }
-		const float Step = Hit.ImpactPoint.Z - PrevZ;
-		if (Step < -130.f || Hit.ImpactPoint.Z < LowLimit) { return false; }
-		if (Step > 130.f) { if (++Blocked > 3) { return false; } continue; }
-		Blocked = 0;
-		PrevZ = Hit.ImpactPoint.Z;
-	}
-	return true;
-}
-
-bool ALDSCampaignDirector::FindTownSpotCampaign(const TArray<FVector>& Players, FVector& Out) const
-{
-	// The browser's TW_RISE, in town-local metres [x0, z0, x1, z1] (as ALDSWaveDirector::FindTownSpot).
-	static const float Rise[][4] = {
-		{ 34, 20, 47, 40 }, { 34, 20, 47, 40 }, { -64, -34, -48, 34 }, { 48, -34, 64, 34 }, { -60, -60, -12, -57 },
-		{ 12, -60, 60, -57 }, { -48, 34, 12, 44 }, { -44, -40, -14, -22 }, { 22, -30, 44, -14 },
-	};
-	constexpr float Far = 4800.f, Near = 1300.f;
-	for (int32 Try = 0; Try < 40; ++Try)
-	{
-		const float* Q = Rise[FMath::RandRange(0, UE_ARRAY_COUNT(Rise) - 1)];
-		const float X = TownOrigin.X + FMath::Lerp(Q[0], Q[2], FMath::FRand()) * 100.f;
-		const float Y = TownOrigin.Y + FMath::Lerp(Q[1], Q[3], FMath::FRand()) * 100.f;
-		float Nearest = TNumericLimits<float>::Max();
-		for (const FVector& P : Players) { Nearest = FMath::Min(Nearest, FVector::Dist2D(P, FVector(X, Y, 0.f))); }
-		if ((Nearest > Far && Try < 30) || Nearest < Near) { continue; }
-		FHitResult Hit;
-		FCollisionQueryParams Params(SCENE_QUERY_STAT(LDSCampTown), false);
-		if (!GetWorld()->LineTraceSingleByChannel(Hit, FVector(X, Y, Players[0].Z + 300.f), FVector(X, Y, Players[0].Z - 2500.f), ECC_WorldStatic, Params)
-			|| Hit.ImpactNormal.Z < 0.7f || !IsReachableCampaign(Hit.ImpactPoint, CampNearestTo(Players, Hit.ImpactPoint))) { continue; }
-		Out = Hit.ImpactPoint;
-		return true;
-	}
-	return false;
-}
-
-bool ALDSCampaignDirector::FindSpawnPointCampaign(FVector& Out) const
-{
-	TArray<FVector> Players;
-	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
-	{
-		if (const APawn* P = It->Get() ? It->Get()->GetPawn() : nullptr) { Players.Add(P->GetActorLocation()); }
-	}
-	if (Players.Num() == 0) { return false; }
-	if (Players[0].X > TownMinX) { return FindTownSpotCampaign(Players, Out); }
-	const bool bInWoods = FVector::Dist2D(Players[0], WoodsCentre) < WoodsRadius;
-	const FVector Centre = bInWoods ? WoodsCentre : Players[0];
-	for (int32 Try = 0; Try < 12; ++Try)
-	{
-		const float A = FMath::FRand() * UE_TWO_PI;
-		const float R = 2000.f + FMath::FRand() * 1000.f;
-		FVector P = Centre + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 0.f);
-		if (bInWoods)
-		{
-			P.X = FMath::Clamp(P.X, WoodsCentre.X - WoodsHalfExtent.X, WoodsCentre.X + WoodsHalfExtent.X);
-			P.Y = FMath::Clamp(P.Y, WoodsCentre.Y - WoodsHalfExtent.Y, WoodsCentre.Y + WoodsHalfExtent.Y);
-		}
-		bool bTooClose = false;
-		for (const FVector& Pl : Players) { bTooClose |= FVector::Dist2D(Pl, P) < 1100.f; }
-		if (bTooClose) { continue; }
-		FHitResult Hit;
-		FCollisionQueryParams Params(SCENE_QUERY_STAT(LDSCampSpawn), false);
-		if (!GetWorld()->LineTraceSingleByChannel(Hit, FVector(P.X, P.Y, Players[0].Z + 6000.f), FVector(P.X, P.Y, Players[0].Z - 8000.f), ECC_WorldStatic, Params)
-			|| Hit.ImpactNormal.Z < 0.7f || !IsReachableCampaign(Hit.ImpactPoint, CampNearestTo(Players, Hit.ImpactPoint))) { continue; }
-		Out = Hit.ImpactPoint;
-		return true;
-	}
-	return false;
 }
 
 // ---- the survey -----------------------------------------------------------------------------------------------------------
@@ -985,7 +768,7 @@ void ALDSCampaignDirector::ChooseEnding(ELDSCampaignEnding Choice)
 FString ALDSCampaignDirector::Describe() const
 {
 	return FString::Printf(TEXT("campaign=%d wave=%d chapter=%d lull=%d running=%d alive=%d queued=%d fin=%d ending=%d numbers=[%s] dug=%d"),
-		bCampaignOn, GetWave(), GetChapter(), IsLull(), IsRunning(), CAlive.Num(), CQueue.Num(), Fin, (int32)Ending, *GetNumbersText(), Dug.Num());
+		bCampaignOn, GetWave(), GetChapter(), IsLull(), IsRunning(), Alive.Num(), Queue.Num(), Fin, (int32)Ending, *GetNumbersText(), Dug.Num());
 }
 
 // ---- console --------------------------------------------------------------------------------------------------------------
@@ -1000,21 +783,15 @@ static FAutoConsoleCommandWithWorldAndArgs GCampaignCmd(
 		for (TActorIterator<ALDSCampaignDirector> It(World); It; ++It) { D = *It; break; }
 		if (!D)
 		{
-			if (Args.Num() > 0 && Args[0] == TEXT("start"))
-			{
-				// Start from a game that was not opened with ?mode=campaign.
-				FActorSpawnParameters P;
-				P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-				D = World->SpawnActor<ALDSCampaignDirector>(ALDSCampaignDirector::StaticClass(), FTransform::Identity, P);
-			}
-			if (!D) { UE_LOG(LogLDSCampaign, Warning, TEXT("no campaign director: open the map with ?mode=campaign, or LDSCampaign start")); return; }
+			UE_LOG(LogLDSCampaign, Warning, TEXT("no campaign director in this game: open L_Valley?mode=campaign (the main menu's Campaign) to play it"));
+			return;
 		}
 		const FString Cmd = Args.Num() > 0 ? Args[0].ToLower() : FString(TEXT("status"));
 		const int32 N = Args.Num() > 1 ? FCString::Atoi(*Args[1]) : 0;
 		if (Cmd == TEXT("start")) { D->StartCampaign(); }
 		else if (Cmd == TEXT("chapter")) { D->JumpToWave(LDSCampaignData::Chapters()[FMath::Clamp(N, 1, 4) - 1].From); }
 		else if (Cmd == TEXT("wave")) { D->JumpToWave(N); }
-		else if (Cmd == TEXT("kill")) { D->KillAllCampaign(); }
+		else if (Cmd == TEXT("kill")) { D->KillAll(); }
 		else if (Cmd == TEXT("dig") && Args.Num() > 1) { D->ForceDig(FName(*Args[1])); }
 		else if (Cmd == TEXT("ending") && Args.Num() > 1)
 		{

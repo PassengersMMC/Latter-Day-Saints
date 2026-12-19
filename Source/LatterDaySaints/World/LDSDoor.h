@@ -40,6 +40,8 @@ public:
 	bool IsOpen() const { return bOpen; }
 	/** Opens it without charging (console and tests). */
 	void Open();
+	/** Closes it again and puts the braces back (a match restart: the browser's startGame re-nails every door). */
+	void ResetDoor();
 
 protected:
 	UFUNCTION()
@@ -53,6 +55,7 @@ private:
 		TObjectPtr<UStaticMeshComponent> Comp;
 		int32 Side = 0;       // which leaf's pivot it rides on (-1 or +1)
 		bool bBrace = false;  // boards: removed when the door opens
+		FName Profile;        // the collision profile to restore on a reset
 	};
 
 	void GatherTownParts();

@@ -65,7 +65,7 @@ ALDSForge::ALDSForge()
 	Shaft = AddMesh(TEXT("Shaft"), ForgeShapeCylinder, FVector(30, 0, 1500), FRotator::ZeroRotator, FVector(0.6f, 0.6f, 30.f));
 	Shaft->SetCollisionProfileName(TEXT("NoCollision"));
 	Shaft->SetCastShadow(false);
-	Fire = AddLight(TEXT("Fire"), FVector(40, 0, 140), FLinearColor(1.f, 0.60f, 0.24f), 8.f, 600.f);
+	Fire = AddLight(TEXT("Fire"), FVector(40, 0, 140), FLinearColor(1.f, 0.60f, 0.24f), 3.f, 500.f);
 }
 
 void ALDSForge::BeginPlay()
@@ -82,7 +82,7 @@ void ALDSForge::BeginPlay()
 	{
 		Ashlar->SetMaterial(0, M);
 	}
-	if (UMaterialInstanceDynamic* M = ULDSForgeLibrary::MakeGlow(this, FLinearColor(1.f, 0.69f, 0.38f), 3.f, 0.07f))
+	if (UMaterialInstanceDynamic* M = ULDSForgeLibrary::MakeGlow(this, FLinearColor(1.f, 0.69f, 0.38f), 0.7f, 0.07f))
 	{
 		Shaft->SetMaterial(0, M);
 	}
@@ -94,7 +94,7 @@ void ALDSForge::Tick(float DeltaSeconds)
 	Time += DeltaSeconds;
 	Ashlar->SetRelativeRotation(FRotator(8.6f, FMath::RadiansToDegrees(Time * 0.9f), 0.f));
 	Ashlar->SetRelativeLocation(FVector(30.f, 0.f, 150.f + FMath::Sin(Time * 2.f) * 5.f));
-	Fire->SetIntensity(7.f + FMath::Sin(Time * 9.f) * 1.2f + FMath::Sin(Time * 5.3f) * 0.8f);
+	Fire->SetIntensity(2.6f + FMath::Sin(Time * 9.f) * 0.5f + FMath::Sin(Time * 5.3f) * 0.3f);
 }
 
 bool ALDSForge::GetInteractionPrompt(const APawn* User, FText& OutPrompt) const

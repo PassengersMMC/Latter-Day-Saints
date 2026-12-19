@@ -87,16 +87,16 @@ def tick(_dt):
     if k == 490:
         pawn.set_actor_location(unreal.Vector(42000, 1200, forges[0].get_actor_location().z + 100), False, True)
         pc.set_control_rotation(unreal.Rotator(roll=0, pitch=-8, yaw=0))
-    if k == 500:
+    if k == 520:
         cmd("LDSDrop double")
         cmd("LDSDrop honey")
-    if k == 540:
+    if k == 560:
         cmd("shot showui filename=p3c_drops")
         pc.set_control_rotation(unreal.Rotator(roll=0, pitch=-8, yaw=0))
         cmd("LDSDrop relic 3")
-    if k == 580:
-        cmd("shot showui filename=p3c_relic")
     if k == 600:
+        cmd("shot showui filename=p3c_relic")
+    if k == 620:
         cmd("LDSSpawn zouave 5 10")
         cmd("LDSDrop nuke")
     if k == 700:

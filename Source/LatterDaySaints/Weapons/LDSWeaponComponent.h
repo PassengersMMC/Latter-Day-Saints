@@ -123,6 +123,7 @@ private:
 	void ServerSetAiming(bool bNewAiming);
 
 	bool CanFire() const;
+	bool InfiniteMagazine() const;
 	void FireOnce();
 	void TraceShot(const FLDSWeaponRow& Row, const FVector& Origin, const FVector& Aim, int32 Seed, float MoveFactor, bool bApplyDamage, bool bCosmetic);
 	bool SpawnProjectile(const FLDSWeaponRow& Row, const FVector& Origin, const FVector& Aim);

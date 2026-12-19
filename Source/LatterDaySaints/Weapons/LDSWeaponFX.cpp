@@ -518,6 +518,11 @@ void ULDSWeaponFX::Tick(float DeltaTime)
 	LastCam = Cam;
 	Quality = FMath::Clamp(CVarFxQuality.GetValueOnGameThread(), 0.1f, 1.5f);
 	TickFires(Dt);
+	if (HoldUntil > GetWorld()->GetTimeSeconds() && GetWorld()->GetTimeSeconds() >= HoldNext)
+	{
+		HoldNext = GetWorld()->GetTimeSeconds() + 0.05;
+		FlameStream(HoldMuzzle, HoldDir, 900.f, false, false, HoldMuzzle + HoldDir * 900.f, FVector::UpVector);
+	}
 	TickLayer(AddLayer, Dt, Cam);
 	TickLayer(AlphaLayer, Dt, Cam);
 	TickCasings(Dt);
@@ -581,7 +586,9 @@ void ULDSWeaponFX::TickLayer(FLayer& L, float Dt, FVector Cam)
 		{
 			C = FMath::Lerp(E.Color0, E.Color1, K);
 		}
-		const float A = E.Alpha * (E.bAdd ? 1.f - K * K : (1.f - K) * FMath::Min(1.f, K * 8.f + 0.4f));
+		// a sprite right at the eye is a screen-filling blob: fade it in over the first metre
+		const float NearFade = E.Normal.IsNearlyZero() ? FMath::Clamp((FVector::Dist(E.Pos, Cam) - 30.f) / 90.f, 0.f, 1.f) : 1.f;
+		const float A = E.Alpha * NearFade * (E.bAdd ? 1.f - K * K : (1.f - K) * FMath::Min(1.f, K * 8.f + 0.4f));
 
 		FQuat Q;
 		FVector Scale;
@@ -819,9 +826,9 @@ void ULDSWeaponFX::PlaceDecal(const FVector& Location, const FVector& Normal, in
 	FLinearColor Color; float Soft = 3.f, Pow = 0.8f, Halo = 0.35f, Wobble = 0.1f, Opacity = 1.f;
 	switch (Kind)
 	{
-	case 1: Color = FLinearColor(0.012f, 0.011f, 0.01f); Soft = 1.7f; Pow = 1.3f; Halo = 0.f; Wobble = 0.18f; Opacity = 0.85f; break;   // scorch
-	case 2: Color = Hex(0x3a0605); Soft = 2.4f; Pow = 0.9f; Halo = 0.f; Wobble = 0.22f; Opacity = 0.9f; break;                           // blood
-	case 3: Color = Hex(0x1c140d); Soft = 1.6f; Pow = 1.0f; Halo = 0.25f; Wobble = 0.16f; Opacity = 0.7f; break;                         // scuffed dirt
+	case 1: Color = FLinearColor(0.012f, 0.011f, 0.01f); Soft = 1.7f; Pow = 1.3f; Halo = 0.f; Wobble = 0.1f; Opacity = 0.88f; break;   // scorch
+	case 2: Color = Hex(0x4a0806); Soft = 2.2f; Pow = 0.8f; Halo = 0.f; Wobble = 0.07f; Opacity = 0.92f; break;                           // blood
+	case 3: Color = Hex(0x1c140d); Soft = 1.6f; Pow = 1.0f; Halo = 0.25f; Wobble = 0.09f; Opacity = 0.7f; break;                         // scuffed dirt
 	default: Color = FLinearColor(0.008f, 0.008f, 0.008f); Soft = 3.2f; Pow = 0.7f; Halo = 0.45f; Wobble = 0.05f; Opacity = 0.95f; break; // hole
 	}
 	float Rough = 0.9f, NStr = 0.f;
@@ -1103,7 +1110,7 @@ void ULDSWeaponFX::Impact(ELDSImpactSurface Surface, const FVector& P, const FVe
 		}
 		if (bDecal)
 		{
-			PlaceDecal(P + N * 0.3f, N, 0, 9.f + Rf() * 3.f, 28.f);
+			PlaceDecal(P + N * 0.3f, N, 0, 15.f + Rf() * 4.f, 40.f);
 		}
 		break;
 	}
@@ -1127,7 +1134,7 @@ void ULDSWeaponFX::Impact(ELDSImpactSurface Surface, const FVector& P, const FVe
 		Emit(F);
 		if (bDecal)
 		{
-			PlaceDecal(P + N * 0.3f, N, 0, 8.f + Rf() * 3.f, 28.f);
+			PlaceDecal(P + N * 0.3f, N, 0, 14.f + Rf() * 4.f, 40.f);
 		}
 		break;
 	}
@@ -1235,20 +1242,37 @@ void ULDSWeaponFX::FlameStream(const FVector& Muzzle, const FVector& Dir, float 
 		return;
 	}
 	const float DistM = Dist / 100.f;
+	const double NowT = GetWorld()->GetTimeSeconds();
+	const float Gap = (LastFlameTime < 0.0 || NowT - LastFlameTime > 0.3) ? 0.05f : float(FMath::Clamp(NowT - LastFlameTime, 0.02, 0.25));
+	LastFlameTime = NowT;
+	const float Rate = Gap / 0.05f;
 	// the shot is called ~20 times a second: each call lays a slice of the stream, its particles spread along the
 	// distance travelled since the last call so the stream is continuous, not a string of clumps
-	const int32 N = FMath::Max(3, FMath::RoundToInt(8.f * Quality));
-	for (int32 k = 0; k < N; ++k)
+	const int32 N = FMath::Clamp(FMath::RoundToInt(7.f * Quality * Rate), 3, 22);
+	for (int32 k = 0; k < N; ++k)   // the body of the fire: wide lumps that swell, turn orange and thin to red
 	{
 		const float Sp = 1000.f + Rf() * 750.f;
 		FLDSEmit E;
-		E.Pos = Muzzle + Dir * (5.f + Sp * 0.05f * Rf()) + FVector(Rnd(2), Rnd(2), Rnd(2));
-		E.Vel = Dir * Sp + FVector(Rnd(50), Rnd(50), Rnd(40));
+		E.Pos = Muzzle + Dir * (5.f + Sp * Gap * Rf()) + FVector(Rnd(2), Rnd(2), Rnd(2));
+		E.Vel = Dir * Sp + FVector(Rnd(60), Rnd(60), Rnd(40));
 		E.Life = FMath::Clamp(Dist / (Sp * 0.6f) + 0.1f, 0.3f, 0.95f);
-		E.Size0 = 12.f + Rf() * 6.f; E.Size1 = 80.f + DistM * 12.f + Rf() * 35.f;
-		E.Color0 = Hex(0xfff2c4, 1.5f); E.Color1 = FLinearColor(0.32f, 0.035f, 0.f); E.Mid = Hex(0xff6a12, 1.2f);
-		E.Alpha = 0.42f; E.Gravity = -260.f; E.Turb = 520.f; E.Drag = 0.55f;
+		E.Size0 = 16.f + Rf() * 8.f; E.Size1 = 85.f + DistM * 12.f + Rf() * 35.f;
+		E.Color0 = Hex(0xfff2c4, 1.3f); E.Color1 = FLinearColor(0.3f, 0.03f, 0.f); E.Mid = Hex(0xff5c0c, 1.2f);
+		E.Alpha = 0.4f; E.Gravity = -260.f; E.Turb = 560.f; E.Drag = 0.55f;
 		E.Spin = Rnd(4); E.Hardness = 1.0f; E.Shape = LickShape();
+		Emit(E);
+	}
+	for (int32 k = 0; k < FMath::Clamp(FMath::RoundToInt(4.f * Quality * Rate), 2, 12); ++k)   // the hot core: fast, narrow, nearly white
+	{
+		const float Sp = 1500.f + Rf() * 600.f;
+		FLDSEmit E;
+		E.Pos = Muzzle + Dir * (5.f + Sp * Gap * Rf());
+		E.Vel = Dir * Sp + FVector(Rnd(25), Rnd(25), Rnd(20));
+		E.Life = FMath::Clamp(Dist / (Sp * 0.7f) + 0.05f, 0.15f, 0.5f);
+		E.Size0 = 12.f; E.Size1 = 34.f + DistM * 4.f;
+		E.Color0 = FLinearColor(1.8f, 1.6f, 1.1f); E.Color1 = FLinearColor(0.6f, 0.06f, 0.f); E.Mid = FLinearColor(1.5f, 0.75f, 0.14f);
+		E.Alpha = 0.5f; E.Gravity = -120.f; E.Turb = 220.f; E.Drag = 0.3f;
+		E.Spin = Rnd(3); E.Hardness = 1.1f; E.Shape = LickShape();
 		Emit(E);
 	}
 	{
@@ -1290,7 +1314,7 @@ void ULDSWeaponFX::FlameStream(const FVector& Muzzle, const FVector& Dir, float 
 		PlaceDecal(End + EndNormal * 0.5f, EndNormal, 1, 150.f + Rf() * 70.f, 20.f);
 	}
 	// the stream throws light along its length
-	FlashLight(Muzzle + Dir * FMath::Min(Dist, 500.f) * 0.5f, FLinearColor(1.f, 0.5f, 0.15f), 14000.f * (0.8f + 0.4f * Rf()), 900.f, 0.09f);
+	FlashLight(Muzzle + Dir * FMath::Min(Dist, 500.f) * 0.5f, FLinearColor(1.f, 0.5f, 0.15f), 3500.f * (0.8f + 0.4f * Rf()), 600.f, 0.09f);
 }
 
 void ULDSWeaponFX::Explosion(const FVector& P, const FVector& N, float R, float ShakeScale)
@@ -1307,17 +1331,17 @@ void ULDSWeaponFX::Explosion(const FVector& P, const FVector& N, float R, float 
 
 	// the flash
 	{
-		FLDSEmit E; E.Pos = C; E.Life = 0.14f; E.Size0 = R * 0.9f; E.Size1 = R * 1.7f;
-		E.Color0 = FLinearColor(3.f, 2.6f, 1.8f); E.Color1 = FLinearColor(2.f, 1.1f, 0.4f); E.Hardness = 1.8f; E.Drag = 0.f; E.Alpha = 0.85f;
+		FLDSEmit E; E.Pos = C; E.Life = 0.12f; E.Size0 = R * 0.5f; E.Size1 = R * 1.1f;
+		E.Color0 = FLinearColor(2.2f, 1.8f, 1.1f); E.Color1 = FLinearColor(1.6f, 0.8f, 0.3f); E.Hardness = 1.8f; E.Drag = 0.f; E.Alpha = 0.8f;
 		Emit(E);
-		FLDSEmit S = E; S.Shape = LDSFXShape::Star; S.Life = 0.18f; S.Size0 = R * 1.2f; S.Size1 = R * 2.2f; S.Spin = Rnd(2); S.Alpha = 0.7f;
+		FLDSEmit S = E; S.Shape = LDSFXShape::Star; S.Life = 0.18f; S.Size0 = R * 0.9f; S.Size1 = R * 1.7f; S.Spin = Rnd(2); S.Alpha = 0.6f;
 		Emit(S);
 	}
 	// the fireball: hot lumps that billow out and climb, glowing additively...
 	for (int32 i = 0; i < Count(8); ++i)
 	{
-		FLDSEmit E; E.Pos = C + Up * (R * 0.2f) + RndV(R * 0.18f);
-		E.Vel = RndV(R * 0.6f) + Up * R * 0.55f; E.Life = 0.75f + Rf() * 0.55f; E.Size0 = R * 0.55f; E.Size1 = R * (1.25f + Rf() * 0.5f);
+		FLDSEmit E; E.Pos = C + Up * (R * 0.25f) + RndV(R * 0.1f);
+		E.Vel = RndV(R * 0.32f) + Up * R * 0.45f; E.Life = 0.75f + Rf() * 0.55f; E.Size0 = R * 0.55f; E.Size1 = R * (1.25f + Rf() * 0.5f);
 		E.Color0 = Hex(0xfff0c0, 2.f); E.Color1 = FLinearColor(0.35f, 0.04f, 0.f); E.Mid = Hex(0xff7a1c, 1.6f); E.Alpha = 0.7f; E.Hardness = 0.9f;
 		E.Gravity = -170.f; E.Spin = Rnd(2); E.Turb = 300.f; E.Shape = LickShape();
 		Emit(E);
@@ -1325,8 +1349,8 @@ void ULDSWeaponFX::Explosion(const FVector& P, const FVector& N, float R, float 
 	// ...and the same fire as a solid body (orange going to soot) so it reads against a bright sky too
 	for (int32 i = 0; i < Count(8); ++i)
 	{
-		FLDSEmit E; E.bAdd = false; E.Pos = C + Up * (R * 0.2f) + RndV(R * 0.16f);
-		E.Vel = RndV(R * 0.5f) + Up * R * 0.5f; E.Life = 1.0f + Rf() * 0.7f; E.Size0 = R * 0.45f; E.Size1 = R * (1.1f + Rf() * 0.4f);
+		FLDSEmit E; E.bAdd = false; E.Pos = C + Up * (R * 0.25f) + RndV(R * 0.1f);
+		E.Vel = RndV(R * 0.3f) + Up * R * 0.45f; E.Life = 1.0f + Rf() * 0.7f; E.Size0 = R * 0.45f; E.Size1 = R * (1.1f + Rf() * 0.4f);
 		E.Color0 = FLinearColor(2.2f, 1.1f, 0.3f); E.Color1 = FLinearColor(0.05f, 0.045f, 0.04f); E.Mid = FLinearColor(1.2f, 0.34f, 0.05f);
 		E.Alpha = 0.85f; E.Hardness = 0.9f; E.Gravity = -150.f; E.Spin = Rnd(1.5f); E.Turb = 260.f; E.Shape = LickShape();
 		Emit(E);
@@ -1348,9 +1372,9 @@ void ULDSWeaponFX::Explosion(const FVector& P, const FVector& N, float R, float 
 	for (int32 i = 0; i < Count(10); ++i)
 	{
 		FLDSEmit E; E.bAdd = false; E.Pos = C + FVector(Rnd(R * 0.25f), Rnd(R * 0.25f), 30.f + Rf() * R * 0.25f);
-		E.Vel = FVector(Rnd(R * 0.25f), Rnd(R * 0.25f), 80.f + Rf() * 160.f); E.Life = 2.2f + Rf() * 1.3f; E.Size0 = 50.f; E.Size1 = R * (0.75f + Rf() * 0.4f);
+		E.Vel = FVector(Rnd(R * 0.25f), Rnd(R * 0.25f), 80.f + Rf() * 160.f); E.Life = 2.8f + Rf() * 1.6f; E.Size0 = 50.f; E.Size1 = R * (0.8f + Rf() * 0.45f);
 		const float G = 0.12f + Rf() * 0.12f;
-		E.Color0 = FLinearColor(G * 1.6f, G * 1.5f, G * 1.4f); E.Color1 = FLinearColor(G, G, G); E.Alpha = 0.6f; E.Gravity = -45.f; E.Hardness = 0.8f; E.Spin = Rnd(0.6f); E.Shape = LickShape(); E.Turb = 90.f;
+		E.Color0 = FLinearColor(G * 1.6f, G * 1.5f, G * 1.4f); E.Color1 = FLinearColor(G, G, G); E.Alpha = 0.78f; E.Gravity = -45.f; E.Hardness = 0.8f; E.Spin = Rnd(0.6f); E.Shape = LickShape(); E.Turb = 90.f;
 		Emit(E);
 	}
 	// sparks and glowing chunks
@@ -1370,7 +1394,7 @@ void ULDSWeaponFX::Explosion(const FVector& P, const FVector& N, float R, float 
 		Emit(E);
 	}
 	PlaceDecal(P + Up * 0.5f, Up, 1, R * 0.95f, 70.f);
-	FlashLight(C + Up * 40.f, FLinearColor(1.f, 0.55f, 0.2f), 60000.f * FMath::Clamp(R / 400.f, 0.5f, 1.5f), R * 3.f, 0.5f);
+	FlashLight(C + Up * 40.f, FLinearColor(1.f, 0.55f, 0.2f), 12000.f * FMath::Clamp(R / 400.f, 0.5f, 1.5f), R * 2.f, 0.4f);
 	ULDSSound::PlayNamedAtLocation(this, TEXT("explosion"), P, ELDSAttenuation::GunFar, FMath::Clamp(0.6f + R / 800.f, 0.6f, 1.2f));
 
 	// camera shake, by distance
@@ -1429,6 +1453,7 @@ void ULDSWeaponFX::DebugShow(const FString& What)
 	{
 		Point = Hit.ImpactPoint; Normal = Hit.ImpactNormal;
 	}
+	UE_LOG(LogLDSFX, Log, TEXT("LDSFX %s: aim point %.0f cm away, normal %s, hit %s"), *What, FVector::Dist(Loc, Point), *Normal.ToCompactString(), Hit.GetActor() ? *Hit.GetActor()->GetName() : TEXT("none"));
 	const FString W = What.ToLower();
 	if (W == TEXT("explosion")) { Explosion(Point, Normal, 420.f); }
 	else if (W == TEXT("small")) { Explosion(Point, Normal, 360.f); }
@@ -1438,6 +1463,7 @@ void ULDSWeaponFX::DebugShow(const FString& What)
 			: W == TEXT("stone") ? ELDSImpactSurface::Stone : W == TEXT("flesh") ? ELDSImpactSurface::Flesh : W == TEXT("armor") ? ELDSImpactSurface::Armor : ELDSImpactSurface::Energy;
 		Impact(S, Point, Normal, Fwd, FLinearColor(0.6f, 1.f, 0.7f));
 	}
+	else if (W == TEXT("flamehold")) { EnsureReady(); HoldMuzzle = Loc + Fwd * 60.f - FVector(0, 0, 15); HoldDir = Fwd; HoldUntil = GetWorld()->GetTimeSeconds() + 6.0; HoldNext = 0.0; }
 	else if (W == TEXT("flame")) { FlameStream(Loc + Fwd * 60.f - FVector(0, 0, 15), Fwd, 900.f, false, true, Point, Normal); }
 	else if (W == TEXT("rail")) { RailBeam(Loc + Fwd * 60.f - FVector(0, 0, 15), Point, FLinearColor(0.5f, 0.83f, 1.f)); }
 	else if (W == TEXT("ray")) { RayRings(Loc + Fwd * 60.f, Point, FLinearColor(0.6f, 1.f, 0.7f)); }

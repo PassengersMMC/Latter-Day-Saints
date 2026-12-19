@@ -31,6 +31,9 @@ public:
 	ALDSDrop* SpawnDrop(ELDSDropKind Kind, const FVector& GroundLocation);
 	ALDSRelic* SpawnRelic(ELDSRelic Relic, const FVector& GroundLocation);
 
+	/** Console `LDSState`: one log line per system, for the playtest bots. */
+	void LogState() const;
+
 	/** Console helper: place one in front of the first player. */
 	void SpawnInFront(const FString& What, const FString& Arg);
 
@@ -38,6 +41,8 @@ private:
 	void Bind(AActor* Actor);
 	void OnKilled(ALDSEnemy* Enemy, AActor* Killer);
 	void PlaceRelic();
+	/** A match started over (a wipe, LDSWaves start): doors nailed shut, planks back, the box's count reset, loose pickups gone. */
+	void OnMatchRestart();
 	bool FindRelicSpot(const TArray<FVector>& Players, FVector& Out) const;
 	static bool GroundAt(UWorld* W, FVector XY, float RefZ, FVector& Out);
 
@@ -46,4 +51,7 @@ private:
 	TArray<TWeakObjectPtr<ALDSRelic>> Relics;
 	TSet<TWeakObjectPtr<ALDSEnemy>> Bound;
 	float RelicAt = 0.f;
+	int32 PrevWave = -1;
+	bool bPrevWiped = false;
+	bool bPrevRunning = false;
 };

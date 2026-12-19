@@ -268,6 +268,10 @@ private:
 	int32 DecalCursor = 0;
 	int32 LightCursor = 0;
 	int32 CasingCursor = 0;
+	double LastFlameTime = -1.0;
+	// debug: a flame stream held from a fixed spot (LDSFX flamehold), so the camera can be moved around it
+	FVector HoldMuzzle = FVector::ZeroVector, HoldDir = FVector::ForwardVector;
+	double HoldUntil = 0.0, HoldNext = 0.0;
 	float Quality = 1.f;
 	bool bTried = false;
 	FVector LastCam = FVector::ZeroVector;

@@ -2,6 +2,28 @@
 
 #include "GameplayEffectExtension.h"
 #include "Net/UnrealNetwork.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
+#include "UI/LDSHUDSubsystem.h"
+#include "World/LDSShopComponent.h"
+
+namespace
+{
+	/** The shop of the player this attribute set belongs to (owner is the pawn or the player state); null for enemies. */
+	ULDSShopComponent* ShopOf(AActor* Owner)
+	{
+		if (const APawn* Pawn = Cast<APawn>(Owner))
+		{
+			return Pawn->GetPlayerState() ? ULDSShopComponent::Get(Pawn->GetPlayerState()) : nullptr;
+		}
+		if (const APlayerState* PS = Cast<APlayerState>(Owner))
+		{
+			return ULDSShopComponent::Get(PS);
+		}
+		return nullptr;
+	}
+}
 
 ULDSAttributeSet::ULDSAttributeSet()
 {
@@ -48,10 +70,27 @@ void ULDSAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallbac
 		{
 			return;
 		}
-		const float Final = Raw * GetDamageTakenMultiplier();
+		ULDSShopComponent* Shop = ShopOf(GetOwningActor());
+		const float Final = Raw * GetDamageTakenMultiplier() * (Shop ? Shop->GetDamageTakenMultiplier() : 1.f);
+		if (Shop) { UE_LOG(LogTemp, Log, TEXT("LDSTMP: player damage raw %.1f final %.1f hp %.1f"), Raw, Final, GetHealth()); } // TMPLOG
 		SetHealth(FMath::Clamp(GetHealth() - Final, 0.f, GetMaxHealth()));
 
-		if (GetHealth() <= 0.f)
+		if (GetHealth() <= 0.f && Shop && Shop->ConsumeSecondLife())
+		{
+			// the heart relic: the fall is undone (browser: hp = 50, "A second life / The relic is spent")
+			SetHealth(FMath::Min(50.f, GetMaxHealth()));
+			UE_LOG(LogTemp, Log, TEXT("LDSMod: second life consumed, health restored to %.0f"), GetHealth());
+			const APawn* Pawn = Cast<APawn>(GetOwningActor());
+			if (!Pawn)
+			{
+				if (const APlayerState* PS = Cast<APlayerState>(GetOwningActor())) { Pawn = PS->GetPawn(); }
+			}
+			if (APlayerController* PC = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr)
+			{
+				ULDSHUDSubsystem::ShowCaption(PC, FText::FromString(TEXT("A second life")), FText::FromString(TEXT("The relic is spent")), 3.f);
+			}
+		}
+		else if (GetHealth() <= 0.f)
 		{
 			bDead = true;
 			AActor* Instigator = Data.EffectSpec.GetContext().GetOriginalInstigator();

@@ -8,7 +8,12 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "Abilities/LDSGameplayTags.h"
+#include "Combat/LDSCombatLibrary.h"
+#include "World/LDSBreach.h"
+#include "World/LDSDoor.h"
 #include "World/LDSForgeFinish.h"
+#include "World/LDSMysteryBox.h"
 #include "World/LDSRelic.h"
 
 namespace
@@ -198,6 +203,19 @@ void ULDSDropSubsystem::Tick(float DeltaTime)
 		break;
 	}
 	const float Now = W->GetTimeSeconds();
+	if (Dir)
+	{
+		// A restart shows as the wipe clearing, the wave counter going back, or the match switching on.
+		const bool bRestart = (bPrevWiped && !Dir->IsWiped()) || (PrevWave > 0 && Dir->GetWave() < PrevWave)
+			|| (Dir->IsRunning() && !bPrevRunning && PrevWave > 0);
+		if (bRestart && W->GetNetMode() != NM_Client)
+		{
+			OnMatchRestart();
+		}
+		bPrevWiped = Dir->IsWiped();
+		PrevWave = Dir->IsRunning() ? Dir->GetWave() : -1;
+		bPrevRunning = Dir->IsRunning();
+	}
 	if (!Dir || !Dir->IsRunning())
 	{
 		RelicAt = 0.f;
@@ -214,6 +232,59 @@ void ULDSDropSubsystem::Tick(float DeltaTime)
 	}
 	RelicAt = Now + 24.f;
 	PlaceRelic();
+}
+
+void ULDSDropSubsystem::OnMatchRestart()
+{
+	UWorld* W = GetWorld();
+	int32 NDoors = 0, NBreach = 0, NDrops = 0;
+	for (TActorIterator<ALDSDoor> It(W); It; ++It)
+	{
+		if (It->IsOpen()) { ++NDoors; }
+		It->ResetDoor();
+	}
+	for (TActorIterator<ALDSBreach> It(W); It; ++It)
+	{
+		if (It->NumPlanks() < ALDSBreach::MaxPlanks) { ++NBreach; }
+		It->ResetPlanks();
+	}
+	for (TActorIterator<ALDSMysteryBox> It(W); It; ++It)
+	{
+		It->ResetBox();
+	}
+	for (TActorIterator<ALDSDrop> It(W); It; ++It) { ++NDrops; It->Destroy(); }
+	for (TActorIterator<ALDSRelic> It(W); It; ++It) { ++NDrops; It->Destroy(); }
+	Drops.Reset();
+	Relics.Reset();
+	RelicAt = 0.f;
+	UE_LOG(LogTemp, Log, TEXT("[match] restart: %d doors re-nailed, %d breaches re-boarded, %d pickups cleared"), NDoors, NBreach, NDrops);
+}
+
+void ULDSDropSubsystem::LogState() const
+{
+	UWorld* W = GetWorld();
+	const ALDSWaveDirector* Dir = nullptr;
+	for (TActorIterator<ALDSWaveDirector> It(W); It; ++It) { Dir = *It; break; }
+	int32 Open = 0, Doors = 0, Planks = 0, Breaches = 0, Box = -1;
+	for (TActorIterator<ALDSDoor> It(W); It; ++It) { ++Doors; Open += It->IsOpen(); }
+	for (TActorIterator<ALDSBreach> It(W); It; ++It) { ++Breaches; Planks += It->NumPlanks(); }
+	for (TActorIterator<ALDSMysteryBox> It(W); It; ++It) { Box = It->GetUses(); }
+	int32 ND = 0, NR = 0;
+	for (TActorIterator<ALDSDrop> It(W); It; ++It) { ++ND; }
+	for (TActorIterator<ALDSRelic> It(W); It; ++It) { ++NR; }
+	FString Player = TEXT("no player");
+	if (APlayerController* PC = W->GetFirstPlayerController())
+	{
+		if (const ALDSPlayerState* PS = PC->GetPlayerState<ALDSPlayerState>())
+		{
+			const ULDSShopComponent* Shop = ULDSShopComponent::Get(PS);
+			Player = FString::Printf(TEXT("points %d doublePts %d perkBits %d carried %d"), PS->GetPoints(),
+				PS->DoublePointsUntil > W->GetTimeSeconds() ? 1 : 0, Shop ? Shop->GetPerkBits() : -1, Shop ? Shop->NumCarried() : -1);
+		}
+	}
+	UE_LOG(LogTemp, Display, TEXT("[state] wave %d running %d lull %d wiped %d remaining %d | doors %d/%d open | planks %d/%d breaches | box uses %d | drops %d relics %d | %s"),
+		Dir ? Dir->GetWave() : -1, Dir ? Dir->IsRunning() : 0, Dir ? Dir->IsLull() : 0, Dir ? Dir->IsWiped() : 0, Dir ? Dir->GetRemaining() : -1,
+		Open, Doors, Planks, Breaches * ALDSBreach::MaxPlanks, Box, ND, NR, *Player);
 }
 
 void ULDSDropSubsystem::SpawnInFront(const FString& What, const FString& Arg)
@@ -254,6 +325,30 @@ namespace
 					S->SpawnInFront(Args[0].ToLower(), Args.IsValidIndex(1) ? Args[1] : FString());
 				}
 			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GLDSStateCmdI2(
+		TEXT("LDSState"), TEXT("LDSState: log the match state (wave, doors, planks, box, pickups, points, perks)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
+		{
+			if (World)
+			{
+				if (ULDSDropSubsystem* S = World->GetSubsystem<ULDSDropSubsystem>()) { S->LogState(); }
+			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GLDSHurtSelfCmdI2(
+		TEXT("LDSHurtSelf"), TEXT("LDSHurtSelf <damage>: damage the first player as an enemy hit would (a test aid; 99999 is a wipe)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+#if !UE_BUILD_SHIPPING
+			APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+			if (PC && PC->PlayerState && PC->GetPawn())
+			{
+				ULDSCombatLibrary::ApplyDamage(PC->GetPawn(), PC->GetPawn(), PC->PlayerState, Args.IsValidIndex(0) ? FCString::Atof(*Args[0]) : 10.f,
+					LDSTags::Damage_Bullet, LDSTags::HitZone_Chest);
+			}
+#endif
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs GLDSFinishCmdP3c(

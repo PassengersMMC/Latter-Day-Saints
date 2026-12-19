@@ -8,6 +8,7 @@
 #include "Progression/LDSProgressionSubsystem.h"
 #include "Weapons/LDSWeaponComponent.h"
 #include "Weapons/LDSWeaponTypes.h"
+#include "Game/LDSPlayerState.h"
 #include "World/LDSShopComponent.h"
 
 namespace
@@ -114,6 +115,10 @@ FText ALDSMysteryBox::Interact(APawn* User)
 	{
 		return FText::GetEmpty();
 	}
+	if (!HasAnythingToGive(ULDSShopComponent::Get(User)))
+	{
+		return Deny(TEXT("The serpent has nothing left to give you"));
+	}
 	if (!Spend(User, Cost))
 	{
 		return Deny(TEXT("Not enough points"));
@@ -130,6 +135,47 @@ FText ALDSMysteryBox::Interact(APawn* User)
 	return FText::FromString(TEXT("The serpent turns"));
 }
 
+bool ALDSMysteryBox::HasAnythingToGive(const ULDSShopComponent* Shop) const
+{
+	const UDataTable* Table = LoadObject<UDataTable>(nullptr, TEXT("/Game/Data/DT_Weapons.DT_Weapons"));
+	if (!Shop || !Table)
+	{
+		return true;   // let the draw itself decide
+	}
+	for (const FName& Row : Table->GetRowNames())
+	{
+		if (Row != TEXT("trowel") && !Shop->HasWeapon(Row))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void ALDSMysteryBox::RefundBuyer()
+{
+	if (APawn* User = Buyer.Get())
+	{
+		if (ALDSPlayerState* PS = User->GetPlayerState<ALDSPlayerState>())
+		{
+			const double Coin = PS->DoublePointsUntil;
+			PS->DoublePointsUntil = 0.0;   // a refund is not an earning
+			PS->AddPoints(Cost);
+			PS->DoublePointsUntil = Coin;
+		}
+	}
+	--Uses;
+}
+
+void ALDSMysteryBox::ResetBox()
+{
+	bRolling = false;
+	Buyer.Reset();
+	Uses = 0;
+	MoveAfter = FMath::RandRange(5, 8);
+	Result->SetHiddenInGame(true);
+}
+
 void ALDSMysteryBox::Grant()
 {
 	APawn* User = Buyer.Get();
@@ -138,6 +184,7 @@ void ALDSMysteryBox::Grant()
 	UDataTable* Table = LoadObject<UDataTable>(nullptr, TEXT("/Game/Data/DT_Weapons.DT_Weapons"));
 	if (!Shop || !Weapons || !Table)
 	{
+		RefundBuyer();   // the buyer fell or left during the roll: the egg gives the points back
 		return;
 	}
 	TArray<FName> Pool;
@@ -150,6 +197,7 @@ void ALDSMysteryBox::Grant()
 	}
 	if (Pool.IsEmpty())
 	{
+		RefundBuyer();
 		return;
 	}
 	const FName Key = ForcedKey.IsNone() ? Pool[FMath::RandRange(0, Pool.Num() - 1)] : ForcedKey;
@@ -157,6 +205,7 @@ void ALDSMysteryBox::Grant()
 	const FLDSWeaponRow* Row = Table->FindRow<FLDSWeaponRow>(Key, TEXT("Box"));
 	if (!Row)
 	{
+		RefundBuyer();
 		return;
 	}
 	Weapons->GiveWeapon(Key);

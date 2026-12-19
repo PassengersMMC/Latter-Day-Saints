@@ -32,11 +32,17 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Box") TArray<FVector> Spots;
 	UPROPERTY(EditAnywhere, Category = "Box") TArray<float> SpotYaws;
 
+	/** Match restart: a draw in flight is dropped and the use count starts over (the serpent stays where it is). */
+	void ResetBox();
+	int32 GetUses() const { return Uses; }
+
 	/** Console and tests: the next draw gives this weapon. */
 	FName ForcedKey;
 
 private:
 	void Grant();
+	void RefundBuyer();
+	bool HasAnythingToGive(const class ULDSShopComponent* Shop) const;
 	void MoveOn();
 	void PlaceAt(int32 Index);
 
