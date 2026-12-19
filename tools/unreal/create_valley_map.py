@@ -275,7 +275,7 @@ def spawn(cls, loc=(0, 0, 0), rot=(0, 0, 0), label=None):
 
 # Auto exposure may not brighten past EV100 MIN_EV: in the shaded woods it otherwise opened up two stops and blew out the
 # sunlit slopes and the gun. The sunlit meadow meters above this, so it is unaffected.
-MIN_EV = float(os.environ.get("LDS_VALLEY_MIN_EV", "1.0"))
+MIN_EV = float(os.environ.get("LDS_VALLEY_MIN_EV", "-0.5"))
 
 
 def set_exposure(ppv):

@@ -8,7 +8,7 @@ rebuilds both materials and replaces the map.
 
   * Grass, weeds, ferns, bushes and rocks: one actor per type, each owning a saved HISM component made by
     LDSWorldLibrary.add_instanced_mesh from the world transforms in Data/ground_cover.json (ground Z already baked in).
-    Grass and ferns cast no shadow and have short cull distances. None of the instances has collision.
+    Grass and ferns cast no shadow and have short cull distances. Only the rocks have collision (BlockAll, camera ignored).
   * Rocks: three lumpy, faceted rocks generated here (a displaced icosphere, one .glb each) with /Game/Materials/Cover/M_CoverRock
     (the rock_field texture set).
   * River: one ribbon mesh (/Game/Meshes/Cover/SM_RiverRibbon) laid along river_polyline_m at the per-station water level the
@@ -36,12 +36,15 @@ assets = unreal.EditorAssetLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 
 # name -> (mesh asset paths, cull start cm, cull end cm, cast shadow)
+# Cull distances are the main performance lever (the visible instance count grows with the square of the distance): grass and weeds are
+# 36 and 68 triangle cards that read as a texture beyond ~30 m, so they end at 30 and 35 m; the scalability preset multiplies none of
+# these (r.ViewDistanceScale only scales whole primitives), so they are fixed here.
 TYPES = {
-    "grass_clump": ([f"{VEG}/grass_clump/grass_clump/StaticMeshes/grass_clump"], 2500, 3800, False),
-    "weeds": ([f"{VEG}/weeds/weeds/StaticMeshes/weeds"], 3000, 4500, False),
-    "fern": ([f"{VEG}/fern/fern/StaticMeshes/fern"], 3500, 5500, False),
-    "bush": ([f"{VEG}/bush/bush/StaticMeshes/bush_leaves", f"{VEG}/bush/bush/StaticMeshes/bush_stems"], 9000, 14000, True),
-    "rock": ([f"{MESH_DIR}/SM_CoverRock_A", f"{MESH_DIR}/SM_CoverRock_B", f"{MESH_DIR}/SM_CoverRock_C"], 12000, 25000, True),
+    "grass_clump": ([f"{VEG}/grass_clump/grass_clump/StaticMeshes/grass_clump"], 1800, 3000, False),
+    "weeds": ([f"{VEG}/weeds/weeds/StaticMeshes/weeds"], 2200, 3500, False),
+    "fern": ([f"{VEG}/fern/fern/StaticMeshes/fern"], 3000, 4500, False),
+    "bush": ([f"{VEG}/bush/bush/StaticMeshes/bush_leaves", f"{VEG}/bush/bush/StaticMeshes/bush_stems"], 7000, 11000, True),
+    "rock": ([f"{MESH_DIR}/SM_CoverRock_A", f"{MESH_DIR}/SM_CoverRock_B", f"{MESH_DIR}/SM_CoverRock_C"], 10000, 20000, True),
 }
 
 
@@ -327,7 +330,10 @@ def build_level(data, river_mesh, river_mat):
         if name == "rock":
             # one HISM per rock shape: split the instances between the three variants
             for k, mp in enumerate(mesh_paths):
-                lib.add_instanced_mesh(owner, unreal.load_asset(mp), xf[k::3], cull0, cull1, False, shadow)
+                # Rocks block players and bullets (as in the browser game) but not the camera: the 6,006 instances use the meshes' convex hulls.
+                c = lib.add_instanced_mesh(owner, unreal.load_asset(mp), xf[k::3], cull0, cull1, True, shadow)
+                c.set_collision_profile_name("BlockAll")
+                c.set_collision_response_to_channel(unreal.CollisionChannel.ECC_CAMERA, unreal.CollisionResponseType.ECR_IGNORE)
         else:
             for mp in mesh_paths:
                 lib.add_instanced_mesh(owner, unreal.load_asset(mp), xf, cull0, cull1, False, shadow)

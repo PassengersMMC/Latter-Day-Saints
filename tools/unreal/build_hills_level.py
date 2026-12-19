@@ -5,11 +5,13 @@
 
 Full editor (it compiles a material); quits when done. Re-runnable: it regenerates the far-tree mesh and material and replaces the map.
 
-  * Trees: the browser's oak, hickory, sycamore (wood + leaves HISMs) and dead snag, scaled to each tree's height, with no collision.
+  * Trees: the browser's oak, hickory, sycamore (wood + leaves HISMs) and dead snag, scaled to each tree's height. The visible meshes have no
+    collision (their imported hull wraps the whole crown); instead each tree gets an invisible trunk cylinder in one extra HISM
+    (HillTrunks, /Game/Meshes/Collision/SM_TrunkProxy), BlockAll except Camera, so the player stops at trunks and shots hit them.
     Real trees are culled past ~NEAR_CULL cm. From there the same transforms are drawn as /Game/Meshes/Hills/SM_FarTree, a 330-triangle lumpy
     crown with M_HillsFarTree (per-instance green variation, darker underneath), no shadow and no collision, so the whole valley's
     hillsides stay wooded at a few hundred thousand triangles instead of hundreds of millions.
-  * Boulders: SM_CoverRock_A/B/C (Content/Meshes/Cover) at 1.6-7 m on the steep faces, no collision.
+  * Boulders: SM_CoverRock_A/B/C (Content/Meshes/Cover) at 1.6-7 m on the steep faces, with collision (convex hulls are added to the meshes if they lack simple collision; Camera is ignored).
 """
 import json
 import math
@@ -26,6 +28,8 @@ VEG = "/Game/Imported/BrowserGame/Vegetation"
 MESH_DIR = "/Game/Meshes/Hills"
 MAT_DIR = "/Game/Materials/Hills"
 ROCKS = [f"/Game/Meshes/Cover/SM_CoverRock_{k}" for k in "ABC"]
+COLL_DIR = "/Game/Meshes/Collision"
+TRUNK_H = 650.0              # cm: the trunk blocker's height; shots above it pass over, like the browser's tree height cap
 NEAR_CULL = (11000, 13000)   # cm: real trees fade out between these (random per instance)
 
 # species -> (wood mesh, leaves mesh or None)
@@ -250,6 +254,36 @@ def far_tree_material():
     return mat
 
 
+# ---------------------------------------------------------------- collision
+
+def trunk_proxy():
+    """/Game/Meshes/Collision/SM_TrunkProxy: a copy of the engine cylinder (100 cm across and tall, centred, simple collision)."""
+    dst = f"{COLL_DIR}/SM_TrunkProxy"
+    if not assets.does_asset_exist(dst):
+        assets.make_directory(COLL_DIR)
+        if assets.duplicate_asset("/Engine/BasicShapes/Cylinder", dst) is None:
+            raise RuntimeError("could not duplicate the engine cylinder")
+        assets.save_asset(dst)
+    return load(dst)
+
+
+def ensure_rock_collision(mesh):
+    bs = mesh.get_editor_property("body_setup")
+    n = bs.get_editor_property("agg_geom").get_editor_property("convex_elems") if bs else []
+    if bs is None or len(n) == 0:
+        unreal.EditorStaticMeshLibrary.set_convex_decomposition_collisions(mesh, 4, 8, 100000)
+        assets.save_loaded_asset(mesh)
+        log(f"{mesh.get_name()}: added convex collision")
+    else:
+        log(f"{mesh.get_name()}: already has {len(n)} convex elems")
+
+
+def solid_no_camera(comp):
+    """Blocks Pawn, Visibility and the rest, but not the camera; invisible when `hidden`."""
+    comp.set_collision_profile_name("BlockAll")
+    comp.set_collision_response_to_channel(unreal.CollisionChannel.ECC_CAMERA, unreal.CollisionResponseType.ECR_IGNORE)
+
+
 # ---------------------------------------------------------------- level
 
 def xf(x, y, z, pitch=0.0, yaw=0.0, roll=0.0, sx=1.0, sy=None, sz=None):
@@ -298,6 +332,17 @@ def build_level(data, far_mesh):
         if leaf_p:
             lib.add_instanced_mesh(o, load(leaf_p), trs, cull[0], cull[1], False, True)
         log(f"species {sp}: {len(trs)} trees")
+    # Trunk blockers: radius from the browser's trunk fit (about 1.8% of the tree's height times its girth, 15-60 cm).
+    trunks = []
+    for x, y, z, yaw, h_m, girth, sp in data["trees"]:
+        r = min(60.0, max(15.0, 0.018 * h_m * 100.0 * girth * (1.35 if sp == 3 else 1.0)))
+        trunks.append(xf(x, y, z + TRUNK_H / 2 - 50.0, sx=r * 2 / 100.0, sz=TRUNK_H / 100.0))
+    o = owner("HillTrunks")
+    tc = lib.add_instanced_mesh(o, trunk_proxy(), trunks, 0, 0, True, False)
+    solid_no_camera(tc)
+    tc.set_hidden_in_game(True)
+    tc.set_visibility(False)
+    log(f"trunk blockers: {len(trunks)}")
     o = owner("HillTrees_far")
     lib.add_instanced_mesh(o, far_mesh, far, 0, 0, False, False)
     log(f"far proxies: {len(far)}")
@@ -309,7 +354,10 @@ def build_level(data, far_mesh):
         per[t].append(xf(x, y, z, pitch, yaw, roll, sxy, sxy, sz))
     o = owner("HillRocks")
     for m, trs in zip(rocks, per):
-        lib.add_instanced_mesh(o, m, trs, 30000, 60000, False, True)
+        ensure_rock_collision(m)
+        c = lib.add_instanced_mesh(o, m, trs, 30000, 60000, True, True)
+        if c is not None:
+            solid_no_camera(c)
     log(f"rocks: {sum(len(p) for p in per)}")
     level_sub.save_current_level()
     log(f"saved {path}")

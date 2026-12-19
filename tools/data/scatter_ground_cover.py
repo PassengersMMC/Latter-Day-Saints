@@ -31,8 +31,10 @@ TERRAIN = os.path.join(ROOT, "SourceArt", "Terrain")
 OUT = os.path.join(ROOT, "Data", "ground_cover.json")
 SEED = 20261218
 
-# Instance budgets (the sum stays under ~150k for a 6 GB GTX 1660 Super).
-BUDGET = {"grass_clump": 90000, "weeds": 24000, "fern": 24000, "bush": 5000, "rock": 6000}
+# Instance budgets (the sum stays near ~120k for a 6 GB GTX 1660 Super). Every type is Nanite: the cost is per instance in the Nanite
+# culling and visibility buffer passes, not triangles (grass is 36 triangles), so the counts are the lever. perf_valley.py measured the
+# whole cover at about 2 ms at the spawn on High (grass alone 1 to 1.5 ms, 90k instances), and these budgets are 20% down on that.
+BUDGET = {"grass_clump": 72000, "weeds": 18000, "fern": 20000, "bush": 5000, "rock": 6000}
 
 info = json.load(open(os.path.join(TERRAIN, "bentley_valley.json")))
 N = info["size_px"]

@@ -31,12 +31,29 @@ LOCS = [
 ]
 if os.environ.get("LDS_PERF_LOCS"):
     LOCS = [l for l in LOCS if l[0] in os.environ["LDS_PERF_LOCS"].split(",")]
-SETTLE0, SETTLE, SAMPLE = 700, 100, 150
+SETTLE0, SETTLE, SAMPLE = 700, 160, 150
 
-level_editor = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+GAME = os.environ.get("LDS_PERF_GAME") == "1"   # standalone `-game` window: the map is already loaded, no PIE
 editor = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
-level_editor.load_level("/Game/Maps/L_Valley")
-S = {"f": 0, "phase": "load", "i": 0, "v": 0, "t": 0, "handle": None, "dts": []}
+
+
+def game_world():
+    if editor is not None:
+        return editor.get_game_world()
+    for fn in (lambda: unreal.EditorLevelLibrary.get_game_world(), lambda: unreal.load_object(None, "/Game/Maps/L_Valley.L_Valley")):
+        try:
+            w = fn()
+            if w is not None:
+                return w
+        except Exception:  # noqa: BLE001
+            pass
+    return None
+
+
+if not GAME:
+    level_editor = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    level_editor.load_level("/Game/Maps/L_Valley")
+S = {"f": 0, "phase": "pie" if GAME else "load", "i": 0, "v": 0, "t": 0, "handle": None, "dts": []}
 
 
 def cmd(world, pc, c):
@@ -51,6 +68,30 @@ def hide(world, prefixes, classes, hidden):
             a.set_actor_hidden_in_game(hidden)
             n += 1
     unreal.log(f"[perf] hide={hidden} {prefixes}{classes}: {n} actors")
+
+
+ORIG = {}
+
+
+def set_cull(world, spec, restore):
+    """spec: {"Cover_grass": [start, end]} (per label prefix); restore puts the original distances back."""
+    for a in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.Actor):
+        lab = a.get_actor_label()
+        for pre, (c0, c1) in spec.items():
+            if lab.startswith(pre):
+                for comp in a.get_components_by_class(unreal.InstancedStaticMeshComponent):
+                    key = comp.get_path_name()
+                    if key not in ORIG:
+                        ORIG[key] = (comp.get_editor_property("instance_start_cull_distance"), comp.get_editor_property("instance_end_cull_distance"))
+                    o = ORIG[key]
+                    comp.set_cull_distances(*(o if restore else (c0, c1)))
+
+
+def set_noshadow(world, prefixes, off):
+    for a in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.Actor):
+        if any(a.get_actor_label().startswith(p) for p in prefixes):
+            for comp in a.get_components_by_class(unreal.PrimitiveComponent):
+                comp.set_cast_shadow(not off)
 
 
 def dump_actors(world):
@@ -96,9 +137,11 @@ def tick2(dt):
         S["t"] += 1
         if S["t"] > 60:
             unreal.unregister_slate_post_tick_callback(S["handle"])
+            if GAME:
+                unreal.SystemLibrary.execute_console_command(game_world(), "quit")
             unreal.SystemLibrary.quit_editor()
         return
-    world = editor.get_game_world()
+    world = game_world()
     if world is None:
         return
     pc = unreal.GameplayStatics.get_player_controller(world, 0)
@@ -128,9 +171,16 @@ def tick2(dt):
                 cmd(world, pc, c)
             if var.get("hide") or var.get("hide_class"):
                 hide(world, var.get("hide", []), var.get("hide_class", []), True)
+            if var.get("cull"):
+                set_cull(world, var["cull"], False)
+            if var.get("noshadow"):
+                set_noshadow(world, var["noshadow"], True)
         if S["t"] == SETTLE:
             if PROFGPU and var["name"] == "base":
                 cmd(world, pc, "ProfileGPU")
+        if S["t"] == SETTLE + 20 and var.get("shot"):
+            safe = "".join(ch if ch.isalnum() else "_" for ch in f"{name}_{var['name']}")
+            cmd(world, pc, f"HighResShot 1280x720 filename=perf_{TAG}_{safe}")
         if S["t"] == SETTLE + 40:
             cmd(world, pc, "csvprofile start")
             S["phase"], S["t"], S["dts"] = "sample", 0, []
@@ -145,6 +195,10 @@ def tick2(dt):
                 cmd(world, pc, c)
             if var.get("hide") or var.get("hide_class"):
                 hide(world, var.get("hide", []), var.get("hide_class", []), False)
+            if var.get("cull"):
+                set_cull(world, var["cull"], True)
+            if var.get("noshadow"):
+                set_noshadow(world, var["noshadow"], False)
             S["phase"], S["t"] = "gap", 0
         return
     if S["phase"] == "gap":
@@ -154,7 +208,8 @@ def tick2(dt):
                 S["v"] = 0
                 S["i"] += 1
                 if S["i"] >= len(LOCS):
-                    level_editor.editor_request_end_play()
+                    if not GAME:
+                        level_editor.editor_request_end_play()
                     S["phase"], S["t"] = "quit", 0
                     unreal.log("[perf] done")
                     return
