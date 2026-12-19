@@ -83,6 +83,11 @@ struct LATTERDAYSAINTS_API FLDSWeaponRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) float VmHipPitch = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) float VmHipYaw = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) float VmHipRoll = 0.f;
+	// Size of the view model while at the hip (1 = as authored), scaled about the camera so ADS alignment is untouched.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float VmHipScale = 1.f;
+	// Pushes the view model forward along the aim axis while aiming (cm), so guns whose rear end sits close to the eye
+	// don't fill the screen. The sight stays on the aim point; only its size changes.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float VmAdsX = 0.f;
 
 	bool IsMelee() const { return Kind == TEXT("melee"); }
 	bool IsProjectile() const { return Kind == TEXT("rocket") || Kind == TEXT("nade"); }

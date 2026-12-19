@@ -169,6 +169,8 @@ void FLDSViewModelAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Delt
 	Instance->Advance(DeltaSeconds);
 	ArmBulk = Instance->ArmBulk;
 	HandBulk = Instance->HandBulk;
+	ThumbScale = Instance->ThumbScale;
+	ThumbRot = Instance->ThumbRot;
 	for (const FLDSViewModelLayer& Layer : Instance->GetLayers())
 	{
 		if (Layer.Sequence && Layer.Weight > 1e-3f)
@@ -206,6 +208,7 @@ bool FLDSViewModelAnimProxy::Evaluate(FPoseContext& Output)
 		Output.ResetToRefPose();
 	}
 	ApplyArmBulk(Output);
+	ApplyThumb(Output);
 	return true;
 }
 
@@ -243,5 +246,35 @@ void FLDSViewModelAnimProxy::ApplyArmBulk(FPoseContext& Output) const
 		Scale[LengthAxis(Fore)] = 1.f;
 		Output.Pose[Upper].SetScale3D(Output.Pose[Upper].GetScale3D() * Scale);
 		Output.Pose[Hand].SetScale3D(Output.Pose[Hand].GetScale3D() * FVector(HandBulk) / Scale);
+	}
+}
+
+void FLDSViewModelAnimProxy::ApplyThumb(FPoseContext& Output) const
+{
+	if (FMath::IsNearlyEqual(ThumbScale, 1.f) && ThumbRot.IsNearlyZero())
+	{
+		return;
+	}
+	const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+	for (const TCHAR* Side : { TEXT("L"), TEXT("R") })
+	{
+		// the right rig is the left one mirrored across X: its local y and z turn the other way
+		const FVector Euler = FCString::Strcmp(Side, TEXT("R")) == 0 ? ThumbRot * FVector(1.f, -1.f, -1.f) : ThumbRot;
+		const FQuat Curl = FQuat::MakeFromEuler(Euler);
+		for (int32 Segment = 1; Segment <= 3; ++Segment)
+		{
+			const int32 Index = Bones.GetPoseBoneIndexForBoneName(FName(*FString::Printf(TEXT("thumb_0%d_%s"), Segment, Side)));
+			if (Index == INDEX_NONE)
+			{
+				continue;
+			}
+			const FCompactPoseBoneIndex Bone = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Index));
+			if (Segment == 1)
+			{
+				// children inherit the scale, so only the root of the chain is scaled
+				Output.Pose[Bone].SetScale3D(Output.Pose[Bone].GetScale3D() * ThumbScale);
+			}
+			Output.Pose[Bone].SetRotation((Output.Pose[Bone].GetRotation() * Curl).GetNormalized());
+		}
 	}
 }

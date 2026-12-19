@@ -39,6 +39,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Points")
 	FLDSPointsChanged OnPointsChanged;
 
+	// Server bookkeeping for health regeneration (ALDSWaveDirector).
+	float RegenLastHealth = 100.f;
+	float RegenLastHurt = -100.f;
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:

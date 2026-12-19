@@ -39,6 +39,11 @@ LIFT_CM = float(os.environ.get("LDS_TOWN_LIFT_CM", "6"))
 FOLDER = "Town"
 TEX = "/Game/Imported/BrowserGame/Textures/Materials"
 GROUND_MAT = "/Game/Materials/Town/M_TownGround"
+GLASS_MAT = "/Game/Materials/Town/M_TownGlass"
+GLASS_PANE_MATS = ("M43_Chapmanville_blown_glass_proc",)   # every window sash pane, merged into one mesh: the browser draws it with a procedural node, the glb carries white emissive
+SKIP_MESHES = ("N004_part004",)   # the browser's procedural street puddle/frost sheet: exports as an opaque white emissive plane
+GLASS_OPACITY = float(os.environ.get("LDS_TOWN_GLASS_OPACITY", "0.6"))
+GLOW_FRACTION = float(os.environ.get("LDS_TOWN_GLOW_FRACTION", "0.18"))
 GLASS_DAY = float(os.environ.get("LDS_TOWN_GLASS_EMISSIVE", "0.03"))   # lit windows are bright at night; the valley is lit by day
 
 assets = unreal.EditorAssetLibrary
@@ -92,6 +97,8 @@ def is_translucent(mesh):
     if not mats:
         return False
     for mi in mats:
+        if mi.get_path_name().startswith(GLASS_MAT):
+            continue
         try:
             ov = mi.get_editor_property("base_property_overrides")
             bm = ov.get_editor_property("blend_mode")
@@ -255,6 +262,91 @@ def assign_ground(paths, mat):
             log(f"ground material on {p}")
 
 
+
+# ---------------------------------------------------------------- window glass material
+
+def build_glass_material():
+    """Dark, glossy window glass for the browser's flat emissive panes: Substrate slab with a near-black tint, roughness 0.05 (the Lumen
+    reflections and sky give the sheen) and a faint warm interior glow on a hashed ~GLOW_FRACTION of the panes. The browser's emissive
+    texture (white pane / dark muntins) is kept as the glow and tint mask."""
+    mel = unreal.MaterialEditingLibrary
+    folder = GLASS_MAT.rsplit("/", 1)[0]
+    if assets.does_asset_exist(GLASS_MAT):
+        assets.delete_asset(GLASS_MAT)
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_TownGlass", folder, unreal.Material, unreal.MaterialFactoryNew())
+    y = [0]
+
+    def node(cls, x=-1000):
+        y[0] += 140
+        return mel.create_material_expression(mat, cls, x, y[0])
+
+    def const(v):
+        n = node(unreal.MaterialExpressionConstant, -1800)
+        n.set_editor_property("r", v)
+        return n
+
+    def vec(r, g, b):
+        n = node(unreal.MaterialExpressionConstant3Vector, -1800)
+        n.set_editor_property("constant", unreal.LinearColor(r, g, b, 1))
+        return n
+
+    def op(cls, a, b):
+        n = node(cls, -1400)
+        mel.connect_material_expressions(a, "", n, "A")
+        mel.connect_material_expressions(b, "", n, "B")
+        return n
+
+    def un(cls, a):
+        n = node(cls, -1200)
+        mel.connect_material_expressions(a, "", n, "")
+        return n
+
+    # per-pane-ish hash of the world position in 6 m cells, relative to the town centre to keep sin() well conditioned
+    rel = op(unreal.MaterialExpressionSubtract, node(unreal.MaterialExpressionWorldPosition, -2200), vec(42000.0, 0.0, -3000.0))
+    cell = un(unreal.MaterialExpressionFloor, op(unreal.MaterialExpressionMultiply, rel, const(1.0 / 600.0)))
+    d = op(unreal.MaterialExpressionDotProduct, cell, vec(12.9898, 78.233, 37.719))
+    h = un(unreal.MaterialExpressionFrac, op(unreal.MaterialExpressionMultiply, un(unreal.MaterialExpressionSine, d), const(43758.5453)))
+    lit = op(unreal.MaterialExpressionSubtract, const(1.0), un(unreal.MaterialExpressionFloor, op(unreal.MaterialExpressionAdd, h, const(1.0 - GLOW_FRACTION))))
+    # lit = 1 where h < GLOW_FRACTION
+
+    glow_mask = const(1.0)
+    # warm lamplight behind the pane, in front of a very dark window: ~0.5 nit-ish after exposure, so it only shows in shade
+    emissive = op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionMultiply, vec(1.0, 0.55, 0.22), lit), op(unreal.MaterialExpressionMultiply, glow_mask, const(0.35)))
+    base = vec(0.004, 0.006, 0.008)
+    rough = const(0.05)
+    metal = const(0.0)
+    P = unreal.MaterialProperty
+    for src, prop in ((base, P.MP_BASE_COLOR), (rough, P.MP_ROUGHNESS), (metal, P.MP_METALLIC), (emissive, P.MP_EMISSIVE_COLOR), (const(GLASS_OPACITY), P.MP_OPACITY)):
+        mel.connect_material_property(src, "", prop)
+    front = getattr(P, "MP_FRONT_MATERIAL", None)
+    if front is not None and hasattr(unreal, "MaterialExpressionSubstrateShadingModels"):
+        sm = node(unreal.MaterialExpressionSubstrateShadingModels, -300)
+        for src, names in ((base, ("BaseColor", "Base Color")), (rough, ("Roughness",)), (metal, ("Metallic",)), (const(1.0), ("Specular",))):
+            if not any(mel.connect_material_expressions(src, "", sm, nm) for nm in names):
+                unreal.log_warning(f"[town] no pin {names} on the glass shading models node")
+        mel.connect_material_property(sm, "", front)
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    mat.set_editor_property("two_sided", True)
+    assets.save_loaded_asset(mat)
+    log(f"material {GLASS_MAT}: {mel.get_num_material_expressions(mat)} nodes")
+    return mat
+
+
+def assign_glass(paths, mat):
+    n = 0
+    for p in paths:
+        mesh = unreal.load_asset(p)
+        if not isinstance(mesh, unreal.StaticMesh):
+            continue
+        for i, sm in enumerate(mesh.static_materials):
+            mi = sm.material_interface
+            if mi and mi.get_name() in GLASS_PANE_MATS + ("M_TownGlass",):
+                mesh.set_material(i, mat)
+                n += 1
+        assets.save_loaded_asset(mesh, only_if_is_dirty=False)
+    log(f"glass material on {n} slots")
+
+
 # ---------------------------------------------------------------- level
 
 def spawn(cls, loc=(0, 0, 0), rot=(0, 0, 0), label=None, folder=None):
@@ -280,7 +372,7 @@ def build_level(paths):
     data = json.load(open(DATA))
 
     # Re-run: open the saved level and clear it (deleting a map asset and re-creating it at the same path isn't reliable).
-    if assets.does_asset_exist(MAP):
+    if assets.does_asset_exist(MAP) or os.path.exists(os.path.join(ROOT, "Content", "Maps", "Valley", "L_Valley_Town.umap")):
         if not levels.load_level(MAP):
             raise RuntimeError(f"could not load {MAP}")
         for a in actors.get_all_level_actors():
@@ -298,6 +390,8 @@ def build_level(paths):
         if not isinstance(mesh, unreal.StaticMesh):
             continue
         name = p.rsplit("/", 1)[1]
+        if name in SKIP_MESHES:
+            continue
         a = spawn(unreal.StaticMeshActor, root_loc, label=name, folder=f"{FOLDER}/Meshes")
         c = a.static_mesh_component
         c.set_mobility(unreal.ComponentMobility.STATIC)
@@ -311,10 +405,12 @@ def build_level(paths):
         a = spawn(unreal.PointLight, to_world(root_loc, p), label=f"Lamp_{i:02d}", folder=f"{FOLDER}/Lamps")
         lc = a.get_component_by_class(unreal.PointLightComponent)
         lc.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
-        lc.set_editor_property("intensity", 60.0)
-        lc.set_editor_property("attenuation_radius", 700.0)
-        lc.set_editor_property("source_radius", 8.0)
-        lc.set_editor_property("light_color", unreal.Color(255, 160, 80, 255))
+        lc.set_editor_property("intensity_units", unreal.LightUnits.CANDELAS)
+        lc.set_editor_property("intensity", 18.0)           # cd: ~2 lux at 3 m: a soft warm pool by day, a clear glow at dusk
+        lc.set_editor_property("attenuation_radius", 400.0)
+        lc.set_editor_property("source_radius", 6.0)
+        lc.set_editor_property("light_color", unreal.Color(r=255, g=150, b=70, a=255))   # oil-lamp orange (~2000 K); NB positional Color args are (b, g, r, a)
+        lc.set_editor_property("use_temperature", False)
         lc.set_editor_property("cast_shadows", False)
         a.attach_to_actor(root, "", unreal.AttachmentRule.KEEP_WORLD, unreal.AttachmentRule.KEEP_WORLD, unreal.AttachmentRule.KEEP_WORLD, False)
     log(f"{len(data['lamps'])} lamps")
@@ -353,6 +449,7 @@ def main():
         raise RuntimeError(f"no static meshes under {MESH_DIR}")
     dim_glass(glb_json())
     assign_ground(paths, build_ground_material())
+    assign_glass(paths, build_glass_material())
     set_collision(paths)
     build_level(paths)
     log("done")

@@ -6,7 +6,10 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/HUD.h"
+#include "GameFramework/PlayerController.h"
 #include "Player/LDSCharacter.h"
+#include "Player/LDSScopeHUD.h"
 #include "Weapons/LDSViewModelAnimInstance.h"
 #include "Weapons/LDSWeaponComponent.h"
 
@@ -19,6 +22,12 @@ namespace
 	TAutoConsoleVariable<float> CVarHipPitch(TEXT("lds.vm.HipPitch"), 0.f, TEXT("Added to the weapon's VmHipPitch: view model hip pitch (deg)."));
 	TAutoConsoleVariable<float> CVarHipYaw(TEXT("lds.vm.HipYaw"), 0.f, TEXT("Added to the weapon's VmHipYaw: view model hip yaw (deg, + turns the muzzle right)."));
 	TAutoConsoleVariable<float> CVarHipRoll(TEXT("lds.vm.HipRoll"), 0.f, TEXT("Added to the weapon's VmHipRoll: view model hip roll (deg)."));
+	TAutoConsoleVariable<float> CVarHipScale(TEXT("lds.vm.HipScale"), 1.f, TEXT("Multiplies the weapon's VmHipScale: view model size at the hip (1 = as authored)."));
+	TAutoConsoleVariable<float> CVarAdsX(TEXT("lds.vm.AdsX"), 0.f, TEXT("Added to the weapon's VmAdsX: view model push forward along the aim axis while aiming (cm)."));
+	TAutoConsoleVariable<float> CVarThumbScale(TEXT("lds.vm.ThumbScale"), 0.8f, TEXT("Size of the thumbs (1 = as authored; they are long)."));
+	TAutoConsoleVariable<float> CVarThumbX(TEXT("lds.vm.ThumbRotX"), 30.f, TEXT("Curl added to every thumb bone: local roll (deg)."));
+	TAutoConsoleVariable<float> CVarThumbY(TEXT("lds.vm.ThumbRotY"), 0.f, TEXT("Curl added to every thumb bone: local pitch (deg)."));
+	TAutoConsoleVariable<float> CVarThumbZ(TEXT("lds.vm.ThumbRotZ"), 0.f, TEXT("Curl added to every thumb bone: local yaw (deg)."));
 	TAutoConsoleVariable<float> CVarArmBulk(TEXT("lds.vm.ArmBulk"), 1.2f, TEXT("Upper arm and forearm thickness (1 = as authored)."));
 	TAutoConsoleVariable<float> CVarHandBulk(TEXT("lds.vm.HandBulk"), 1.05f, TEXT("Hand size (1 = as authored)."));
 	TAutoConsoleVariable<float> CVarFov(TEXT("lds.vm.Fov"), 100.f, TEXT("Horizontal field of view the view model is drawn with (deg)."));
@@ -165,9 +174,18 @@ void ULDSViewModelComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	}
 
 	// A scoped weapon hides its view model while aiming: the scope overlay takes over.
-	const bool bScoped = Weapons->IsAiming() && Row.ScopedByDefault;
-	GunMesh->SetVisibility(!bScoped, true);
-	ArmsMesh->SetVisibility(!bScoped, true);
+	const bool bScoped = Weapons->IsAiming() && Row.ScopedByDefault && !Weapons->IsReloading();
+	ScopeAlpha = FMath::FInterpConstantTo(ScopeAlpha, bScoped ? 1.f : 0.f, GetWorld()->GetDeltaSeconds(), 1.f / 0.12f);
+	const bool bHide = bScoped && ScopeAlpha >= 0.5f;
+	GunMesh->SetVisibility(!bHide, true);
+	ArmsMesh->SetVisibility(!bHide, true);
+	if (APlayerController* PC = Cast<APlayerController>(Pawn->GetController()))
+	{
+		if (!PC->MyHUD || !PC->MyHUD->IsA<ALDSScopeHUD>())
+		{
+			PC->ClientSetHUD(ALDSScopeHUD::StaticClass());   // draws the scope overlay
+		}
+	}
 
 	// Work the pump or bolt after the shot, from the shoulder when aiming.
 	if (CycleAt > 0.0 && GetWorld()->GetTimeSeconds() >= CycleAt && !Weapons->IsReloading())
@@ -196,13 +214,19 @@ void ULDSViewModelComponent::UpdateFraming(float DeltaTime)
 	const FRotator HipRotation((Row.VmHipPitch + CVarHipPitch.GetValueOnGameThread()) * Hip,
 		(Row.VmHipYaw + CVarHipYaw.GetValueOnGameThread()) * Hip, (Row.VmHipRoll + CVarHipRoll.GetValueOnGameThread()) * Hip);
 	const FVector HipOffset = FVector(Row.VmHipX + CVarHipX.GetValueOnGameThread(), Row.VmHipY + CVarHipY.GetValueOnGameThread(),
-		Row.VmHipZ + CVarHipZ.GetValueOnGameThread()) * Hip;
+		Row.VmHipZ + CVarHipZ.GetValueOnGameThread()) * Hip
+		+ FVector(Row.VmAdsX + CVarAdsX.GetValueOnGameThread(), 0.f, 0.f) * (1.f - Hip);
 	SetRelativeLocationAndRotation(HipOffset, (HipRotation.Quaternion() * FRotator(0.f, 90.f, 0.f).Quaternion()).Rotator());
+	// Heavy weapons are drawn smaller at the hip so they don't fill the screen; scaled about the camera, so the
+	// sights still sit on the camera axis when aiming (the scale fades back to 1 with the hip pose).
+	SetRelativeScale3D(FVector(Row.VmHipScale * CVarHipScale.GetValueOnGameThread() * Hip + (1.f - Hip)));
 
 	if (ULDSViewModelAnimInstance* Anim = GetAnim())
 	{
 		Anim->ArmBulk = CVarArmBulk.GetValueOnGameThread();
 		Anim->HandBulk = CVarHandBulk.GetValueOnGameThread();
+		Anim->ThumbScale = CVarThumbScale.GetValueOnGameThread();
+		Anim->ThumbRot = FVector(CVarThumbX.GetValueOnGameThread(), CVarThumbY.GetValueOnGameThread(), CVarThumbZ.GetValueOnGameThread());
 	}
 	if (UCameraComponent* Camera = Cast<UCameraComponent>(GetAttachParent()))
 	{

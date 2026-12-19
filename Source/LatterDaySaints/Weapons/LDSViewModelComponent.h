@@ -36,6 +36,9 @@ public:
 
 	USkeletalMeshComponent* GetGunMesh() const { return GunMesh; }
 
+	/** 0..1: how far into the scope view a scoped weapon is (the HUD draws the overlay from it). */
+	float GetScopeAlpha() const { return ScopeAlpha; }
+
 	/** World transform of an empty on the gun (muzzle, ejection, sight), for flashes and tracers. */
 	bool GetGunSocketTransform(FName Socket, FTransform& OutTransform) const;
 
@@ -74,6 +77,7 @@ private:
 	ULDSViewModelAnimInstance* GetAnim() const;
 
 	float AdsAlpha = 0.f;   // 0 at the hip, 1 aimed
+	float ScopeAlpha = 0.f; // 0 normal view, 1 looking through a scope
 	FName CurrentViewModel;
 	FName CurrentWeaponKey;
 	int32 SwingCount = 0;

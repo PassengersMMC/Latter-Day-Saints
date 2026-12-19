@@ -8,7 +8,7 @@ Safe to re-run: it deletes and rebuilds the level and its generated meshes. Read
 in from the landscape heightmap) and SourceArt/Woods/scan_clean.json.
 
 What is in the level
-  * ScanGround_0/1: the photogrammetry scan (/Game/Imported/BrowserGame/Scan/scan) at the world origin, identity transform. The browser
+  * ScanGround_0/1 (matte M_ScanGround_n from build_scan_material.py, smooth normals): the photogrammetry scan (/Game/Imported/BrowserGame/Scan/scan) at the world origin, identity transform. The browser
     throws away the scan's melted foliage and every scanned trunk (its trees are regrown), so copies of the two scan meshes are made
     (/Game/Maps/Valley/Woods/SM_ScanGround_n) with those triangles deleted. SCAN_CLEAN=False keeps the raw scan instead.
   * Trees: one HISM per imported mesh (oak/hickory/sycamore wood + leaves, dead snag), scaled so the mesh's top reaches the browser tree
@@ -92,10 +92,32 @@ def clean_scan_mesh(idx, remove):
     md = mesh.get_static_mesh_description(0)
     for t in remove:
         md.delete_triangle(unreal.TriangleID(t))
+    smooth_scan(mesh)
     mesh.build_from_static_mesh_descriptions([md])
     assets.save_asset(dst)
     log(f"{dst}: removed {len(remove)} triangles, {md.get_triangle_count()} left")
     return mesh
+
+
+def smooth_scan(mesh):
+    """The glTF scan is flat-shaded (a normal per triangle), which reads as facets: have the build recompute smooth normals."""
+    try:
+        models = mesh.get_editor_property("source_models")
+        bs = models[0].get_editor_property("build_settings")
+        for k, v in (("recompute_normals", True), ("recompute_tangents", True), ("use_mikk_t_space", True)):
+            bs.set_editor_property(k, v)
+        models[0].set_editor_property("build_settings", bs)
+        mesh.set_editor_property("source_models", models)
+    except Exception as e:  # noqa: BLE001 - cosmetic: keep the flat normals rather than fail the level build
+        log(f"could not set smooth-normal build settings: {e}")
+
+
+def ground_material(idx):
+    """/Game/Materials/Landscape/M_ScanGround_n (tools/unreal/build_scan_material.py, full editor): matte, no metal sheen."""
+    m = unreal.load_asset(f"/Game/Materials/Landscape/M_ScanGround_{idx}")
+    if m is None:
+        log(f"M_ScanGround_{idx} missing: run build_scan_material.py first; the scan keeps its glTF material")
+    return m
 
 
 def verify_triangle_order(idx, checks):
@@ -119,6 +141,10 @@ def build_scan():
             mesh = clean_scan_mesh(idx, m["remove"])
         elif SCAN_CLEAN:
             log(f"scan_node_{idx}: triangle order differs from the glb, keeping the raw scan")
+        gm = ground_material(idx)
+        if gm is not None:
+            mesh.set_material(0, gm)
+            assets.save_loaded_asset(mesh)
         a = spawn(unreal.StaticMeshActor, (0, 0, SCAN_LIFT_CM), f"ScanGround_{idx}")
         c = a.static_mesh_component
         c.set_static_mesh(mesh)

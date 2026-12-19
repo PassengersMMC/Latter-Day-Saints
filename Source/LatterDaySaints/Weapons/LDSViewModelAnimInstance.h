@@ -39,10 +39,13 @@ struct FLDSViewModelAnimProxy : public FAnimInstanceProxy
 	virtual void PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds) override;
 	virtual bool Evaluate(FPoseContext& Output) override;
 	void ApplyArmBulk(FPoseContext& Output) const;
+	void ApplyThumb(FPoseContext& Output) const;
 
 	TArray<FLDSViewModelSample> Samples;
 	float ArmBulk = 1.f;
 	float HandBulk = 1.f;
+	float ThumbScale = 1.f;
+	FVector ThumbRot = FVector::ZeroVector;
 };
 
 /**
@@ -80,6 +83,13 @@ public:
 	 */
 	float ArmBulk = 1.f;
 	float HandBulk = 1.f;
+
+	/**
+	 * Thumb correction: the authored thumbs are long and stand straight up beside the handguard. ThumbScale shrinks
+	 * the whole thumb chain; ThumbRot (Euler degrees, x roll, y pitch, z yaw) is a local curl added to each thumb bone.
+	 */
+	float ThumbScale = 1.f;
+	FVector ThumbRot = FVector::ZeroVector;
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;

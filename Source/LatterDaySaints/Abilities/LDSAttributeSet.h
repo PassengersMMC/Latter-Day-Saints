@@ -53,6 +53,9 @@ public:
 
 	bool IsDead() const { return bDead; }
 
+	/** Server only. Back to full health and alive, for a respawn. */
+	void Revive() { bDead = false; SetHealth(GetMaxHealth()); }
+
 protected:
 	UFUNCTION()
 	void OnRep_Health(const FGameplayAttributeData& Old);

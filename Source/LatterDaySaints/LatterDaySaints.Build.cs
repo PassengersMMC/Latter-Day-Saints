@@ -18,11 +18,14 @@ public class LatterDaySaints : ModuleRules
 			"GameplayTags",
 			"GameplayTasks",
 			"Landscape",
+			"AIModule",
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"NetCore",
+			"Slate",
+			"SlateCore",
 		});
 	}
 }

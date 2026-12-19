@@ -29,6 +29,7 @@ TEX = "/Game/Imported/BrowserGame/Textures/Materials"
 
 # Mean albedo of each source texture (sRGB bytes, measured from SourceArt/BrowserGame/Materials/*/albedo.jpg), as linear colours.
 _MEAN_SRGB = {"ground_grass": (85, 88, 56), "ground_forest": (101, 82, 59), "ground_mud": (84, 73, 61), "rock_field": (126, 122, 109)}
+FOREST_FAR = (0.045, 0.070, 0.030)   # linear: dark leafy green
 MEAN_LINEAR = {k: tuple(((c / 255.0 + 0.055) / 1.055) ** 2.4 if c > 10 else c / 255.0 / 12.92 for c in v) for k, v in _MEAN_SRGB.items()}
 
 mel = unreal.MaterialEditingLibrary
@@ -124,7 +125,7 @@ def build_material():
     far_fade = saturate(op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, depth, const(4000.0)),
                            const(1 / 8000.0)))
 
-    def surface(name, tile_m, proj="xy"):
+    def surface(name, tile_m, proj="xy", far_col=None):
         """Albedo, normal and ORM of one surface, the near tile blended with a 3.7x larger one to break repetition."""
         near, far = uv(tile_m, proj), uv(tile_m * 3.7, proj)
         out = {}
@@ -133,12 +134,13 @@ def build_material():
             out[kind] = lerp(a, b, const(0.35 if kind != "normal" else 0.25))
         # Far away the tiles alias into a visible grid: fade the albedo to the texture's own mean colour over 40-120 m.
         mean = node(unreal.MaterialExpressionConstant3Vector, -1500)
-        mean.set_editor_property("constant", unreal.LinearColor(*MEAN_LINEAR[name], 1.0))
+        mean.set_editor_property("constant", unreal.LinearColor(*(far_col or MEAN_LINEAR[name]), 1.0))
         out["albedo"] = lerp(out["albedo"], mean, far_fade)
         return out
 
     grass = surface("ground_grass", 2.0)
-    forest = surface("ground_forest", 2.5)
+    # Distant hillsides read as a dark green canopy (the trees of L_Valley_Hills stand on them), not the bare litter's brown.
+    forest = surface("ground_forest", 2.5, far_col=FOREST_FAR)
     mud = surface("ground_mud", 2.0)
 
     # Rock only shows on slopes, so it's projected from the side: X-facing slopes take the YZ projection, Y-facing the XZ one.
@@ -149,8 +151,9 @@ def build_material():
     # side = saturate((|nx| - |ny|) * 4 + 0.5): 1 on X-facing slopes, a short blend where the two meet.
     side = saturate(op(unreal.MaterialExpressionAdd, op(unreal.MaterialExpressionMultiply,
                     op(unreal.MaterialExpressionSubtract, nx, ny), const(4.0)), const(0.5)))
-    rock_xz, rock_yz = surface("rock_field", 1.6, "xz"), surface("rock_field", 1.6, "yz")
-    rock_xy = surface("rock_field", 1.6)
+    ROCK_FAR = tuple(c * 0.55 for c in MEAN_LINEAR["rock_field"])   # distant rock reads dark, not chalky
+    rock_xz, rock_yz = surface("rock_field", 1.6, "xz", ROCK_FAR), surface("rock_field", 1.6, "yz", ROCK_FAR)
+    rock_xy = surface("rock_field", 1.6, "xy", ROCK_FAR)
     # ...and from the top where the slope is gentler (|nz| > ~0.7), where the side projections stretch instead.
     top = saturate(op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, channel(abs_n, "b"),
                       const(0.6)), const(5.0)))
@@ -158,15 +161,44 @@ def build_material():
     # The source rock is pale (mean 126,122,109) and reads chalky under the sun: darken it a quarter.
     rock["albedo"] = op(unreal.MaterialExpressionMultiply, rock["albedo"], const(0.72))
 
-    # Masks. Slope from the landscape's world normal (1 = flat).
+    # Masks. Slope from the landscape's world normal (1 = flat). Two world-position noises break the masks' contour lines:
+    # a ~17 m one for patchiness and a ~140 m one for broad bands of grass vs. woods.
+    def noise(scale, levels):
+        n = node(unreal.MaterialExpressionNoise, -2600)
+        n.set_editor_property("scale", scale)
+        n.set_editor_property("levels", levels)
+        n.set_editor_property("output_min", -1.0)
+        n.set_editor_property("output_max", 1.0)
+        mel.connect_material_expressions(wp, "", n, "Position")
+        return n
+
+    n_fine, n_broad = noise(0.0006, 3), noise(0.00007, 2)
+
+    def mad(a, k, c):
+        return op(unreal.MaterialExpressionAdd, op(unreal.MaterialExpressionMultiply, a, const(k)), const(c))
+
     nz = mask(vn, "b", -2800)
-    # rock = saturate((0.86 - nz) * 9): full rock past ~35 degrees, none under ~25.
-    rock_a = saturate(op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, const(0.86), nz), const(9.0)))
-    # forest floor = saturate((z - 2500) / 3000): the wooded hillsides above the valley floor.
-    forest_a = saturate(op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, z, const(2500.0)), const(1 / 3000.0)))
+    nzn = op(unreal.MaterialExpressionAdd, nz, op(unreal.MaterialExpressionMultiply, n_fine, const(0.04)))
+    # Bare rock only on the genuinely steep faces: rock = saturate((0.72 - nz) * 10): none under ~44 degrees, full past ~52.
+    rock_face = saturate(op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, const(0.72), nzn), const(10.0)))
+    # Scree: patchy rock speckle on the moderately steep ground (~30-44 degrees) below the faces.
+    scree = op(unreal.MaterialExpressionMultiply, saturate(op(unreal.MaterialExpressionMultiply,
+               op(unreal.MaterialExpressionSubtract, const(0.86), nzn), const(6.0))), saturate(mad(n_fine, 1.6, -0.1)))
+    rock_a = saturate(op(unreal.MaterialExpressionAdd, rock_face, op(unreal.MaterialExpressionMultiply, scree, const(0.4))))
+    # forest floor = saturate((z + 2800) / 1800 + noise): the wooded hillsides, from the foot of the slope (the plain is at -30 m) upwards.
+    forest_a = saturate(op(unreal.MaterialExpressionAdd, op(unreal.MaterialExpressionMultiply,
+                      op(unreal.MaterialExpressionAdd, z, const(2800.0)), const(1 / 1800.0)), op(unreal.MaterialExpressionMultiply, n_broad, const(0.3))))
     # mud = saturate((-3300 - z) / 250): the river channel. The valley floor is a plain at about -30 m and the channel
     # cuts down to -37 m, so mud starts 3 m below the plain and is full by -35.5 m.
     mud_a = saturate(op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, const(-3300.0), z), const(1 / 250.0)))
+
+    # Grass shifts between lush and dry-straw tints across the meadow; forest floor is darkened and greened.
+    straw = node(unreal.MaterialExpressionConstant3Vector, -1500)
+    straw.set_editor_property("constant", unreal.LinearColor(1.18, 1.08, 0.78, 1.0))
+    grass["albedo"] = lerp(grass["albedo"], op(unreal.MaterialExpressionMultiply, grass["albedo"], straw), saturate(mad(n_broad, 0.9, 0.35)))
+    shade = node(unreal.MaterialExpressionConstant3Vector, -1500)
+    shade.set_editor_property("constant", unreal.LinearColor(0.58, 0.62, 0.38, 1.0))
+    forest["albedo"] = lerp(forest["albedo"], op(unreal.MaterialExpressionMultiply, forest["albedo"], shade), const(1.0))
 
     out = {}
     for kind in kinds:

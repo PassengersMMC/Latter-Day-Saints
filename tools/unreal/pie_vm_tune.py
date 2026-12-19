@@ -3,7 +3,8 @@
   set LDS_TUNE=<abs path to a JSON list>
   UnrealEditor.exe LatterDaySaints.uproject -ExecCmds="py <abs>/tools/unreal/pie_vm_tune.py"
 Each entry: {"name": "m4_a", "weapon": "carbine", "aim": false, "cvars": {"lds.vm.HipZ": -2}}.
-Console variables persist from one entry to the next. Shots: Saved/Screenshots/WindowsEditor/LDS_tune_<name>.png.
+Optional: "pre": ["LDSWeapon fire"] runs extra console commands first, "settle": N frames to wait before the shot
+(default 150 on a new weapon, 40 otherwise; a swing wants ~12). Console variables persist from one entry to the next. Shots: Saved/Screenshots/WindowsEditor/LDS_tune_<name>.png.
 """
 import json
 import os
@@ -21,6 +22,8 @@ for v in SPEC:
     else:
         settle = 40
     cmds.append("LDSWeapon aim" if v.get("aim") else "LDSWeapon unaim")
+    cmds.extend(v.get("pre", []))
+    settle = v.get("settle", settle)
     STEPS.append((5, cmds, None))
     STEPS.append((settle, [], f"LDS_tune_{v['name']}"))
     STEPS.append((45, [], None))   # let the async screenshot finish before anything changes
