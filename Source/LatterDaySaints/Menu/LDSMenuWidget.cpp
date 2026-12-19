@@ -7,6 +7,8 @@
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "Campaign/LDSCampaignDirector.h"
+#include "Modes/LDSExploreDirector.h"
+#include "Modes/LDSModeDirector.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Menu/LDSMenuSettings.h"
@@ -157,7 +159,7 @@ void SLDSMenuWidget::BuildHome()
 	if (Mode == ELDSMenuMode::Main)
 	{
 		Button(LOCTEXT("PlaySurvival", "Play Survival"), [this] { OpenMap(TEXT("/Game/Maps/L_Valley"), FString()); });
-		Button(LOCTEXT("Explore", "Explore"), [this] { OpenMap(TEXT("/Game/Maps/L_Valley"), TEXT("nowaves")); });
+		Button(LOCTEXT("Explore", "Explore"), [this] { OpenMap(TEXT("/Game/Maps/L_Valley"), ALDSExploreDirector::MapOptions()); });
 		Button(LOCTEXT("Campaign", "Campaign"), [this] { OpenMap(TEXT("/Game/Maps/L_Valley"), ALDSCampaignDirector::MapOptions()); });
 		Button(LOCTEXT("Settings", "Settings"), [this] { SetPage(EPage::Settings); });
 		Button(LOCTEXT("Quit", "Quit"), [this]
@@ -165,14 +167,24 @@ void SLDSMenuWidget::BuildHome()
 			UWorld* W = World.Get();
 			UKismetSystemLibrary::QuitGame(W, W ? W->GetFirstPlayerController() : nullptr, EQuitPreference::Quit, false);
 		});
-		static const TCHAR* Soon[] = { TEXT("Face the Rig"), TEXT("Among monsters"), TEXT("Duel"), TEXT("Gun game"), TEXT("Scenic walks"), TEXT("Build") };
-		for (const TCHAR* Name : Soon)
+		// "More ways to play": the single-player modes (Modes/*), then what still waits for another player (P7b) or the editor.
+		auto Small = [this](const FText& Label, TFunction<void()> Do)
 		{
 			FItem& I = Items.AddDefaulted_GetRef();
-			I.Label = FText::FromString(Name);
-			I.bEnabled = false;
+			I.Label = Label;
 			I.bSmall = true;
-		}
+			I.bEnabled = static_cast<bool>(Do);
+			I.OnActivate = MoveTemp(Do);
+		};
+		const FString Valley = TEXT("/Game/Maps/L_Valley");
+		Small(LOCTEXT("Rig", "Face the Rig"), [this, Valley] { OpenMap(Valley, ALDSModeDirector::MapOptions(ELDSModeKind::Rig)); });
+		Small(LOCTEXT("Monsters", "Among monsters"), [this, Valley] { OpenMap(Valley, ALDSModeDirector::MapOptions(ELDSModeKind::Monsters)); });
+		Small(LOCTEXT("WalkWoods", "Walk: Bentley Branch"), [this, Valley] { OpenMap(Valley, ALDSExploreDirector::WalkOptions(ELDSWalkStudy::Woods)); });
+		Small(LOCTEXT("WalkTown", "Walk: Hospital"), [this, Valley] { OpenMap(Valley, ALDSExploreDirector::WalkOptions(ELDSWalkStudy::Town)); });
+		Small(LOCTEXT("WalkRiver", "Walk: the river"), [this, Valley] { OpenMap(Valley, ALDSExploreDirector::WalkOptions(ELDSWalkStudy::River)); });
+		Small(LOCTEXT("Build", "Build"), nullptr);
+		Small(LOCTEXT("Duel", "Duel"), nullptr);
+		Small(LOCTEXT("GunGame", "Gun game"), nullptr);
 	}
 	else
 	{
@@ -708,15 +720,15 @@ int32 SLDSMenuWidget::OnPaint(const FPaintArgs& Args, const FGeometry& Geo, cons
 				if (bOn) Q.Gradient(B.Min, FVector2D(Sz.X, Sz.Y * 0.55f), FLinearColor(1.f, 0.95f, 0.8f, 0.3f), FLinearColor(1.f, 0.95f, 0.8f, 0.f), false);
 				Q.Frame(B.Min, Sz, bOn ? BrassBright : WithA(Brass, 0.55f), 2.f * S);
 				Q.Frame(B.Min + FVector2D(5.f * S, 5.f * S), Sz - FVector2D(10.f * S, 10.f * S), bOn ? WithA(Ink, 0.4f) : WithA(Brass, 0.2f), S);
-				const float FS = It.bBack ? 30.f : 33.f;
+				const float FS = It.bBack ? 30.f : (It.bSmall ? 21.f : 33.f);   // the small grid cells are half width
 				if (It.bBack)
 				{
 					Q.TextC(B.GetCenter(), 0.5f, It.Label, MakeFont(EFace::Fell, FS * S), bOn ? Ink : Bone, bOn ? 0.f : 0.8f);
 				}
 				else
 				{
-					Q.TextC(FVector2D(B.Min.X + 28.f * S, B.GetCenter().Y), 0.f, It.Label, MakeFont(EFace::Fell, FS * S), bOn ? Ink : Bone, bOn ? 0.f : 0.8f);
-					if (bOn) Q.Bar(FVector2D(B.Max.X - 28.f * S, B.GetCenter().Y), FVector2D(11.f * S, 11.f * S), FMath::DegreesToRadians(45.f), Oxide);
+					Q.TextC(FVector2D(B.Min.X + (It.bSmall ? 14.f : 28.f) * S, B.GetCenter().Y), 0.f, It.Label, MakeFont(EFace::Fell, FS * S), bOn ? Ink : Bone, bOn ? 0.f : 0.8f);
+					if (bOn && !It.bSmall) Q.Bar(FVector2D(B.Max.X - 28.f * S, B.GetCenter().Y), FVector2D(11.f * S, 11.f * S), FMath::DegreesToRadians(45.f), Oxide);
 				}
 			}
 		}
@@ -729,7 +741,7 @@ int32 SLDSMenuWidget::OnPaint(const FPaintArgs& Args, const FGeometry& Geo, cons
 		FPainter Q = P;
 		Q.Fade = Open * Reveal(4);
 		const FVector2D H = Layout.HeadingPos;
-		const FText T = LOCTEXT("MoreModes", "More ways to play, coming soon");
+		const FText T = LOCTEXT("MoreModes", "More ways to play");
 		const FSlateFontInfo F = MakeFont(EFace::FellSC, 24.f * S);
 		const FVector2D TS = Q.Size(T, F);
 		Q.Text(H + FVector2D(0.f, 2.f * S), T, F, BoneDim);

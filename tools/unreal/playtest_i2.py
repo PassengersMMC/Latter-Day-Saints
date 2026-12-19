@@ -218,11 +218,56 @@ def scenario(world_fn):
         cmd("LDSProgress show")
         cmd("LDSProgress save")
 
-    if PART in ("all", "menu"):
+    if PART in ("all", "extra"):
+        cmd("LDSWaves start")
+        yield 30
+        cmd("LDSPoints 5000")
+        for w in actors(world, "LDSWallBuy")[:3]:
+            goto(w, 100)
+            yield 45
+            before = pts()
+            L(f"WALLBUY {w.get_name()} pawn {pawn.get_actor_location()} wall {w.get_actor_location()}")
+            cmd("LDSUse")
+            yield 40
+            L(f"WALLBUY result points {before} -> {pts()}")
+            cmd("LDSUse")
+            yield 30
+            shot("wallbuy")
+        cmd("LDSBreach tear all")
+        cmd("LDSBreach tear all")
+        cmd("LDSBreach goto 0")
+        yield 60
+        L(f"BREACH pawn at {pawn.get_actor_location()}")
+        before = pts()
+        cmd("LDSUse")
+        yield 50
+        cmd("LDSUse")
+        yield 50
+        L(f"BREACH board x2: points {before} -> {pts()}")
+        cmd("LDSBreach list")
+        shot("breach_boarded")
+        pawn.set_actor_location(unreal.Vector(260, -1350, 300), False, True)
+        yield 60
+        cmd("LDSProgress show")
+        cmd("LDSSpawn rig 1 15")
+        yield 200
+        shot("rig_bar_early")
+        yield 400
+        shot("rig_bar_a")
+        yield 100
+        cmd("LDSProgress show")
+        cmd("LDSSpawn hurt 1000000")
+        yield 200
+        L("rig killed")
+        cmd("LDSProgress show")
+        shot("rig_dead")
+
+    if PART in ("all", "menu", "extra"):
         cmd("LDSMenu pause")
         yield 40
         cmd("LDSMenu status")
         shot("pause_menu")
+        yield 40
         cmd("LDSMenu resume")
         yield 40
         cmd("LDSMenu status")

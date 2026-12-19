@@ -6,6 +6,8 @@
 #include "LDSAmbience.generated.h"
 
 class UAudioComponent;
+class UReverbEffect;
+class ALDSWaveDirector;
 
 /**
  * Two stereo 2D loops that cross-fade by where the listener is: the woods bed (wind in pines, leaves, a creek, birds, an owl)
@@ -46,13 +48,52 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ambience")
 	TObjectPtr<UAudioComponent> TownLoop;
 
+	/** Weather beds driven by the atmosphere director (night insects, storm wind, light and heavy rain). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ambience|Weather")
+	TObjectPtr<UAudioComponent> NightLoop;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ambience|Weather")
+	TObjectPtr<UAudioComponent> StormLoop;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ambience|Weather")
+	TObjectPtr<UAudioComponent> RainLightLoop;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ambience|Weather")
+	TObjectPtr<UAudioComponent> RainHeavyLoop;
+
+	/** Smoothed 0..1 levels the weather beds follow (read from the atmosphere director's Describe() text: rain=, stars=, preset). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ambience|Weather")
+	float RainLevel = 0.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ambience|Weather")
+	float NightLevel = 0.f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ambience|Weather")
+	float StormLevel = 0.f;
+
+	/** True while the listener is under a roof and between walls. Switches the interior reverb. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ambience|Interior")
+	bool bInterior = false;
+	/** Room size estimate in cm (mean wall distance) while indoors. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ambience|Interior")
+	float RoomSize = 0.f;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
 	bool GetListener(FVector& OutLocation) const;
+	void UpdateWeather(float Dt);
+	void UpdateInterior(const FVector& Listener);
+	void UpdateStings();
+	void SetInterior(bool bOn, float Size);
+	UAudioComponent* MakeBed(const TCHAR* Name);
+
 	float SmoothedBlend = -1.f;
+	float NextWeatherPoll = 0.f, NextInteriorPoll = 0.f, NextStingPoll = 0.f;
+	float WeatherRain = 0.f, WeatherNight = 0.f, WeatherStorm = 0.f;   // targets
+	float InteriorMul = 1.f;                                             // eased 1 outside .. 0.4 inside
+	int32 InteriorVotes = 0;
+	bool bStingInit = false, bWasRunning = false, bWasLull = false;
+	int32 LastWave = -1;
+	TWeakObjectPtr<ALDSWaveDirector> Waves;
+	UPROPERTY(Transient) TObjectPtr<UReverbEffect> InteriorReverb;
 };
 
 /** Spawns one ALDSAmbienceActor in every game/PIE world and pushes the default sound mix. Disable with lds.Audio.Ambience 0. */

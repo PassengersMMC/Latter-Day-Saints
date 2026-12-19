@@ -1,6 +1,8 @@
 #include "Game/LDSGameMode.h"
 
 #include "Campaign/LDSCampaignDirector.h"
+#include "Modes/LDSExploreDirector.h"
+#include "Modes/LDSModeDirector.h"
 #include "Game/LDSPlayerState.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -21,6 +23,32 @@ ALDSGameMode::ALDSGameMode()
 void ALDSGameMode::StartPlay()
 {
 	Super::StartPlay();
+
+	// ?mode=explore | walk (?study=woods|town|river) | rig | monsters: the single-player modes (Modes/*), each with no survival waves.
+	{
+		const FString ModeOpt = UGameplayStatics::ParseOption(OptionsString, TEXT("mode"));
+		FActorSpawnParameters ModeParams;
+		ModeParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const bool bExplore = ModeOpt.Equals(TEXT("explore"), ESearchCase::IgnoreCase), bWalk = ModeOpt.Equals(TEXT("walk"), ESearchCase::IgnoreCase);
+		if (bExplore || bWalk)
+		{
+			if (ALDSExploreDirector* E = GetWorld()->SpawnActor<ALDSExploreDirector>(ALDSExploreDirector::StaticClass(), FTransform::Identity, ModeParams))
+			{
+				const ELDSWalkStudy Study = ALDSExploreDirector::ParseStudy(UGameplayStatics::ParseOption(OptionsString, TEXT("study")));
+				if (bWalk) { E->StartWalk(Study == ELDSWalkStudy::None ? ELDSWalkStudy::Woods : Study); }
+				else { E->StartExplore(); }
+			}
+			return;
+		}
+		const ELDSModeKind Kind = ALDSModeDirector::ParseOption(ModeOpt);
+		if (Kind != ELDSModeKind::None)
+		{
+			ALDSModeDirector* D = GetWorld()->SpawnActor<ALDSModeDirector>(ALDSModeDirector::StaticClass(), FTransform::Identity, ModeParams);
+			WaveDirector = D;
+			if (D && !FApp::IsUnattended()) { D->StartMode(Kind); }
+			return;
+		}
+	}
 
 	if (!bSurvival || UGameplayStatics::HasOption(OptionsString, TEXT("nowaves")))
 	{

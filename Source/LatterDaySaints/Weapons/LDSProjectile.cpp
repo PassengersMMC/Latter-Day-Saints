@@ -210,7 +210,7 @@ void ALDSProjectile::BuildVisuals()
 		Glow = NewObject<UPointLightComponent>(this);
 		Glow->SetMobility(EComponentMobility::Movable);
 		Glow->SetIntensityUnits(ELightUnits::Candelas);
-		Glow->SetIntensity(Kind == ELDSProjectileKind::Rocket ? 3500.f : 2200.f);
+		Glow->SetIntensity(Kind == ELDSProjectileKind::Rocket ? 1500.f : 900.f);
 		Glow->SetLightColor(FLinearColor(1.f, 0.55f, 0.2f));
 		Glow->SetAttenuationRadius(Kind == ELDSProjectileKind::Rocket ? 550.f : 380.f);
 		Glow->SetCastShadows(false);
@@ -250,6 +250,11 @@ void ALDSProjectile::Trail(float Dt)
 			S.bAdd = false; S.Pos = P + Back * 45.f + Velocity * (-TrailAcc);
 			S.Vel = Back * 100.f + FVector(PRnd(30), PRnd(30), 25.f + PRnd(30)); S.Life = 1.1f; S.Size0 = 14.f; S.Size1 = 75.f;
 			S.Color0 = FLinearColor(0.55f, 0.52f, 0.48f); S.Color1 = FLinearColor(0.16f, 0.15f, 0.14f); S.Alpha = 0.5f; S.Gravity = -30.f; S.Hardness = 0.9f;
+			if (PRnd(1.f) > 0.f)   // every other puff is a lit flipbook one (they are few); the rest stay cheap procedural wisps
+			{
+				S.Flip = LDSFlip::Smoke; S.Life = 1.6f; S.Size0 = 12.f; S.Size1 = 85.f;
+				S.Color0 = FLinearColor(0.75f, 0.73f, 0.7f); S.Color1 = FLinearColor(0.5f, 0.49f, 0.47f); S.Alpha = 0.7f; S.Drag = 1.5f;
+			}
 			Fx->Emit(S);
 		}
 		TrailAcc = FMath::Min(TrailAcc, Step);
@@ -262,6 +267,7 @@ void ALDSProjectile::Trail(float Dt)
 			FLDSEmit S;
 			S.bAdd = false; S.Pos = P; S.Vel = FVector(PRnd(10), PRnd(10), 15.f); S.Life = 0.6f; S.Size0 = 5.f; S.Size1 = 25.f;
 			S.Color0 = FLinearColor(0.5f, 0.48f, 0.44f); S.Color1 = FLinearColor(0.15f, 0.14f, 0.13f); S.Alpha = 0.3f; S.Gravity = -20.f;
+			S.Flip = LDSFlip::Smoke; S.Size1 = 32.f; S.Life = 0.9f; S.Alpha = 0.5f; S.Color0 = FLinearColor(0.7f, 0.68f, 0.65f); S.Color1 = FLinearColor(0.55f, 0.54f, 0.52f); S.Drag = 1.8f;
 			Fx->Emit(S);
 		}
 		if (Parts.Num() > 0)

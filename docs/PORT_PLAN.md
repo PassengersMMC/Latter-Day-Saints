@@ -89,7 +89,7 @@ Each work package is sized for one agent and owns a set of files. Packages in th
 
 ### Phase P6: modes and menus
 - **P6a.** ✅ done. Main menu, mode select and pause menu, plus settings: scalability presets, sensitivity, FOV, key rebinding.
-- **P6b. Campaign: "The gold of Bentley Branch".** (in progress)
+- **P6b. Campaign: "The gold of Bentley Branch".** ✅ done
   - 4 chapters and 20 waves, with bosses at waves 5 and 20
   - story captions, and the Euclid's-47th clue dig
   - the ending choice

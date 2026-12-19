@@ -1,6 +1,7 @@
 #include "Weapons/LDSViewModelComponent.h"
 
 #include "Animation/AnimSequence.h"
+#include "Materials/MaterialInterface.h"
 #include "Camera/CameraComponent.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
@@ -14,6 +15,9 @@
 #include "Player/LDSScopeHUD.h"
 #include "Weapons/LDSGripPose.h"
 #include "Weapons/LDSViewModelAnimInstance.h"
+#include "Weapons/LDSViewModelManny.h"
+#include "AnimationRuntime.h"
+#include "ReferenceSkeleton.h"
 #include "Weapons/LDSWeaponComponent.h"
 
 namespace
@@ -56,6 +60,29 @@ namespace
 	TAutoConsoleVariable<float> CVarOrbitYaw(TEXT("lds.vm.Orbit.Yaw"), 0.f, TEXT("Debug: orbit yaw (deg)."));
 	TAutoConsoleVariable<float> CVarOrbitPitch(TEXT("lds.vm.Orbit.Pitch"), 0.f, TEXT("Debug: orbit pitch (deg)."));
 	TAutoConsoleVariable<FString> CVarOrbitPivot(TEXT("lds.vm.Orbit.Pivot"), TEXT("32 6 -14"), TEXT("Debug: orbit pivot in camera space (cm), 'x y z'."));
+	TAutoConsoleVariable<int32> CVarManny(TEXT("lds.vm.Manny"), 1, TEXT("1 = Epic's mannequin arms (hands follow the gun, Epic's finger poses); 0 = the browser rig's own arms."));
+	TAutoConsoleVariable<FString> CVarMannyShoulder(TEXT("lds.vm.M.Shoulder"), TEXT("-7 0 -24"), TEXT("Manny: where the middle of the shoulders sits in camera space (cm), 'x y z'."));
+	TAutoConsoleVariable<float> CVarMannyArmBulk(TEXT("lds.vm.M.ArmBulk"), 1.18f, TEXT("Manny: arm thickness (1 = Epic's mannequin; the male arms are a little bigger)."));
+	TAutoConsoleVariable<float> CVarMannyHandBulk(TEXT("lds.vm.M.HandBulk"), 1.f, TEXT("Manny: hand size."));
+	TAutoConsoleVariable<float> CVarMannyScale(TEXT("lds.vm.M.Scale"), 1.f, TEXT("Manny: size of the whole mannequin about the camera."));
+	TAutoConsoleVariable<FString> CVarMannyR(TEXT("lds.vm.M.R"), TEXT("0 0 0 0 0 0"), TEXT("Manny right palm, added to the weapon's MnR*: x y z (cm along fingers, across, palm normal) pitch yaw roll (deg)."));
+	TAutoConsoleVariable<FString> CVarMannyL(TEXT("lds.vm.M.L"), TEXT("0 0 0 0 0 0"), TEXT("Manny left palm, added to the weapon's MnL*: x y z (cm along fingers, across, palm normal) pitch yaw roll (deg)."));
+	TAutoConsoleVariable<float> CVarMannyCurlL(TEXT("lds.vm.M.CurlL"), 0.f, TEXT("Manny: extra finger curl on the left hand (deg), added to the weapon's MnLCurl."));
+	TAutoConsoleVariable<float> CVarMannyCurlR(TEXT("lds.vm.M.CurlR"), 0.f, TEXT("Manny: extra finger curl on the right hand (deg), added to the weapon's MnRCurl."));
+	TAutoConsoleVariable<float> CVarMannyThumb(TEXT("lds.vm.M.Thumb"), 0.f, TEXT("Manny: extra thumb curl (deg)."));
+	TAutoConsoleVariable<float> CVarMannyHands(TEXT("lds.vm.M.Hands"), 1.f, TEXT("Manny: hand IK strength (0 = Epic's clip hands, 1 = on the gun)."));
+	TAutoConsoleVariable<int32> CVarMannyMaterial(TEXT("lds.vm.M.Material"), 1, TEXT("Manny: 1 = the period arms material (linen sleeves, bare skin hands), 0 = Epic's grey mannequin."));
+	TAutoConsoleVariable<int32> CVarMannyHide(TEXT("lds.vm.M.Hide"), 1, TEXT("Manny: hide the head, neck and legs."));
+
+	void ParseVec(const FString& Text, float* Out, int32 N)
+	{
+		TArray<FString> P;
+		Text.ParseIntoArrayWS(P);
+		for (int32 i = 0; i < N; ++i)
+		{
+			Out[i] = P.IsValidIndex(i) ? FCString::Atof(*P[i]) : 0.f;
+		}
+	}
 	constexpr float AdsBlendTime = 0.139f;   // the browser game's ads crossfade
 
 	// Every clip name the Blender view models use (docs/agents/vmbrief.md in the browser game).
@@ -131,6 +158,11 @@ void ULDSViewModelComponent::Equip(const FLDSWeaponRow& Row)
 	{
 		GunMesh->SetSkeletalMeshAsset(nullptr);
 		ArmsMesh->SetSkeletalMeshAsset(nullptr);
+		bMannyActive = CVarManny.GetValueOnGameThread() != 0;
+		if (MannyMesh)
+		{
+			MannyMesh->SetVisibility(false, true);
+		}
 		return;
 	}
 
@@ -161,6 +193,20 @@ void ULDSViewModelComponent::Equip(const FLDSWeaponRow& Row)
 	ArmsMesh->SetSkeletalMeshAsset(Arms);
 	GunMesh->SetAnimInstanceClass(ULDSViewModelAnimInstance::StaticClass());
 	ArmsMesh->SetLeaderPoseComponent(GunMesh, true);
+	bMannyActive = CVarManny.GetValueOnGameThread() != 0;
+	if (bMannyActive)
+	{
+		ArmsMesh->SetSkeletalMeshAsset(nullptr);   // Epic's arms replace the browser rig's
+		SetupManny(Row);
+	}
+	else
+	{
+		GunMesh->SetComponentTickEnabled(true);
+		if (MannyMesh)
+		{
+			MannyMesh->SetVisibility(false, true);
+		}
+	}
 	if (ULDSViewModelAnimInstance* Anim = GetAnim())
 	{
 		Anim->ResetLayers();
@@ -185,6 +231,10 @@ void ULDSViewModelComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 
 	const FLDSWeaponRow& Row = Weapons->GetCurrentRow();
 	const FName Key = Weapons->GetCurrentWeapon().Key;
+	if ((CVarManny.GetValueOnGameThread() != 0) != bMannyActive)
+	{
+		CurrentViewModel = TEXT("__reequip");
+	}
 	if (Row.ViewModel != CurrentViewModel)
 	{
 		Equip(Row);
@@ -198,6 +248,7 @@ void ULDSViewModelComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			if (Clip(TEXT("draw")))
 			{
 				OpenUntil = GetWorld()->GetTimeSeconds() + Clip(TEXT("draw"))->GetPlayLength();
+				MannyPlayOnce(TEXT("equip"), Clip(TEXT("draw"))->GetPlayLength());
 			}
 		}
 	}
@@ -208,6 +259,10 @@ void ULDSViewModelComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	const bool bHide = bScoped && ScopeAlpha >= 0.5f;
 	GunMesh->SetVisibility(!bHide, true);
 	ArmsMesh->SetVisibility(!bHide, true);
+	if (MannyMesh)
+	{
+		MannyMesh->SetVisibility(!bHide && bMannyActive, true);
+	}
 	if (APlayerController* PC = Cast<APlayerController>(Pawn->GetController()))
 	{
 		if (!PC->MyHUD || !PC->MyHUD->IsA<ALDSScopeHUD>())
@@ -230,6 +285,10 @@ void ULDSViewModelComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	UpdateBasePose();
 	UpdateFraming(DeltaTime);
 	UpdateGrip(DeltaTime);
+	if (bMannyActive)
+	{
+		UpdateManny(DeltaTime, HipBlend);
+	}
 
 	if (CVarDump.GetValueOnGameThread() != 0)
 	{
@@ -266,6 +325,7 @@ void ULDSViewModelComponent::UpdateFraming(float DeltaTime)
 	const bool bAiming = Weapons->IsAiming() && !Weapons->GetCurrentRow().IsMelee();
 	AdsAlpha = FMath::FInterpConstantTo(AdsAlpha, bAiming ? 1.f : 0.f, DeltaTime, 1.f / AdsBlendTime);
 	const float Hip = FMath::InterpEaseInOut(0.f, 1.f, 1.f - AdsAlpha, 2.f);
+	HipBlend = Hip;
 
 	// The rigs look down -Y; the base 90 degree yaw turns them to the camera's +X. The hip pose is applied on top,
 	// in camera space, and fades out while aiming so the sights stay on the camera axis.
@@ -328,6 +388,13 @@ void ULDSViewModelComponent::UpdateGrip(float DeltaTime)
 	}
 
 	const FLDSWeaponRow& Row = Weapons->GetCurrentRow();
+	if (bMannyActive)
+	{
+		// the browser rig's own fingers and support-hand IK are not drawn; Manny's hands follow its animated hands
+		Anim->GripWeight = 0.f;
+		Anim->SupportWeight = 0.f;
+		return;
+	}
 	FString Force = CVarGripForce.GetValueOnGameThread();
 	FName Family = Force.IsEmpty() ? Row.GripFamily : FName(*Force);
 	if (Family == TEXT("none"))
@@ -434,6 +501,7 @@ void ULDSViewModelComponent::HandleReloadStarted(bool bEmpty, float Duration)
 		CycleAt = 0.0;
 		UAnimSequence* Reload = bEmpty && Clip(TEXT("reload_empty")) ? Clip(TEXT("reload_empty")) : Clip(TEXT("reload"));
 		Anim->PlayOnce(Reload, Duration);
+		MannyPlayOnce(TEXT("reload"), Duration);
 	}
 }
 
@@ -457,4 +525,211 @@ bool ULDSViewModelComponent::GetGunSocketTransform(FName Socket, FTransform& Out
 	}
 	OutTransform = GunMesh->GetSocketTransform(Socket);
 	return true;
+}
+
+
+// ------------------------------------------------------------------------------------------ Epic's mannequin arms
+
+ULDSMannyAnimInstance* ULDSViewModelComponent::GetMannyAnim() const
+{
+	return MannyMesh ? Cast<ULDSMannyAnimInstance>(MannyMesh->GetAnimInstance()) : nullptr;
+}
+
+void ULDSViewModelComponent::MannyPlayOnce(FName Name, float Duration)
+{
+	if (!bMannyActive)
+	{
+		return;
+	}
+	if (ULDSMannyAnimInstance* Anim = GetMannyAnim())
+	{
+		if (const TObjectPtr<UAnimSequence>* Found = MannyClips.Find(Name))
+		{
+			Anim->PlayOnce(Found->Get(), Duration, 0.15f);
+		}
+	}
+}
+
+void ULDSViewModelComponent::SetupManny(const FLDSWeaponRow& Row)
+{
+	if (!MannyAsset)
+	{
+		MannyAsset = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
+	}
+	if (!MannyAsset)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("LDSViewModel: Manny mesh missing, falling back to the browser arms"));
+		bMannyActive = false;
+		return;
+	}
+	if (!MannyMesh)
+	{
+		USceneComponent* Parent = GetAttachParent() ? GetAttachParent() : this;
+		MannyMesh = MakeMesh(Parent, TEXT("ViewModelManny"));
+		MannyMesh->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+	}
+	MannyMesh->SetSkeletalMeshAsset(MannyAsset);
+	MannyMesh->SetAnimInstanceClass(ULDSMannyAnimInstance::StaticClass());
+	MannyMesh->SetVisibility(true, true);
+	if (CVarMannyMaterial.GetValueOnGameThread() != 0)
+	{
+		// one material for every section: linen sleeves to the wrist, bare skin hands (tools/unreal/build_vm_arm_materials.py)
+		if (UMaterialInterface* Arm = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Characters/Mannequins/Materials/VmArms/M_VmArm.M_VmArm")))
+		{
+			for (int32 Slot = 0; Slot < MannyMesh->GetNumMaterials(); ++Slot)
+			{
+				MannyMesh->SetMaterial(Slot, Arm);
+			}
+		}
+	}
+	// both meshes are posed by hand, in order, each frame: the gun first, then Manny's hands onto it
+	MannyMesh->SetComponentTickEnabled(false);
+	GunMesh->SetComponentTickEnabled(false);
+	if (CVarMannyHide.GetValueOnGameThread() != 0)
+	{
+		for (const TCHAR* Bone : { TEXT("neck_01"), TEXT("thigh_l"), TEXT("thigh_r") })
+		{
+			MannyMesh->HideBoneByName(FName(Bone), PBO_None);
+		}
+	}
+
+	// Epic's clips: the idle hold supplies the fingers and elbows (the hands themselves follow the gun)
+	bMannyPistol = Row.GripFamily == TEXT("pistol");
+	const TCHAR* Set = bMannyPistol ? TEXT("Pistol") : TEXT("Rifle");
+	const TCHAR* Prefix = bMannyPistol ? TEXT("Pistol") : TEXT("Rifle");
+	MannyClips.Reset();
+	auto Epic = [&](const FString& Asset) -> UAnimSequence*
+	{
+		return LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("/Game/Characters/Mannequins/Anims/%s/%s.%s"), Set, *Asset, *Asset));
+	};
+	MannyClips.Add(TEXT("idle"), Epic(FString::Printf(TEXT("MF_%s_Idle_ADS"), Prefix)));
+	MannyClips.Add(TEXT("equip"), Epic(FString::Printf(TEXT("MM_%s_Equip"), Prefix)));
+	MannyClips.Add(TEXT("reload"), Epic(FString::Printf(TEXT("MM_%s_Reload"), Prefix)));
+	MannyClips.Add(TEXT("dry"), Epic(FString::Printf(TEXT("MM_%s_DryFire"), Prefix)));
+
+	// palm frames: the middle of the palm, fingers along X, knuckle line along Y, in the hand bone's own space
+	auto MakePalm = [](const FReferenceSkeleton& Ref, const TCHAR* Side) -> FPalm
+	{
+		FPalm Out;
+		auto Find = [&](const TCHAR* Name) { return Ref.FindBoneIndex(FName(*FString::Printf(TEXT("%s_%s"), Name, Side))); };
+		const int32 Hand = Find(TEXT("hand")), IndexK = Find(TEXT("index_01")), PinkyK = Find(TEXT("pinky_01")), MiddleK = Find(TEXT("middle_01"));
+		if (Hand == INDEX_NONE || IndexK == INDEX_NONE || PinkyK == INDEX_NONE || MiddleK == INDEX_NONE)
+		{
+			return Out;
+		}
+		auto Comp = [&](int32 Bone) { return FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, Bone); };
+		const FTransform H = Comp(Hand);
+		const FVector Wrist = H.GetLocation(), Mid = Comp(MiddleK).GetLocation();
+		const FVector Fwd = (Mid - Wrist).GetSafeNormal();
+		FVector Across = Comp(IndexK).GetLocation() - Comp(PinkyK).GetLocation();
+		Across = (Across - Fwd * FVector::DotProduct(Across, Fwd)).GetSafeNormal();
+		const FQuat Frame = FRotationMatrix::MakeFromXY(Fwd, Across).ToQuat();
+		Out.Location = H.GetRotation().UnrotateVector(Wrist + (Mid - Wrist) * 0.5f - Wrist);
+		Out.Rotation = H.GetRotation().Inverse() * Frame;
+		Out.Bone = Hand;
+		Out.bOk = true;
+		return Out;
+	};
+	const USkeletalMesh* Gun = GunMesh ? GunMesh->GetSkeletalMeshAsset() : nullptr;
+	for (int32 Hand = 0; Hand < 2; ++Hand)
+	{
+		const TCHAR* Side = Hand == 0 ? TEXT("l") : TEXT("r");
+		OldPalm[Hand] = Gun ? MakePalm(Gun->GetRefSkeleton(), Side) : FPalm();
+		MannyPalm[Hand] = MakePalm(MannyAsset->GetRefSkeleton(), Side);
+	}
+	{
+		const FReferenceSkeleton& Ref = MannyAsset->GetRefSkeleton();
+		const int32 L = Ref.FindBoneIndex(TEXT("upperarm_l")), R = Ref.FindBoneIndex(TEXT("upperarm_r"));
+		if (L != INDEX_NONE && R != INDEX_NONE)
+		{
+			MannyShoulderMesh = (FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, L).GetLocation()
+				+ FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, R).GetLocation()) * 0.5f;
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("LDSViewModel: Manny arms for %s (%s clips), old palms %d%d, manny palms %d%d"), *Row.ViewModel.ToString(), Set,
+		OldPalm[0].bOk, OldPalm[1].bOk, MannyPalm[0].bOk, MannyPalm[1].bOk);
+
+	if (ULDSMannyAnimInstance* Anim = GetMannyAnim())
+	{
+		Anim->ResetLayers();
+		Anim->PlayBase(MannyClips.FindRef(TEXT("idle")), 1.f, 0.f);
+	}
+}
+
+void ULDSViewModelComponent::UpdateManny(float DeltaTime, float Hip)
+{
+	ULDSMannyAnimInstance* MA = GetMannyAnim();
+	if (!MannyMesh || !MA || !GunMesh || !GunMesh->GetSkeletalMeshAsset())
+	{
+		return;
+	}
+	const FLDSWeaponRow& Row = Weapons->GetCurrentRow();
+
+	// the gun's clips first, so its hands are where this frame puts them
+	GunMesh->TickAnimation(DeltaTime, false);
+	GunMesh->RefreshBoneTransforms();
+
+	// Manny's shoulders sit still beside the camera (scaled about it like the gun at the hip); the hands reach for the gun
+	const float HipScale = Row.VmHipScale * CVarHipScale.GetValueOnGameThread() * Hip + (1.f - Hip);
+	const float Scale = HipScale * CVarMannyScale.GetValueOnGameThread();
+	float Sh[3];
+	ParseVec(CVarMannyShoulder.GetValueOnGameThread(), Sh, 3);
+	const FQuat MeshRot = FRotator(0.f, -90.f, 0.f).Quaternion();
+	FVector Location = FVector(Sh[0], Sh[1], Sh[2]) * HipScale - MeshRot.RotateVector(MannyShoulderMesh) * Scale;
+	FQuat Rotation = MeshRot;
+	if (CVarOrbitDist.GetValueOnGameThread() > 0.f)
+	{
+		FVector Pivot(32.f, 6.f, -14.f);
+		TArray<FString> P;
+		CVarOrbitPivot.GetValueOnGameThread().ParseIntoArrayWS(P);
+		if (P.Num() >= 3)
+		{
+			Pivot = FVector(FCString::Atof(*P[0]), FCString::Atof(*P[1]), FCString::Atof(*P[2]));
+		}
+		const FQuat Turn = FRotator(CVarOrbitPitch.GetValueOnGameThread(), CVarOrbitYaw.GetValueOnGameThread(), 0.f).Quaternion();
+		Location = FVector(CVarOrbitDist.GetValueOnGameThread(), 0.f, 0.f) + Turn.RotateVector(Location - Pivot);
+		Rotation = Turn * Rotation;
+	}
+	MannyMesh->SetRelativeLocationAndRotation(Location, Rotation);
+	MannyMesh->SetRelativeScale3D(FVector(Scale));
+	const FTransform MannyToWorld = MannyMesh->GetComponentTransform();
+
+	const bool bBusy = false;
+	MannyHandWeight = FMath::FInterpTo(MannyHandWeight, bBusy ? 0.f : CVarMannyHands.GetValueOnGameThread(), DeltaTime, 12.f);
+	for (int32 Hand = 0; Hand < 2; ++Hand)
+	{
+		FLDSMannyHand& Out = MA->Hands[Hand];
+		const FPalm& Old = OldPalm[Hand];
+		const FPalm& Man = MannyPalm[Hand];
+		if (!Old.bOk || !Man.bOk)
+		{
+			Out.Weight = 0.f;
+			continue;
+		}
+		float Cv[6];
+		ParseVec(Hand == 0 ? CVarMannyL.GetValueOnGameThread() : CVarMannyR.GetValueOnGameThread(), Cv, 6);
+		const FVector Offset = Hand == 0 ? FVector(Row.MnLX + Cv[0], Row.MnLY + Cv[1], Row.MnLZ + Cv[2]) : FVector(Row.MnRX + Cv[0], Row.MnRY + Cv[1], Row.MnRZ + Cv[2]);
+		const FRotator Turn = Hand == 0 ? FRotator(Row.MnLPitch + Cv[3], Row.MnLYaw + Cv[4], Row.MnLRoll + Cv[5]) : FRotator(Row.MnRPitch + Cv[3], Row.MnRYaw + Cv[4], Row.MnRRoll + Cv[5]);
+
+		// the browser rig's hand, then its palm frame, in the world
+		const FTransform OldHand = GunMesh->GetBoneTransform(Old.Bone);
+		const FQuat OldRot = OldHand.GetRotation();
+		FQuat FrameRot = OldRot * Old.Rotation;
+		FVector FrameLoc = OldHand.GetLocation() + OldRot.RotateVector(Old.Location * OldHand.GetScale3D());
+		FrameLoc += FrameRot.RotateVector(Offset * OldHand.GetScale3D().X);
+		FrameRot = FrameRot * Turn.Quaternion();
+		// Manny's hand bone puts his palm frame there
+		const FQuat HandRot = FrameRot * Man.Rotation.Inverse();
+		const FVector HandLoc = FrameLoc - HandRot.RotateVector(Man.Location * MannyToWorld.GetScale3D());
+		Out.Location = MannyToWorld.InverseTransformPosition(HandLoc);
+		Out.Rotation = MannyToWorld.InverseTransformRotation(HandRot);
+		Out.Weight = MannyHandWeight;
+		Out.Curl = Hand == 0 ? Row.MnLCurl + CVarMannyCurlL.GetValueOnGameThread() : Row.MnRCurl + CVarMannyCurlR.GetValueOnGameThread();
+	}
+	MA->MannyArmBulk = CVarMannyArmBulk.GetValueOnGameThread();
+	MA->MannyHandBulk = CVarMannyHandBulk.GetValueOnGameThread();
+	MA->ThumbCurlAdd = CVarMannyThumb.GetValueOnGameThread();
+
+	MannyMesh->TickAnimation(DeltaTime, false);
+	MannyMesh->RefreshBoneTransforms();
 }

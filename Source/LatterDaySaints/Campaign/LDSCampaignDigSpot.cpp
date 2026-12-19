@@ -1,6 +1,7 @@
 #include "Campaign/LDSCampaignDigSpot.h"
 
 #include "Campaign/LDSCampaignDirector.h"
+#include "Audio/LDSSound.h"
 
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -143,6 +144,17 @@ FText ALDSCampaignDigSpot::Interact(APawn* User)
 		break;
 	}
 	return FText::GetEmpty();
+}
+
+void ALDSCampaignDigSpot::OnRep_DigPct() { DigSound(-1.f); }
+
+void ALDSCampaignDigSpot::DigSound(float OldPct)
+{
+	if (DigPct < 0.f) { return; }
+	if (OldPct < 0.f || FMath::FloorToInt(DigPct * 8.f) != FMath::FloorToInt(OldPct * 8.f))
+	{
+		ULDSSound::PlayNamedAtLocation(this, TEXT("dig"), GetActorLocation(), ELDSAttenuation::World, 0.9f, FMath::FRandRange(0.9f, 1.1f));
+	}
 }
 
 void ALDSCampaignDigSpot::MarkDug()

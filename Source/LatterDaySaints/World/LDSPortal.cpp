@@ -1,4 +1,6 @@
 #include "World/LDSPortal.h"
+#include "Audio/LDSSound.h"
+#include "Components/AudioComponent.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
@@ -130,6 +132,8 @@ void ALDSPortal::OnRep_Open() { ApplyOpen(); }
 void ALDSPortal::ApplyOpen()
 {
 	Glow->SetVisibility(bOpen);
+	if (bOpen && !Hum) { Hum = ULDSSound::StartLoopAttached(Glow, TEXT("portal_hum"), ELDSAttenuation::World, 0.6f, 1.5f); }
+	else if (!bOpen && Hum) { Hum->FadeOut(1.f, 0.f); Hum = nullptr; }
 }
 
 bool ALDSPortal::WorldPortalsOpen(const UWorld* World)
@@ -196,6 +200,8 @@ bool ALDSPortal::Teleport(APawn* Pawn)
 	ALDSPortal* Dest = Partner;
 	const double T = GetWorld()->GetTimeSeconds();
 
+	ULDSSound::PlayNamedAtLocation(this, TEXT("portal_whoosh"), GetActorLocation(), ELDSAttenuation::World, 0.9f);
+	ULDSSound::PlayNamedAtLocation(Dest, TEXT("portal_whoosh"), Dest->GetActorLocation(), ELDSAttenuation::World, 0.9f, 1.1f);
 	// Come out 1.7 m in front of the partner, on the true floor.
 	FVector Out = Dest->GetActorLocation() + Dest->GetActorForwardVector().GetSafeNormal2D() * 170.f;
 	float HalfHeight = 90.f;

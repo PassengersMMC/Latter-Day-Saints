@@ -6,9 +6,15 @@ M_FX_Add    unlit additive sprite for instanced particles. Per-instance custom d
             (0 soft dot, 1 line (long axis = U), 2 four-point star, 3 ring, 4.x lick of flame with seed x). Fire, sparks, flashes, tracers, beams.
 M_FX_Alpha  the same, unlit translucent (smoke, dust, blood, debris).
 M_FX_Lit    opaque lit. Params Color, Emissive, Roughness, Metallic; custom data 0-2 multiply Color (default 1). Rockets, bolts, casings.
+M_FX_FB_Fireball / _Lick   unlit AlphaComposite (premultiplied) flipbook sprites: emission glows AND the dark soot occludes. Sheets T_FX_Fireball_8x8 / T_FX_Lick_8x8.
+M_FX_FB_Smoke / _Dust      translucent flipbook smoke lit from the sun: the sheet's normal gradient against the sprite-space sun (custom data 7-9),
+            sun colour / ambient from MPC_FX, night from MPC_Atmosphere, shaded where the sun is blocked (custom data 10), DepthFade soft edges.
+            Per-instance custom data for all four: 0-2 tint/albedo, 3 alpha, 6 frame (0..63, two frames are blended).
+            Sheets come from tools/fx/gen_flipbooks.py (tools/fx/out/*.png) and are imported to /Game/FX/Flipbooks.
 M_FX_Decal  deferred decal. Params Color, Opacity, Soft, Pow, Halo, Wobble, Seed, Roughness, NormalStrength (DBuffer colour+normal+roughness). Bullet holes, scorch, blood.
 """
 import math
+import os
 import unreal
 
 mel = unreal.MaterialEditingLibrary
@@ -256,9 +262,220 @@ def decal():
     unreal.log("[fxassets] M_FX_Decal")
 
 
-sprite("M_FX_Add", True)
-sprite("M_FX_Alpha", False)
-lit()
-decal()
+# ---------------------------------------------------------------------------------------------------------- flipbooks
+FLIP_FOLDER = FOLDER + "/Flipbooks"
+FLIP_SRC = os.path.join(unreal.Paths.project_dir(), "tools", "fx", "out")
+# how the plane mesh's UV maps onto the sprite's local axes. The code assumes texture right = local +Y and texture up = local +X;
+# (swap, flip_u, flip_v) turns the plane's own UV into that. Set from the plane UV dump logged below.
+PLANE_ORIENT = (True, False, True)
+
+
+def import_flipbook(name, srgb):
+    src = os.path.join(FLIP_SRC, name + ".png")
+    path = f"{FLIP_FOLDER}/{name}"
+    if os.path.exists(src):
+        if not assets.does_directory_exist(FLIP_FOLDER):
+            assets.make_directory(FLIP_FOLDER)
+        task = unreal.AssetImportTask()
+        task.set_editor_property("filename", src)
+        task.set_editor_property("destination_path", FLIP_FOLDER)
+        task.set_editor_property("destination_name", name)
+        task.set_editor_property("replace_existing", True)
+        task.set_editor_property("replace_existing_settings", True)
+        task.set_editor_property("automated", True)
+        task.set_editor_property("save", True)
+        tools.import_asset_tasks([task])
+    else:
+        unreal.log_warning(f"[fxassets] {src} missing: run python tools/fx/gen_flipbooks.py")
+    tex = assets.load_asset(path)
+    if tex is None:
+        return None
+    tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+    tex.set_editor_property("srgb", srgb)
+    tex.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_EFFECTS)
+    tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_FROM_TEXTURE_GROUP)
+    tex.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
+    tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
+    tex.set_editor_property("never_stream", True)
+    tex.set_editor_property("filter", unreal.TextureFilter.TF_DEFAULT)
+    assets.save_loaded_asset(tex)
+    unreal.log(f"[fxassets] texture {path}")
+    return tex
+
+
+def build_mpc():
+    path = FOLDER + "/MPC_FX"
+    mpc = assets.load_asset(path) if assets.does_asset_exist(path) else tools.create_asset("MPC_FX", FOLDER, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+    vc = []
+    for n, v in (("SunColor", (1.0, 0.93, 0.82, 1)), ("AmbColor", (0.30, 0.37, 0.48, 1))):
+        p = unreal.CollectionVectorParameter()
+        p.set_editor_property("parameter_name", n)
+        p.set_editor_property("default_value", unreal.LinearColor(*v))
+        vc.append(p)
+    mpc.set_editor_property("vector_parameters", vc)
+    assets.save_loaded_asset(mpc)
+    return mpc
+
+
+class FG(G):
+    def mask(self, a, chans):
+        e = self.n(unreal.MaterialExpressionComponentMask, -600)
+        for k in "rgba":
+            e.set_editor_property(k, k in chans)
+        mel.connect_material_expressions(a, "", e, "")
+        return e
+
+    def floor(self, a):
+        return self.un(unreal.MaterialExpressionFloor, a)
+
+    def frac(self, a):
+        return self.un(unreal.MaterialExpressionFrac, a)
+
+    def mn(self, a, b):
+        return self.bin(unreal.MaterialExpressionMin, a, b)
+
+    def fmod(self, a, b):
+        return self.bin(unreal.MaterialExpressionFmod, a, b)
+
+    def app(self, a, b):
+        return self.bin(unreal.MaterialExpressionAppendVector, a, b, "A", "B")
+
+    def lerp(self, a, b, w, a_out="", b_out=""):
+        e = self.n(unreal.MaterialExpressionLinearInterpolate, -600)
+        mel.connect_material_expressions(a, a_out, e, "A")
+        mel.connect_material_expressions(b, b_out, e, "B")
+        mel.connect_material_expressions(w, "", e, "Alpha")
+        return e
+
+    def sqrt(self, a):
+        return self.un(unreal.MaterialExpressionSquareRoot, a)
+
+    def cp(self, mpc, name):
+        e = self.n(unreal.MaterialExpressionCollectionParameter)
+        e.set_editor_property("collection", mpc)
+        e.set_editor_property("parameter_name", name)
+        return e
+
+    def tex(self, texture, uv, srgb):
+        e = self.n(unreal.MaterialExpressionTextureSample, -400)
+        e.set_editor_property("texture", texture)
+        e.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR if srgb else unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        mel.connect_material_expressions(uv, "", e, "Coordinates")
+        return e
+
+    def depth_fade(self, dist):
+        e = self.n(unreal.MaterialExpressionDepthFade, -500)
+        mel.connect_material_expressions(dist, "", e, "FadeDistance")
+        return e
+
+
+def flip_samples(g, texture, srgb):
+    """Two samples of the sheet (the frame and the next one) and the blend weight, from per-instance custom data 6."""
+    swap, fu, fv = PLANE_ORIENT
+    uv = g.n(unreal.MaterialExpressionTextureCoordinate)
+    u, v = g.mask(uv, "r"), g.mask(uv, "g")
+    if swap:
+        u, v = v, u
+    if fu:
+        u = g.inv(u)
+    if fv:
+        v = g.inv(v)
+    uvo = g.app(u, v)
+    frame = g.sat(g.mul(g.cd(6, 0.0), g.c(1.0 / 63.0)))   # 0..1 ...
+    frame = g.mul(frame, g.c(63.0))                          # ... clamped back to 0..63
+    f0 = g.floor(frame)
+    w = g.sub(frame, f0)
+    f1 = g.mn(g.add(f0, g.c(1.0)), g.c(63.0))
+
+    def cell(f):
+        col = g.fmod(f, g.c(8.0))
+        row = g.floor(g.mul(g.sub(f, col), g.c(0.125)))
+        return g.mul(g.add(uvo, g.app(col, row)), g.c(0.125))
+
+    return g.tex(texture, cell(f0), srgb), g.tex(texture, cell(f1), srgb), w
+
+
+def flip_fire(name, texture, fade_dist):
+    mat = new_mat(name, unreal.MaterialShadingModel.MSM_UNLIT, unreal.BlendMode.BLEND_ALPHA_COMPOSITE)
+    g = FG(mat)
+    t0, t1, w = flip_samples(g, texture, True)
+    rgb = g.lerp(t0, t1, w, "RGB", "RGB")
+    a = g.lerp(t0, t1, w, "A", "A")
+    r, gg, b = g.cd(0, 1.0), g.cd(1, 1.0), g.cd(2, 1.0)
+    tint = g.app(g.app(r, gg), b)
+    fade = g.mul(g.cd(3, 1.0), g.depth_fade(g.sp("FadeDistance", fade_dist)))
+    mel.connect_material_property(g.mul(g.mul(rgb, tint), fade), "", P.MP_EMISSIVE_COLOR)
+    mel.connect_material_property(g.sat(g.mul(a, fade)), "", P.MP_OPACITY)
+    mel.recompile_material(mat)
+    assets.save_loaded_asset(mat)
+    unreal.log(f"[fxassets] {name}")
+
+
+def flip_smoke(name, texture, mpc, fade_dist):
+    mat = new_mat(name, unreal.MaterialShadingModel.MSM_UNLIT, unreal.BlendMode.BLEND_TRANSLUCENT)
+    g = FG(mat)
+    t0, t1, w = flip_samples(g, texture, False)
+    s = g.lerp(t0, t1, w, "RGB", "RGB")
+    a = g.lerp(t0, t1, w, "A", "A")
+    nx = g.sub(g.mul(g.mask(s, "r"), g.c(2.0)), g.c(1.0))
+    ny = g.sub(g.mul(g.mask(s, "g"), g.c(2.0)), g.c(1.0))
+    thick = g.mask(s, "b")
+    nz = g.sqrt(g.sat(g.sub(g.sub(g.c(1.0), g.mul(nx, nx)), g.mul(ny, ny))))
+    ndl = g.add(g.add(g.mul(nx, g.cd(7, 0.0)), g.mul(ny, g.cd(8, 0.0))), g.mul(nz, g.cd(9, 1.0)))
+    wrap = g.sat(g.mul(g.add(ndl, g.c(0.35)), g.c(0.74)))
+    sun = g.mul(g.mul(g.mask(g.cp(mpc, "SunColor"), "rgb"), g.mul(wrap, g.cd(10, 1.0))), g.sp("SunGain", 1.1))
+    amb = g.mul(g.mask(g.cp(mpc, "AmbColor"), "rgb"), g.add(g.c(0.7), g.mul(g.add(g.mul(ny, g.c(0.5)), g.c(0.5)), g.c(0.3))))
+    light = g.mul(g.add(sun, amb), g.sub(g.c(1.0), g.mul(thick, g.c(0.45))))
+    atmos = assets.load_asset("/Game/Atmosphere/MPC_Atmosphere")
+    night = g.cp(atmos, "Night") if atmos else g.c(0.0)
+    dim = g.sub(g.c(1.0), g.mul(night, g.c(0.88)))
+    r, gg, b = g.cd(0, 1.0), g.cd(1, 1.0), g.cd(2, 1.0)
+    tint = g.app(g.app(r, gg), b)
+    fade = g.mul(g.cd(3, 1.0), g.depth_fade(g.sp("FadeDistance", fade_dist)))
+    mel.connect_material_property(g.mul(g.mul(tint, light), dim), "", P.MP_EMISSIVE_COLOR)
+    mel.connect_material_property(g.sat(g.mul(a, fade)), "", P.MP_OPACITY)
+    mel.recompile_material(mat)
+    assets.save_loaded_asset(mat)
+    unreal.log(f"[fxassets] {name}")
+
+
+def dump_plane_uv():
+    """Logs the plane mesh's vertex positions with their UVs (for PLANE_ORIENT)."""
+    try:
+        pl = assets.load_asset("/Engine/BasicShapes/Plane")
+        desc = pl.get_static_mesh_description(0) if hasattr(pl, "get_static_mesh_description") else None
+        if desc is None:
+            desc = unreal.StaticMeshDescription()
+            unreal.StaticMeshEditorSubsystem  # noqa
+        n = desc.get_vertex_instance_count()
+        for i in range(n):
+            vi = unreal.VertexInstanceID(i)
+            vid = desc.get_vertex_instance_vertex(vi)
+            unreal.log(f"[fxassets] plane vertex {i}: pos {desc.get_vertex_position(vid)} uv {desc.get_vertex_instance_uv(vi, 0)}")
+    except Exception as e:   # noqa
+        unreal.log_warning(f"[fxassets] plane uv dump failed: {e}")
+
+
+dump_plane_uv()
+mpc_fx = build_mpc()
+tex_fire = import_flipbook("T_FX_Fireball_8x8", True)
+tex_lick = import_flipbook("T_FX_Lick_8x8", True)
+tex_smoke = import_flipbook("T_FX_Smoke_8x8", False)
+tex_dust = import_flipbook("T_FX_Dust_8x8", False)
+if tex_fire:
+    flip_fire("M_FX_FB_Fireball", tex_fire, 90.0)
+if tex_lick:
+    flip_fire("M_FX_FB_Lick", tex_lick, 40.0)
+if tex_smoke:
+    flip_smoke("M_FX_FB_Smoke", tex_smoke, mpc_fx, 90.0)
+if tex_dust:
+    flip_smoke("M_FX_FB_Dust", tex_dust, mpc_fx, 60.0)
+
+
+if not os.environ.get("LDS_FX_FLIPBOOKS_ONLY"):
+    sprite("M_FX_Add", True)
+    sprite("M_FX_Alpha", False)
+    lit()
+    decal()
 unreal.log("[fxassets] done")
 unreal.SystemLibrary.quit_editor()

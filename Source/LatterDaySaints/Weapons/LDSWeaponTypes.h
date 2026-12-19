@@ -104,6 +104,24 @@ struct LATTERDAYSAINTS_API FLDSWeaponRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) float SupYaw = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) float SupRoll = 0.f;
 
+	// Epic's mannequin arms (lds.vm.Manny): where each palm sits on the gun, added to the place the browser rig's hand
+	// puts it. Offsets are in the palm's own frame: x along the fingers, y across the knuckles, z out of the palm (cm);
+	// pitch, yaw, roll in degrees about those axes. Curl is extra finger wrap in degrees (negative opens the hand).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnRX = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnRY = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnRZ = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnRPitch = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnRYaw = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnRRoll = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnRCurl = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnLX = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnLY = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnLZ = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnLPitch = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnLYaw = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnLRoll = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnLCurl = 0.f;
+
 	bool IsMelee() const { return Kind == TEXT("melee"); }
 	bool IsProjectile() const { return Kind == TEXT("rocket") || Kind == TEXT("nade"); }
 };

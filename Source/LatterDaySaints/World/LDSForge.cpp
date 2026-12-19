@@ -1,4 +1,5 @@
 #include "World/LDSForge.h"
+#include "Audio/LDSSound.h"
 
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -124,10 +125,11 @@ FText ALDSForge::Interact(APawn* User)
 	const int32 Cost = ULDSShopComponent::ForgeCost(Shop->GetForgeLevel(Key));
 	if (!Spend(User, Cost))
 	{
-		return Deny(TEXT("Not enough points"));
+		return Deny(FString::Printf(TEXT("Not enough points  ·  %s to forge it"), *Points(Cost)));
 	}
 	const int32 Level = Shop->ForgeWeapon(Key);
 	ResultSound = TEXT("perk");
+	ULDSSound::PlayNamedAtLocation(this, TEXT("forge_hammer"), GetActorLocation() + FVector(0.f, 0.f, 90.f), ELDSAttenuation::World);
 	const FLDSWeaponRow& Row = Wpn->GetCurrentRow();
 	const FString Name = Row.DisplayName.ToString().ToLower();
 	const bool bMelee = Row.Kind == TEXT("melee");

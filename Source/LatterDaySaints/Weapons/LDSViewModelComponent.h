@@ -7,6 +7,8 @@
 class UAnimSequence;
 class USkeletalMeshComponent;
 class ULDSViewModelAnimInstance;
+class ULDSMannyAnimInstance;
+class USkeletalMesh;
 class ULDSWeaponComponent;
 struct FLDSWeaponRow;
 struct FLDSGripTable;
@@ -62,6 +64,13 @@ private:
 	void UpdateFraming(float DeltaTime);
 	void UpdateGrip(float DeltaTime);
 
+	// ---- Epic's mannequin as the arms (lds.vm.Manny). The gun and its clips are unchanged; Manny's hands follow the
+	// old rig's animated hands (mapped palm to palm) and the elbows are solved by two-bone IK. See LDSViewModelManny.h.
+	void SetupManny(const FLDSWeaponRow& Row);
+	void UpdateManny(float DeltaTime, float Hip);
+	ULDSMannyAnimInstance* GetMannyAnim() const;
+	void MannyPlayOnce(FName Name, float Duration);
+
 	UFUNCTION()
 	void HandleFired(FName WeaponKey, bool bEmptied);
 	UFUNCTION()
@@ -75,6 +84,21 @@ private:
 	TObjectPtr<ULDSWeaponComponent> Weapons;
 	UPROPERTY(Transient)
 	TMap<FName, TObjectPtr<UAnimSequence>> Clips;
+	UPROPERTY(Transient)
+	TObjectPtr<USkeletalMeshComponent> MannyMesh;
+	UPROPERTY(Transient)
+	TObjectPtr<USkeletalMesh> MannyAsset;
+	UPROPERTY(Transient)
+	TMap<FName, TObjectPtr<UAnimSequence>> MannyClips;
+	bool bMannyActive = false;
+	bool bMannyPistol = false;
+	/** A palm frame in a hand bone's own space: where the middle of the palm is and which way the fingers and knuckle line run. */
+	struct FPalm { FVector Location = FVector::ZeroVector; FQuat Rotation = FQuat::Identity; int32 Bone = INDEX_NONE; bool bOk = false; };
+	FPalm OldPalm[2];     // the browser rig's hands (0 left, 1 right), in the gun mesh's bone space
+	FPalm MannyPalm[2];   // Epic's, in the Manny mesh's bone space
+	float MannyHandWeight = 0.f;
+	FVector MannyShoulderMesh = FVector(0.f, -2.6f, 143.6f);   // middle of Manny's shoulders in his mesh space
+	float HipBlend = 1.f;
 
 	ULDSViewModelAnimInstance* GetAnim() const;
 

@@ -72,7 +72,6 @@ void ULDSAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallbac
 		}
 		ULDSShopComponent* Shop = ShopOf(GetOwningActor());
 		const float Final = Raw * GetDamageTakenMultiplier() * (Shop ? Shop->GetDamageTakenMultiplier() : 1.f);
-		if (Shop) { UE_LOG(LogTemp, Log, TEXT("LDSTMP: player damage raw %.1f final %.1f hp %.1f"), Raw, Final, GetHealth()); } // TMPLOG
 		SetHealth(FMath::Clamp(GetHealth() - Final, 0.f, GetMaxHealth()));
 
 		if (GetHealth() <= 0.f && Shop && Shop->ConsumeSecondLife())

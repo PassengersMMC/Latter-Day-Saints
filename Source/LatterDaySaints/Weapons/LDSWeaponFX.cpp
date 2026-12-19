@@ -8,6 +8,11 @@
 #include "Components/DecalComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Engine/DirectionalLight.h"
+#include "EngineUtils.h"
+#include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialParameterCollection.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -24,13 +29,14 @@ DEFINE_LOG_CATEGORY_STATIC(LogLDSFX, Log, All);
 
 namespace LDSWFXPriv
 {
-	constexpr int32 AddCap = 420;
-	constexpr int32 AlphaCap = 260;
+	// Sprite budget: 420 additive-ish (procedural 276 + fireball 24 + lick 120) and 260 translucent (procedural 120 + smoke 100 + dust 40).
+	constexpr int32 LayerCaps[] = { 276, 120, 24, 120, 100, 40 };
 	constexpr int32 CasingCap = 24;
 	constexpr int32 LightCap = 8;
 	constexpr int32 DecalCap = 40;
 	constexpr int32 FireCap = 5;
-	constexpr int32 NumCustom = 6;
+	constexpr int32 NumCustom = 11;      // 0-2 colour, 3 alpha, 4 hardness, 5 shape / sheet, 6 frame, 7-9 sun in sprite space, 10 sun visibility
+	constexpr int32 NumMuzzleCustom = 6;
 
 	TAutoConsoleVariable<float> CVarFxQuality(TEXT("lds.fx.Quality"), 1.f,
 		TEXT("Scales the optional weapon effect particle counts (0.5 = half). Hard caps still apply."));
@@ -134,7 +140,7 @@ void ULDSMuzzleFlash::EnsureParts()
 		Quads = NewObject<UInstancedStaticMeshComponent>(Owner, TEXT("MuzzleFlashQuads"));
 		Quads->SetStaticMesh(Plane);
 		Quads->SetMaterial(0, Mat);
-		Quads->SetNumCustomDataFloats(NumCustom);
+		Quads->SetNumCustomDataFloats(NumMuzzleCustom);
 		Quads->SetMobility(EComponentMobility::Movable);
 		Quads->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Quads->SetCastShadow(false);
@@ -307,7 +313,7 @@ void ULDSWeaponFX::Deinitialize()
 	Super::Deinitialize();
 }
 
-void ULDSWeaponFX::MakeLayer(FLayer& L, UMaterialInterface* Mat, int32 Count, bool bFirstPersonCull)
+void ULDSWeaponFX::MakeLayer(FLayer& L, UMaterialInterface* Mat, int32 Count, int32 SortPriority)
 {
 	UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
 	UInstancedStaticMeshComponent* Ism = NewObject<UInstancedStaticMeshComponent>(Holder);
@@ -328,6 +334,7 @@ void ULDSWeaponFX::MakeLayer(FLayer& L, UMaterialInterface* Mat, int32 Count, bo
 	TArray<FTransform> Init;
 	Init.Init(Hidden(FVector::ZeroVector), Count);
 	Ism->AddInstances(Init, false, true);
+	Ism->SetTranslucentSortPriority(SortPriority);
 	L.Ism = Ism;
 	L.Pool.SetNum(Count);
 	L.Xf = Init;
@@ -346,6 +353,7 @@ void ULDSWeaponFX::EnsureReady()
 	{
 		return;
 	}
+	FxMpc = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/FX/MPC_FX.MPC_FX"));
 	AddMat = LoadMat(TEXT("/Game/FX/M_FX_Add.M_FX_Add"));
 	AlphaMat = LoadMat(TEXT("/Game/FX/M_FX_Alpha.M_FX_Alpha"));
 	LitMat = LoadMat(TEXT("/Game/FX/M_FX_Lit.M_FX_Lit"));
@@ -369,9 +377,23 @@ void ULDSWeaponFX::EnsureReady()
 	Root->RegisterComponent();
 	Holder->SetActorEnableCollision(false);
 
-	MakeLayer(AddLayer, AddMat, AddCap, false);
-	MakeLayer(AlphaLayer, AlphaMat, AlphaCap, false);
-	AlphaLayer.Ism->SetTranslucentSortPriority(1);
+	// draw order (translucent sort priority): smoke and dust at the back, then procedural translucent, then fire on top
+	MakeLayer(Layers[LayerAdd], AddMat, LayerCaps[LayerAdd], 4);
+	MakeLayer(Layers[LayerAlpha], AlphaMat, LayerCaps[LayerAlpha], 2);
+	static const TCHAR* FlipPaths[LDSFlip::Count] = { TEXT("/Game/FX/M_FX_FB_Fireball.M_FX_FB_Fireball"), TEXT("/Game/FX/M_FX_FB_Lick.M_FX_FB_Lick"),
+		TEXT("/Game/FX/M_FX_FB_Smoke.M_FX_FB_Smoke"), TEXT("/Game/FX/M_FX_FB_Dust.M_FX_FB_Dust") };
+	static const int32 FlipSort[LDSFlip::Count] = { 5, 5, 0, 1 };
+	for (int32 i = 0; i < LDSFlip::Count; ++i)
+	{
+		if (UMaterialInterface* FM = LoadMat(FlipPaths[i]))
+		{
+			MakeLayer(Layers[LayerFireball + i], FM, LayerCaps[LayerFireball + i], FlipSort[i]);
+		}
+		else
+		{
+			UE_LOG(LogLDSFX, Warning, TEXT("Flipbook material %s missing: that effect falls back to the procedural sprite"), FlipPaths[i]);
+		}
+	}
 
 	// casings: a cylinder per brass or shell, tinted by custom data
 	if (LitMat)
@@ -435,7 +457,7 @@ void ULDSWeaponFX::EnsureReady()
 	}
 	Fires.SetNum(FireCap);
 	UE_LOG(LogLDSFX, Log, TEXT("Weapon FX ready: %d additive, %d translucent sprites, %d casings, %d lights, %d decals"),
-		AddCap, AlphaCap, Casings.Num(), Lights.Num(), Decals.Num());
+		LayerCaps[LayerAdd] + LayerCaps[LayerFireball] + LayerCaps[LayerLick], LayerCaps[LayerAlpha] + LayerCaps[LayerSmoke] + LayerCaps[LayerDust], Casings.Num(), Lights.Num(), Decals.Num());
 }
 
 FVector ULDSWeaponFX::CameraLocation() const
@@ -463,14 +485,33 @@ void ULDSWeaponFX::Emit(const FLDSEmit& P)
 	{
 		return;
 	}
-	FLayer& L = P.bAdd ? AddLayer : AlphaLayer;
+	int32 Li = P.bAdd ? LayerAdd : LayerAlpha;
+	const bool bFlip = P.Flip > 0 && P.Flip <= LDSFlip::Count && Layers[LayerFireball + P.Flip - 1].Ism;
+	if (bFlip)
+	{
+		Li = LayerFireball + P.Flip - 1;
+	}
+	FLayer& L = Layers[Li];
 	FParticle& Slot = L.Pool[L.Cursor];
 	L.Cursor = (L.Cursor + 1) % L.Pool.Num();
 	Slot.E = P;
-	Slot.Age = 0.f;
+	if (!bFlip)
+	{
+		Slot.E.Flip = 0;
+		if (P.Flip == LDSFlip::Lick) { Slot.E.Shape = LickShape(); }
+	}
+	Slot.Age = -FMath::Max(0.f, P.Delay);
 	Slot.bAlive = true;
 	Slot.Roll = Rf() * UE_TWO_PI;
 	Slot.Phase = Rf() * 100.f;
+	Slot.Mirror = Rf() < 0.5f ? 1.f : -1.f;
+	Slot.SunVis = 1.f;
+	if (bFlip && (P.Flip == LDSFlip::Smoke || P.Flip == LDSFlip::Dust))
+	{
+		// shade the puff when something stands between it and the sun (woods, a wall): one trace per puff
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(LDSFXSun), false);
+		Slot.SunVis = bSunUp && !GetWorld()->LineTraceTestByChannel(P.Pos + SunDir * 25.f, P.Pos + SunDir * 3500.f, ECC_Visibility, Q) ? 1.f : 0.f;
+	}
 }
 
 void ULDSWeaponFX::Streak(const FVector& A, const FVector& B, float Life, float Width, float Length, const FLinearColor& Tint, float Intensity, bool bTravel)
@@ -517,17 +558,58 @@ void ULDSWeaponFX::Tick(float DeltaTime)
 	const FVector Cam = CameraLocation();
 	LastCam = Cam;
 	Quality = FMath::Clamp(CVarFxQuality.GetValueOnGameThread(), 0.1f, 1.5f);
+	UpdateSun();
 	TickFires(Dt);
 	if (HoldUntil > GetWorld()->GetTimeSeconds() && GetWorld()->GetTimeSeconds() >= HoldNext)
 	{
 		HoldNext = GetWorld()->GetTimeSeconds() + 0.05;
 		FlameStream(HoldMuzzle, HoldDir, 900.f, false, false, HoldMuzzle + HoldDir * 900.f, FVector::UpVector);
 	}
-	TickLayer(AddLayer, Dt, Cam);
-	TickLayer(AlphaLayer, Dt, Cam);
+	for (FLayer& L : Layers)
+	{
+		if (L.Ism)
+		{
+			TickLayer(L, Dt, Cam);
+		}
+	}
 	TickCasings(Dt);
 	TickLights(Dt);
 	TickDecals();
+}
+
+void ULDSWeaponFX::UpdateSun()
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now < NextSunCheck)
+	{
+		return;
+	}
+	NextSunCheck = Now + 0.4;
+	FLinearColor Col = FLinearColor::Black;
+	bool bFound = false;
+	for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
+	{
+		UDirectionalLightComponent* L = Cast<UDirectionalLightComponent>(It->GetLightComponent());
+		if (!L || !L->IsVisible() || L->Intensity < 0.01f || (L->IsUsedAsAtmosphereSunLight() && L->GetAtmosphereSunLightIndex() != 0))
+		{
+			continue;
+		}
+		const FVector Dir = -L->GetComponentRotation().Vector();
+		if (!bFound || L->IsUsedAsAtmosphereSunLight())
+		{
+			SunDir = Dir.GetSafeNormal();
+			const FLinearColor LC = L->GetLightColor();
+			const float Mx = FMath::Max3(LC.R, LC.G, LC.B);
+			Col = Mx > 0.001f ? FLinearColor(LC.R / Mx, LC.G / Mx, LC.B / Mx) : FLinearColor::White;
+			bFound = true;
+		}
+	}
+	bSunUp = bFound && SunDir.Z > -0.05f;
+	if (FxMpc)
+	{
+		const float Up = bSunUp ? FMath::Clamp(SunDir.Z * 6.f + 0.25f, 0.f, 1.f) : 0.f;   // dims toward the horizon
+		UKismetMaterialLibrary::SetVectorParameterValue(this, FxMpc, TEXT("SunColor"), FLinearColor(Col.R * Up, Col.G * Up, Col.B * Up, 1.f));
+	}
 }
 
 void ULDSWeaponFX::TickLayer(FLayer& L, float Dt, FVector Cam)
@@ -588,7 +670,13 @@ void ULDSWeaponFX::TickLayer(FLayer& L, float Dt, FVector Cam)
 		}
 		// a sprite right at the eye is a screen-filling blob: fade it in over the first metre
 		const float NearFade = E.Normal.IsNearlyZero() ? FMath::Clamp((FVector::Dist(E.Pos, Cam) - 30.f) / 90.f, 0.f, 1.f) : 1.f;
-		const float A = E.Alpha * NearFade * (E.bAdd ? 1.f - K * K : (1.f - K) * FMath::Min(1.f, K * 8.f + 0.4f));
+		float A = E.Alpha * NearFade * (E.bAdd ? 1.f - K * K : (1.f - K) * FMath::Min(1.f, K * 8.f + 0.4f));
+		if (E.Flip > 0)
+		{
+			// the sheet carries its own fade-out; this just takes the last bit of the life and the first frames
+			const bool bSoft = E.Flip == LDSFlip::Smoke || E.Flip == LDSFlip::Dust;
+			A = E.Alpha * NearFade * (bSoft ? FMath::Min(1.f, K * 14.f + 0.1f) * FMath::Clamp((1.f - K) * 2.2f, 0.f, 1.f) : FMath::Clamp((1.f - K) * 7.f, 0.f, 1.f));
+		}
 
 		FQuat Q;
 		FVector Scale;
@@ -614,8 +702,22 @@ void ULDSWeaponFX::TickLayer(FLayer& L, float Dt, FVector Cam)
 				Scale = FVector(Size / 100.f, Size / 100.f, 1.f);
 			}
 		}
+		if (E.Flip > 0)
+		{
+			Scale.Y *= P.Mirror;
+			D[5] = 0.f;
+			D[6] = FMath::Clamp(FMath::Lerp(E.Frame0, E.Frame1, K), 0.f, 1.f) * 63.f;
+			// the sun in the sprite's own texture space (right = local Y, up = local X, toward the viewer = local Z), for the smoke's lighting
+			const FVector Ll = Q.UnrotateVector(SunDir);
+			D[7] = Ll.Y * P.Mirror; D[8] = Ll.X; D[9] = Ll.Z;
+			D[10] = P.SunVis;
+		}
+		else
+		{
+			D[5] = E.Shape;
+		}
 		L.Xf[i] = FTransform(Q, E.Pos, Scale);
-		D[0] = C.R; D[1] = C.G; D[2] = C.B; D[3] = A; D[4] = E.Hardness; D[5] = E.Shape;
+		D[0] = C.R; D[1] = C.G; D[2] = C.B; D[3] = A; D[4] = E.Hardness;
 	}
 	if (Live > 0 || L.Live > 0)
 	{
@@ -748,15 +850,16 @@ void ULDSWeaponFX::TickFires(float Dt)
 		{
 			continue;
 		}
-		F.Next = Now + 0.07f / FMath::Max(Quality, 0.3f);
+		F.Next = Now + 0.1f / FMath::Max(Quality, 0.3f);
 		const float Left = FMath::Clamp((F.Until - Now) / 1.2f, 0.25f, 1.f);
-		FLDSEmit E;
-		E.Pos = F.Pos + FVector(Rnd(45), Rnd(45), 8);
-		E.Vel = FVector(Rnd(25), Rnd(25), 110 + Rf() * 130);
-		E.Life = 0.42f + Rf() * 0.2f;
-		E.Size0 = 42.f * Left; E.Size1 = 6.f;
-		E.Color0 = Hex(0xfff0b8); E.Color1 = Hex(0x7a1404); E.Mid = Hex(0xff7e14);
-		E.Alpha = 0.6f; E.Gravity = -120.f; E.Hardness = 1.3f; E.Spin = Rnd(3);
+		FLDSEmit E;   // a tongue of flame standing on the ground
+		E.Flip = LDSFlip::Lick;
+		E.Pos = F.Pos + FVector(Rnd(45), Rnd(45), 6);
+		E.Vel = FVector(Rnd(14), Rnd(14), 70 + Rf() * 70);
+		E.Life = 0.7f + Rf() * 0.3f;
+		E.Size0 = 38.f * Left; E.Size1 = 62.f * Left; E.Length = (110.f + Rf() * 50.f) * Left;
+		E.Color0 = E.Color1 = FLinearColor(2.4f, 2.3f, 2.2f);
+		E.Alpha = 0.95f; E.Gravity = -40.f; E.Drag = 1.5f; E.Frame1 = 0.9f;
 		Emit(E);
 		if (Rf() < 0.18f)
 		{
@@ -767,14 +870,14 @@ void ULDSWeaponFX::TickFires(float Dt)
 			S.Color0 = Hex(0xffe08a); S.Color1 = Hex(0xff3a06); S.Gravity = -80.f; S.Length = 8.f; S.Hardness = 1.2f;
 			Emit(S);
 		}
-		if (Rf() < 0.1f)
+		if (Rf() < 0.12f)
 		{
 			FLDSEmit S;
-			S.bAdd = false;
-			S.Pos = F.Pos + FVector(0, 0, 60);
-			S.Vel = FVector(Rnd(20), Rnd(20), 90);
-			S.Life = 1.6f; S.Size0 = 30.f; S.Size1 = 120.f;
-			S.Color0 = Hex(0x302c29); S.Color1 = Hex(0x141211); S.Alpha = 0.38f; S.Gravity = -40.f; S.Hardness = 1.f;
+			S.bAdd = false; S.Flip = LDSFlip::Smoke;
+			S.Pos = F.Pos + FVector(0, 0, 70);
+			S.Vel = FVector(Rnd(20), Rnd(20), 80);
+			S.Life = 2.4f; S.Size0 = 50.f; S.Size1 = 160.f;
+			S.Color0 = FLinearColor(0.2f, 0.19f, 0.18f); S.Color1 = FLinearColor(0.3f, 0.29f, 0.28f); S.Alpha = 0.6f; S.Gravity = -30.f; S.Drag = 1.f;
 			Emit(S);
 		}
 	}
@@ -827,7 +930,7 @@ void ULDSWeaponFX::PlaceDecal(const FVector& Location, const FVector& Normal, in
 	switch (Kind)
 	{
 	case 1: Color = FLinearColor(0.012f, 0.011f, 0.01f); Soft = 1.7f; Pow = 1.3f; Halo = 0.f; Wobble = 0.1f; Opacity = 0.88f; break;   // scorch
-	case 2: Color = Hex(0x4a0806); Soft = 2.2f; Pow = 0.8f; Halo = 0.f; Wobble = 0.07f; Opacity = 0.92f; break;                           // blood
+	case 2: Color = Hex(0x6a0c08); Soft = 2.2f; Pow = 0.8f; Halo = 0.f; Wobble = 0.07f; Opacity = 0.92f; break;                           // blood
 	case 3: Color = Hex(0x1c140d); Soft = 1.6f; Pow = 1.0f; Halo = 0.25f; Wobble = 0.09f; Opacity = 0.7f; break;                         // scuffed dirt
 	default: Color = FLinearColor(0.008f, 0.008f, 0.008f); Soft = 3.2f; Pow = 0.7f; Halo = 0.45f; Wobble = 0.05f; Opacity = 0.95f; break; // hole
 	}
@@ -944,27 +1047,27 @@ void ULDSWeaponFX::MuzzleSmoke(const FLDSWeaponRow& Row, FName Key, const FVecto
 	if (Key == TEXT("flint"))
 	{
 		// black powder: a thick white jet rolling into a bank that hangs for seconds
-		const int32 N = FMath::RoundToInt(10 * Quality);
+		const int32 N = FMath::Max(2, FMath::RoundToInt(6 * Quality));
 		for (int32 i = 0; i < N; ++i)
 		{
-			const float F = 150.f + Rf() * 550.f;
+			const float F = 120.f + Rf() * 520.f;
 			FLDSEmit E;
-			E.bAdd = false; E.Pos = At;
-			E.Vel = Dir * F + FVector(Rnd(35), Rnd(35), 15 + Rnd(25)) ;
-			E.Life = 2.6f + Rf() * 2.2f; E.Size0 = 12.f; E.Size1 = 110.f + Rf() * 110.f;
-			E.Color0 = Hex(0xdcd7ce); E.Color1 = Hex(0x9c988f); E.Alpha = 0.26f + Rf() * 0.14f; E.Gravity = -8.f; E.Hardness = 0.9f;
+			E.bAdd = false; E.Flip = LDSFlip::Smoke; E.Pos = At + Dir * (Rf() * 20.f);
+			E.Vel = Dir * F + FVector(Rnd(35), Rnd(35), 15 + Rnd(25));
+			E.Life = 3.f + Rf() * 2.f; E.Size0 = 18.f; E.Size1 = 130.f + Rf() * 90.f;
+			E.Color0 = FLinearColor(0.92f, 0.9f, 0.86f); E.Color1 = FLinearColor(0.72f, 0.7f, 0.67f); E.Alpha = 0.7f; E.Gravity = -8.f; E.Drag = 2.4f; E.Delay = Rf() * 0.05f;
 			Emit(E);
 		}
 		return;
 	}
-	const int32 N = FMath::RoundToInt((Row.Pellets > 1 ? 3 : 1) * Quality);
+	const int32 N = FMath::Max(1, FMath::RoundToInt((Row.Pellets > 1 ? 3 : 1) * Quality));
 	for (int32 i = 0; i < N; ++i)
 	{
 		FLDSEmit E;
-		E.bAdd = false; E.Pos = At;
-		E.Vel = Dir * (80.f + Rf() * 100.f) + FVector(Rnd(25), Rnd(25), 25 + Rnd(20));
-		E.Life = 0.9f + Rf() * 0.5f; E.Size0 = 6.f; E.Size1 = 40.f;
-		E.Color0 = Hex(0xcfcac2); E.Color1 = Hex(0x8a857e); E.Alpha = 0.28f; E.Gravity = -25.f; E.Hardness = 0.9f;
+		E.bAdd = false; E.Flip = LDSFlip::Smoke; E.Pos = At;
+		E.Vel = Dir * (70.f + Rf() * 110.f) + FVector(Rnd(22), Rnd(22), 22 + Rnd(18));
+		E.Life = 1.1f + Rf() * 0.6f; E.Size0 = 7.f; E.Size1 = 48.f + Rf() * 14.f;
+		E.Color0 = FLinearColor(0.78f, 0.76f, 0.73f); E.Color1 = FLinearColor(0.6f, 0.58f, 0.56f); E.Alpha = 0.5f; E.Gravity = -22.f; E.Drag = 2.2f;
 		Emit(E);
 	}
 }
@@ -1072,19 +1175,24 @@ void ULDSWeaponFX::Impact(ELDSImpactSurface Surface, const FVector& P, const FVe
 	{
 	case ELDSImpactSurface::Ground:
 	{
-		for (int32 i = 0; i < Count(6); ++i)
+		for (int32 i = 0; i < Count(7); ++i)   // clods
 		{
 			FLDSEmit E; E.bAdd = false; E.Pos = P + N * 2.f;
-			E.Vel = FVector(Rnd(160), Rnd(160), 150.f + Rf() * 250.f); E.Life = 0.55f; E.Size0 = 3.5f; E.Size1 = 2.f;
+			E.Vel = FVector(Rnd(170), Rnd(170), 150.f + Rf() * 270.f); E.Life = 0.55f; E.Size0 = 3.5f; E.Size1 = 2.f;
 			E.Color0 = Hex(0x4a3826); E.Color1 = Hex(0x2e2216); E.Gravity = 980.f; E.Hardness = 0.7f;
 			Emit(E);
 		}
-		for (int32 i = 0; i < Count(3); ++i)
+		FLDSEmit D;   // the puff of dust the shot kicks up
+		D.bAdd = false; D.Flip = LDSFlip::Dust; D.Pos = P + N * 6.f;
+		D.Vel = N * 40.f + FVector(Rnd(25), Rnd(25), 20.f); D.Life = 1.0f + Rf() * 0.4f; D.Size0 = 26.f; D.Size1 = 78.f + Rf() * 26.f;
+		D.Color0 = D.Color1 = FLinearColor(0.58f, 0.49f, 0.38f); D.Alpha = 0.8f; D.Gravity = -8.f; D.Drag = 2.5f;
+		Emit(D);
+		if (Q > 0.6f)
 		{
-			FLDSEmit E; E.bAdd = false; E.Pos = P + N * 5.f;
-			E.Vel = FVector(Rnd(50), Rnd(50), 40.f + Rf() * 50.f); E.Life = 1.1f; E.Size0 = 12.f; E.Size1 = 60.f;
-			E.Color0 = Hex(0x8a7458); E.Color1 = Hex(0x5a4a38); E.Gravity = -10.f; E.Alpha = 0.6f; E.Hardness = 0.9f;
-			Emit(E);
+			FLDSEmit S = D;
+			S.Flip = LDSFlip::Smoke; S.Pos = P + N * 10.f; S.Vel = N * 70.f + FVector(Rnd(20), Rnd(20), 30.f);
+			S.Size0 = 12.f; S.Size1 = 50.f; S.Life = 0.8f; S.Alpha = 0.5f; S.Delay = 0.02f;
+			Emit(S);
 		}
 		if (bDecal)
 		{
@@ -1094,23 +1202,28 @@ void ULDSWeaponFX::Impact(ELDSImpactSurface Surface, const FVector& P, const FVe
 	}
 	case ELDSImpactSurface::Wood:
 	{
-		for (int32 i = 0; i < Count(7); ++i)
+		for (int32 i = 0; i < Count(10); ++i)   // splinters: pale slivers with a dark end
 		{
 			FLDSEmit E; E.bAdd = false; E.Pos = P;
-			E.Vel = N * (100.f + Rf() * 200.f) + FVector(Rnd(140), Rnd(140), 80.f + Rf() * 160.f); E.Life = 0.6f; E.Size0 = 3.f; E.Size1 = 1.5f;
-			E.Color0 = Hex(0xc9a878); E.Color1 = Hex(0x6a5038); E.Gravity = 980.f; E.Hardness = 0.6f; E.Length = 5.f;
+			E.Vel = N * (100.f + Rf() * 230.f) + FVector(Rnd(150), Rnd(150), 70.f + Rf() * 170.f); E.Life = 0.6f + Rf() * 0.15f; E.Size0 = 1.7f + Rf() * 1.1f; E.Size1 = 1.1f;
+			E.Color0 = Hex(0xd9b98a); E.Color1 = Hex(0x7a5c3c); E.Gravity = 980.f; E.Hardness = 0.6f; E.Length = 7.f + Rf() * 8.f; E.Spin = Rnd(15);
 			Emit(E);
 		}
-		for (int32 i = 0; i < Count(2); ++i)
+		for (int32 i = 0; i < Count(3); ++i)   // chips
 		{
-			FLDSEmit E; E.bAdd = false; E.Pos = P + N * 3.f;
-			E.Vel = N * 40.f + FVector(Rnd(30), Rnd(30), 30.f + Rf() * 30.f); E.Life = 0.9f; E.Size0 = 8.f; E.Size1 = 40.f;
-			E.Color0 = Hex(0xb8a080); E.Color1 = Hex(0x7a6a58); E.Gravity = -10.f; E.Alpha = 0.5f; E.Hardness = 0.9f;
+			FLDSEmit E; E.bAdd = false; E.Pos = P;
+			E.Vel = N * (60.f + Rf() * 120.f) + FVector(Rnd(90), Rnd(90), 40.f + Rf() * 90.f); E.Life = 0.5f; E.Size0 = 2.6f; E.Size1 = 2.2f;
+			E.Color0 = Hex(0xb88a58); E.Color1 = Hex(0x5a4228); E.Gravity = 980.f; E.Hardness = 0.5f;
 			Emit(E);
 		}
+		FLDSEmit D;   // fine sawdust
+		D.bAdd = false; D.Flip = LDSFlip::Smoke; D.Pos = P + N * 3.f;
+		D.Vel = N * 45.f + FVector(Rnd(20), Rnd(20), 25.f); D.Life = 0.8f + Rf() * 0.3f; D.Size0 = 8.f; D.Size1 = 42.f;
+		D.Color0 = D.Color1 = FLinearColor(0.62f, 0.52f, 0.4f); D.Alpha = 0.55f; D.Gravity = -6.f; D.Drag = 2.5f;
+		Emit(D);
 		if (bDecal)
 		{
-			PlaceDecal(P + N * 0.3f, N, 0, 15.f + Rf() * 4.f, 40.f);
+			PlaceDecal(P + N * 0.3f, N, 0, 18.f + Rf() * 4.f, 40.f);
 		}
 		break;
 	}
@@ -1123,18 +1236,16 @@ void ULDSWeaponFX::Impact(ELDSImpactSurface Surface, const FVector& P, const FVe
 			E.Color0 = Hex(0xfff1c8, 2.f); E.Color1 = Hex(0xff9a3c); E.Gravity = 1100.f; E.Hardness = 1.f; E.Drag = 0.4f;
 			Emit(E);
 		}
-		for (int32 i = 0; i < Count(3); ++i)
-		{
-			FLDSEmit E; E.bAdd = false; E.Pos = P + N * 2.f;
-			E.Vel = N * 60.f + FVector(Rnd(40), Rnd(40), 35.f + Rf() * 40.f); E.Life = 0.8f; E.Size0 = 9.f; E.Size1 = 50.f;
-			E.Color0 = Hex(0xa8a298); E.Color1 = Hex(0x6a645c); E.Gravity = -20.f; E.Alpha = 0.5f; E.Hardness = 0.9f;
-			Emit(E);
-		}
+		FLDSEmit D;   // pulverised mortar
+		D.bAdd = false; D.Flip = LDSFlip::Smoke; D.Pos = P + N * 3.f;
+		D.Vel = N * 55.f + FVector(Rnd(30), Rnd(30), 25.f); D.Life = 0.9f + Rf() * 0.3f; D.Size0 = 10.f; D.Size1 = 56.f;
+		D.Color0 = D.Color1 = FLinearColor(0.7f, 0.68f, 0.64f); D.Alpha = 0.6f; D.Gravity = -8.f; D.Drag = 2.4f;
+		Emit(D);
 		FLDSEmit F; F.Pos = P + N * 2.f; F.Life = 0.07f; F.Size0 = 10.f; F.Size1 = 4.f; F.Color0 = Hex(0xffe9b0, 2.f); F.Color1 = Hex(0xff9a3c); F.Hardness = 1.5f;
 		Emit(F);
 		if (bDecal)
 		{
-			PlaceDecal(P + N * 0.3f, N, 0, 14.f + Rf() * 4.f, 40.f);
+			PlaceDecal(P + N * 0.3f, N, 0, 17.f + Rf() * 4.f, 40.f);
 		}
 		break;
 	}
@@ -1249,29 +1360,31 @@ void ULDSWeaponFX::FlameStream(const FVector& Muzzle, const FVector& Dir, float 
 	// the shot is called ~20 times a second: each call lays a slice of the stream, its particles spread along the
 	// distance travelled since the last call so the stream is continuous, not a string of clumps
 	const int32 N = FMath::Clamp(FMath::RoundToInt(7.f * Quality * Rate), 3, 22);
-	for (int32 k = 0; k < N; ++k)   // the body of the fire: wide lumps that swell, turn orange and thin to red
+	for (int32 k = 0; k < FMath::Max(2, FMath::RoundToInt(N * 0.55f)); ++k)   // the body of the fire: tongues of flame streaming downrange
 	{
-		const float Sp = 1000.f + Rf() * 750.f;
+		const float Sp = 950.f + Rf() * 700.f;
 		FLDSEmit E;
+		E.Flip = LDSFlip::Lick;
 		E.Pos = Muzzle + Dir * (5.f + Sp * Gap * Rf()) + FVector(Rnd(2), Rnd(2), Rnd(2));
 		E.Vel = Dir * Sp + FVector(Rnd(60), Rnd(60), Rnd(40));
-		E.Life = FMath::Clamp(Dist / (Sp * 0.6f) + 0.1f, 0.3f, 0.95f);
-		E.Size0 = 16.f + Rf() * 8.f; E.Size1 = 85.f + DistM * 12.f + Rf() * 35.f;
-		E.Color0 = Hex(0xfff2c4, 1.3f); E.Color1 = FLinearColor(0.3f, 0.03f, 0.f); E.Mid = Hex(0xff5c0c, 1.2f);
-		E.Alpha = 0.4f; E.Gravity = -260.f; E.Turb = 560.f; E.Drag = 0.55f;
-		E.Spin = Rnd(4); E.Hardness = 1.0f; E.Shape = LickShape();
+		E.Life = FMath::Clamp(Dist / (Sp * 0.6f) + 0.1f, 0.35f, 0.8f);
+		E.Size0 = 34.f + Rf() * 12.f; E.Size1 = 70.f + DistM * 9.f + Rf() * 28.f;
+		E.Length = 170.f + Rf() * 90.f;   // the long axis of the tongue lies along the flow
+		E.Color0 = FLinearColor(2.6f, 2.5f, 2.4f); E.Color1 = FLinearColor(2.f, 1.8f, 1.7f);
+		E.Alpha = 0.95f; E.Gravity = -300.f; E.Turb = 380.f; E.Drag = 0.55f; E.Frame0 = Rf() * 0.1f; E.Frame1 = 0.95f;
 		Emit(E);
 	}
-	for (int32 k = 0; k < FMath::Clamp(FMath::RoundToInt(4.f * Quality * Rate), 2, 12); ++k)   // the hot core: fast, narrow, nearly white
+	for (int32 k = 0; k < FMath::Clamp(FMath::RoundToInt(3.f * Quality * Rate), 1, 8); ++k)   // the hot core: fast, narrow, nearly white
 	{
 		const float Sp = 1500.f + Rf() * 600.f;
 		FLDSEmit E;
 		E.Pos = Muzzle + Dir * (5.f + Sp * Gap * Rf());
 		E.Vel = Dir * Sp + FVector(Rnd(25), Rnd(25), Rnd(20));
-		E.Life = FMath::Clamp(Dist / (Sp * 0.7f) + 0.05f, 0.15f, 0.5f);
-		E.Size0 = 12.f; E.Size1 = 34.f + DistM * 4.f;
+		E.Life = FMath::Clamp(Dist / (Sp * 0.7f) + 0.05f, 0.15f, 0.45f);
+		E.Size0 = 12.f; E.Size1 = 30.f + DistM * 3.f;
 		E.Color0 = FLinearColor(1.8f, 1.6f, 1.1f); E.Color1 = FLinearColor(0.6f, 0.06f, 0.f); E.Mid = FLinearColor(1.5f, 0.75f, 0.14f);
-		E.Alpha = 0.5f; E.Gravity = -120.f; E.Turb = 220.f; E.Drag = 0.3f;
+		E.Length = 70.f;
+		E.Alpha = 0.35f; E.Gravity = -120.f; E.Turb = 220.f; E.Drag = 0.3f;
 		E.Spin = Rnd(3); E.Hardness = 1.1f; E.Shape = LickShape();
 		Emit(E);
 	}
@@ -1290,12 +1403,11 @@ void ULDSWeaponFX::FlameStream(const FVector& Muzzle, const FVector& Dir, float 
 			E.Size0 = 3.f; E.Size1 = 0.8f; E.Length = 9.f; E.Color0 = Hex(0xffe08a, 1.5f); E.Color1 = Hex(0xff3a06); E.Gravity = 120.f; E.Hardness = 1.2f;
 			Emit(E);
 		}
-		if (Rf() < 0.6f)   // soot rolling off the far end
+		if (Rf() < 0.5f)   // soot rolling off the far end
 		{
 			const float S = Dist * (0.55f + Rf() * 0.45f);
-			FLDSEmit E; E.bAdd = false; E.Pos = Muzzle + Dir * S + FVector(0, 0, 25); E.Vel = Dir * 220.f + FVector(Rnd(40), Rnd(40), 120.f + Rf() * 80.f);
-			E.Life = 1.4f; E.Size0 = 35.f; E.Size1 = 140.f; E.Color0 = Hex(0x3a3631); E.Color1 = Hex(0x141211); E.Alpha = 0.5f; E.Gravity = -60.f; E.Hardness = 1.f;
-			E.Shape = LickShape(); E.Turb = 160.f; E.Spin = Rnd(1);
+			FLDSEmit E; E.bAdd = false; E.Flip = LDSFlip::Smoke; E.Pos = Muzzle + Dir * S + FVector(0, 0, 25); E.Vel = Dir * 200.f + FVector(Rnd(40), Rnd(40), 110.f + Rf() * 80.f);
+			E.Life = 2.0f; E.Size0 = 50.f; E.Size1 = 190.f; E.Color0 = FLinearColor(0.1f, 0.095f, 0.09f); E.Color1 = FLinearColor(0.2f, 0.19f, 0.18f); E.Alpha = 0.6f; E.Gravity = -50.f; E.Drag = 1.2f;
 			Emit(E);
 		}
 	}
@@ -1314,7 +1426,7 @@ void ULDSWeaponFX::FlameStream(const FVector& Muzzle, const FVector& Dir, float 
 		PlaceDecal(End + EndNormal * 0.5f, EndNormal, 1, 150.f + Rf() * 70.f, 20.f);
 	}
 	// the stream throws light along its length
-	FlashLight(Muzzle + Dir * FMath::Min(Dist, 500.f) * 0.5f, FLinearColor(1.f, 0.5f, 0.15f), 3500.f * (0.8f + 0.4f * Rf()), 600.f, 0.09f);
+	FlashLight(Muzzle + Dir * FMath::Min(Dist, 500.f) * 0.5f, FLinearColor(1.f, 0.5f, 0.15f), 1800.f * (0.8f + 0.4f * Rf()), 600.f, 0.09f);
 }
 
 void ULDSWeaponFX::Explosion(const FVector& P, const FVector& N, float R, float ShakeScale)
@@ -1328,6 +1440,7 @@ void ULDSWeaponFX::Explosion(const FVector& P, const FVector& N, float R, float 
 	auto Count = [Q](float N0) { return FMath::Max(2, FMath::RoundToInt(N0 * Q)); };
 	const FVector Up = N.IsNearlyZero() ? FVector::UpVector : N;
 	const FVector C = P + Up * 8.f;
+	const FVector Rise = (Up * 0.5f + FVector::UpVector * 0.9f).GetSafeNormal();   // the fireball climbs even when the blast is on a wall
 
 	// the flash
 	{
@@ -1337,44 +1450,57 @@ void ULDSWeaponFX::Explosion(const FVector& P, const FVector& N, float R, float 
 		FLDSEmit S = E; S.Shape = LDSFXShape::Star; S.Life = 0.18f; S.Size0 = R * 0.9f; S.Size1 = R * 1.7f; S.Spin = Rnd(2); S.Alpha = 0.6f;
 		Emit(S);
 	}
-	// the fireball: hot lumps that billow out and climb, glowing additively...
-	for (int32 i = 0; i < Count(8); ++i)
+	// the fireball: a big billowing flipbook, with smaller lobes that bulge out of it a moment later
+	auto Fire = [&](const FVector& Pos, const FVector& Vel, float Size, float Life, float Delay, float Gain)
 	{
-		FLDSEmit E; E.Pos = C + Up * (R * 0.25f) + RndV(R * 0.1f);
-		E.Vel = RndV(R * 0.32f) + Up * R * 0.45f; E.Life = 0.75f + Rf() * 0.55f; E.Size0 = R * 0.55f; E.Size1 = R * (1.25f + Rf() * 0.5f);
-		E.Color0 = Hex(0xfff0c0, 2.f); E.Color1 = FLinearColor(0.35f, 0.04f, 0.f); E.Mid = Hex(0xff7a1c, 1.6f); E.Alpha = 0.7f; E.Hardness = 0.9f;
-		E.Gravity = -170.f; E.Spin = Rnd(2); E.Turb = 300.f; E.Shape = LickShape();
+		FLDSEmit E; E.Flip = LDSFlip::Fireball; E.Pos = Pos; E.Vel = Vel; E.Life = Life; E.Size0 = Size * 0.85f; E.Size1 = Size;
+		E.Color0 = FLinearColor(Gain, Gain * 0.97f, Gain * 0.92f); E.Color1 = FLinearColor(Gain * 0.8f, Gain * 0.7f, Gain * 0.65f);
+		E.Alpha = 1.f; E.Drag = 1.6f; E.Gravity = -70.f; E.Delay = Delay; E.Spin = Rnd(0.3f);
 		Emit(E);
-	}
-	// ...and the same fire as a solid body (orange going to soot) so it reads against a bright sky too
-	for (int32 i = 0; i < Count(8); ++i)
+	};
+	Fire(C + Rise * (R * 0.3f), Rise * R * 0.35f, R * 2.9f, 1.35f, 0.f, 3.4f);
+	for (int32 i = 0; i < Count(4); ++i)
 	{
-		FLDSEmit E; E.bAdd = false; E.Pos = C + Up * (R * 0.25f) + RndV(R * 0.1f);
-		E.Vel = RndV(R * 0.3f) + Up * R * 0.45f; E.Life = 1.0f + Rf() * 0.7f; E.Size0 = R * 0.45f; E.Size1 = R * (1.1f + Rf() * 0.4f);
-		E.Color0 = FLinearColor(2.2f, 1.1f, 0.3f); E.Color1 = FLinearColor(0.05f, 0.045f, 0.04f); E.Mid = FLinearColor(1.2f, 0.34f, 0.05f);
-		E.Alpha = 0.85f; E.Hardness = 0.9f; E.Gravity = -150.f; E.Spin = Rnd(1.5f); E.Turb = 260.f; E.Shape = LickShape();
-		Emit(E);
+		Fire(C + Rise * (R * 0.25f) + RndV(R * 0.45f), RndV(R * 0.5f) + Rise * R * 0.5f, R * (1.4f + Rf() * 0.9f), 0.9f + Rf() * 0.5f, 0.04f + Rf() * 0.2f, 2.8f);
 	}
-	for (int32 i = 0; i < Count(14); ++i)   // the browser's burst: fire flung out
-	{
-		FLDSEmit E; E.Pos = C + FVector(0, 0, 20.f);
-		E.Vel = FVector(Rnd(R * 1.4f), Rnd(R * 1.4f), Rf() * R * 1.2f) + Up * R * 0.4f; E.Life = 0.5f + Rf() * 0.25f; E.Size0 = 40.f; E.Size1 = R * 0.55f;
-		E.Color0 = Hex(0xffd98a); E.Color1 = Hex(0xb02a08); E.Alpha = 0.5f; E.Gravity = -100.f; E.Hardness = 1.2f; E.Shape = LickShape();
-		Emit(E);
-	}
-	// shock ring on the surface
+	// shock ring on the surface (ground only: on a wall it reads as a donut)
+	if (Up.Z > 0.6f)
 	{
 		FLDSEmit E; E.Pos = P + Up * 4.f; E.Normal = Up; E.Shape = LDSFXShape::Ring; E.Life = 0.45f; E.Size0 = R * 0.3f; E.Size1 = R * 2.3f;
-		E.Color0 = FLinearColor(2.4f, 1.7f, 1.1f); E.Color1 = FLinearColor(1.2f, 0.6f, 0.3f); E.Hardness = 1.5f; E.Drag = 0.f; E.Alpha = 0.8f;
+		E.Color0 = FLinearColor(2.4f, 1.7f, 1.1f); E.Color1 = FLinearColor(1.2f, 0.6f, 0.3f); E.Hardness = 1.5f; E.Drag = 0.f; E.Alpha = 0.6f;
 		Emit(E);
 	}
-	// smoke that hangs and rises
+	// smoke: black at first, then a grey column that climbs and thins
+	for (int32 i = 0; i < Count(6); ++i)
+	{
+		FLDSEmit E; E.bAdd = false; E.Flip = LDSFlip::Smoke;
+		E.Pos = C + Rise * (R * 0.2f) + FVector(Rnd(R * 0.3f), Rnd(R * 0.3f), R * 0.15f + Rf() * R * 0.4f);
+		E.Vel = FVector(Rnd(R * 0.22f), Rnd(R * 0.22f), 120.f + Rf() * 170.f) + Rise * R * 0.25f; E.Life = 4.4f + Rf() * 2.2f; E.Size0 = R * 0.9f; E.Size1 = R * (1.9f + Rf() * 1.0f);
+		const float G = 0.5f + Rf() * 0.14f;
+		E.Color0 = FLinearColor(G * 0.34f, G * 0.31f, G * 0.29f); E.Color1 = FLinearColor(G * 0.8f, G * 0.78f, G * 0.76f); E.Alpha = 0.92f; E.Gravity = -30.f; E.Drag = 1.1f; E.Delay = 0.1f + Rf() * 0.5f; E.Spin = Rnd(0.3f);
+		Emit(E);
+	}
+	// a skirt of dust shoved out along the surface
+	{
+		const FVector T1 = FVector::CrossProduct(Up, FMath::Abs(Up.Z) > 0.9f ? FVector::ForwardVector : FVector::UpVector).GetSafeNormal();
+		const FVector T2 = FVector::CrossProduct(Up, T1);
+		const int32 Nd = Count(6);
+		for (int32 i = 0; i < Nd; ++i)
+		{
+			const float Ang = (float(i) + Rf()) / Nd * UE_TWO_PI;
+			const FVector Dir = T1 * FMath::Cos(Ang) + T2 * FMath::Sin(Ang);
+			FLDSEmit E; E.bAdd = false; E.Flip = LDSFlip::Dust; E.Pos = P + Up * 18.f + Dir * R * 0.15f;
+			E.Vel = Dir * R * (1.1f + Rf() * 0.6f) + Up * 40.f; E.Life = 2.4f + Rf() * 1.0f; E.Size0 = R * 0.55f; E.Size1 = R * (1.5f + Rf() * 0.5f);
+			E.Color0 = FLinearColor(0.5f, 0.42f, 0.33f); E.Color1 = FLinearColor(0.42f, 0.36f, 0.3f); E.Alpha = 0.85f; E.Gravity = -6.f; E.Drag = 2.2f; E.Delay = Rf() * 0.1f;
+			Emit(E);
+		}
+	}
+	// embers drifting up out of the fire
 	for (int32 i = 0; i < Count(10); ++i)
 	{
-		FLDSEmit E; E.bAdd = false; E.Pos = C + FVector(Rnd(R * 0.25f), Rnd(R * 0.25f), 30.f + Rf() * R * 0.25f);
-		E.Vel = FVector(Rnd(R * 0.25f), Rnd(R * 0.25f), 80.f + Rf() * 160.f); E.Life = 2.8f + Rf() * 1.6f; E.Size0 = 50.f; E.Size1 = R * (0.8f + Rf() * 0.45f);
-		const float G = 0.12f + Rf() * 0.12f;
-		E.Color0 = FLinearColor(G * 1.6f, G * 1.5f, G * 1.4f); E.Color1 = FLinearColor(G, G, G); E.Alpha = 0.78f; E.Gravity = -45.f; E.Hardness = 0.8f; E.Spin = Rnd(0.6f); E.Shape = LickShape(); E.Turb = 90.f;
+		FLDSEmit E; E.Pos = C + RndV(R * 0.3f);
+		E.Vel = RndV(R * 0.5f) + Rise * R * 0.7f; E.Life = 1.2f + Rf() * 1.2f; E.Size0 = 3.5f; E.Size1 = 1.f;
+		E.Color0 = FLinearColor(3.f, 1.5f, 0.45f); E.Color1 = FLinearColor(0.8f, 0.1f, 0.f); E.Gravity = -60.f; E.Hardness = 1.2f; E.Drag = 1.4f; E.Turb = 220.f;
 		Emit(E);
 	}
 	// sparks and glowing chunks
@@ -1386,7 +1512,7 @@ void ULDSWeaponFX::Explosion(const FVector& P, const FVector& N, float R, float 
 		Emit(E);
 	}
 	// dirt and debris
-	for (int32 i = 0; i < Count(14); ++i)
+	for (int32 i = 0; i < Count(16); ++i)
 	{
 		FLDSEmit E; E.bAdd = false; E.Pos = C;
 		E.Vel = FVector(Rnd(R * 1.6f), Rnd(R * 1.6f), 120.f + Rf() * R * 2.f); E.Life = 1.2f + Rf() * 0.5f; E.Size0 = 5.f + Rf() * 6.f; E.Size1 = 3.f;
@@ -1394,7 +1520,7 @@ void ULDSWeaponFX::Explosion(const FVector& P, const FVector& N, float R, float 
 		Emit(E);
 	}
 	PlaceDecal(P + Up * 0.5f, Up, 1, R * 0.95f, 70.f);
-	FlashLight(C + Up * 40.f, FLinearColor(1.f, 0.55f, 0.2f), 12000.f * FMath::Clamp(R / 400.f, 0.5f, 1.5f), R * 2.f, 0.4f);
+	FlashLight(C + Up * 40.f, FLinearColor(1.f, 0.55f, 0.2f), 4500.f * FMath::Clamp(R / 400.f, 0.5f, 1.5f), R * 2.f, 0.4f);
 	ULDSSound::PlayNamedAtLocation(this, TEXT("explosion"), P, ELDSAttenuation::GunFar, FMath::Clamp(0.6f + R / 800.f, 0.6f, 1.2f));
 
 	// camera shake, by distance

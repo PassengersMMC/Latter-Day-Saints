@@ -1,0 +1,6 @@
+[
+ {"name":"v3a_carbine_hip","weapon":"carbine","aim":false},
+ {"name":"v3a_carbine_ads","weapon":"carbine","aim":true},
+ {"name":"v3a_pistol_hip","weapon":"pistol","aim":false},
+ {"name":"v3a_pump_hip","weapon":"pump","aim":false,"cvars":{"lds.vm.Orbit.Dist":0}}
+]

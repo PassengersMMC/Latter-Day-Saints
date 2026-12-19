@@ -113,7 +113,7 @@ FText ALDSWallBuy::Interact(APawn* User)
 	}
 	if (!Spend(User, Cost))
 	{
-		return FText::FromString(FString::Printf(TEXT("Not enough points  ·  %s for the %s"), *Points(Cost), *DisplayName.ToLower()));
+		return Deny(FString::Printf(TEXT("Not enough points  ·  %s for the %s"), *Points(Cost), *DisplayName.ToLower()));
 	}
 	ResultSound = TEXT("purchase");
 	Weapons->GiveWeapon(WeaponKey);

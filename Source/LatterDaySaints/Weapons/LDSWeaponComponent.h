@@ -85,6 +85,10 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Weapon")
 	void GiveWeapon(FName Key);
 
+	/** Server: back to the starting kit (carbine, ray pistol, knife) at full magazines, as at the start of a match. */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Weapon")
+	void ResetLoadout();
+
 	// Local events for the shooter's own view model, sounds and HUD.
 	UPROPERTY(BlueprintAssignable) FLDSWeaponFired OnFired;
 	UPROPERTY(BlueprintAssignable) FLDSReloadStarted OnReloadStarted;

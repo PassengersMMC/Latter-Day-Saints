@@ -22,7 +22,8 @@ ART = os.path.join(ROOT, "SourceArt", "Audio")
 REC = os.path.join(ART, "Recorded")
 BROWSER_SOUNDS = r"C:\Users\Admin\.t3\scratch\2026-12-11-4-18-2026-glb-t3-e9825c86\sounds"
 
-LOOPS = {"amb_woods", "amb_town", "amb_fire", "flame_loop", "minigun_loop", "bee_buzz"}
+LOOPS = {"amb_woods", "amb_town", "amb_fire", "amb_night", "amb_storm", "rain_light", "rain_heavy", "portal_hum", "music_drone",
+         "flame_loop", "minigun_loop", "bee_buzz"}
 UI = {"ui_click", "ui_wave", "hit_marker", "headshot", "kill_confirm", "deny", "chime_up", "chime_win", "purchase",
       "perk_drink", "mystery_box"}
 
@@ -115,9 +116,9 @@ def build_controls():
     eal.save_loaded_asset(mix)
 
     # attenuation presets
-    def att(name, inner, falloff, spatialize=True, attenuate=True, lpf=None, shape_extra=None):
+    def att(name, inner, falloff, spatialize=True, attenuate=True, lpf=None, shape_extra=None, occlude=None):
         a = make(name, "/Game/Audio/Attenuation", unreal.SoundAttenuation, unreal.SoundAttenuationFactory())
-        s = a.get_editor_property("attenuation")
+        s = a.get_editor_property("attenuation")   # (re)applied every run, so changes here reach existing assets
         s.set_editor_property("attenuate", attenuate)
         s.set_editor_property("spatialize", spatialize)
         s.set_editor_property("attenuation_shape", unreal.AttenuationShape.SPHERE)
@@ -130,16 +131,25 @@ def build_controls():
             s.set_editor_property("lpf_radius_max", lpf[1])
             s.set_editor_property("lpf_frequency_at_min", 20000.0)
             s.set_editor_property("lpf_frequency_at_max", 1800.0)
+        if occlude:   # (low-pass Hz behind geometry, volume multiplier behind geometry): one visibility trace per playing sound
+            try:
+                s.set_editor_property("enable_occlusion", True)
+                s.set_editor_property("occlusion_low_pass_filter_frequency", occlude[0])
+                s.set_editor_property("occlusion_volume_attenuation", occlude[1])
+                s.set_editor_property("occlusion_interpolation_time", 0.25)
+                s.set_editor_property("use_complex_collision_for_occlusion", False)
+            except Exception as e:
+                log("occlusion not set on", name, e)
         a.set_editor_property("attenuation", s)
         eal.save_loaded_asset(a)
         return a
 
     # distances are in cm
-    att("ATT_GunFar", 300.0, 25000.0, lpf=(3000.0, 25000.0))      # a gunshot is heard across the valley
+    att("ATT_GunFar", 300.0, 25000.0, lpf=(3000.0, 25000.0), occlude=(4500.0, 0.6))      # a gunshot is heard across the valley, dulled behind walls
     att("ATT_GunNear", 150.0, 6000.0, lpf=(1500.0, 6000.0))        # reloads, mechanics, melee
-    att("ATT_Enemy", 250.0, 4500.0, lpf=(1500.0, 4500.0))          # growls and groans, ~45 m
-    att("ATT_Footstep", 100.0, 2500.0, lpf=(800.0, 2500.0))
-    att("ATT_World", 300.0, 12000.0, lpf=(2000.0, 12000.0))        # bells, doors, props
+    att("ATT_Enemy", 250.0, 4500.0, lpf=(1500.0, 4500.0), occlude=(1800.0, 0.55))          # growls and groans, ~45 m
+    att("ATT_Footstep", 100.0, 2500.0, lpf=(800.0, 2500.0), occlude=(1200.0, 0.5))
+    att("ATT_World", 300.0, 12000.0, lpf=(2000.0, 12000.0), occlude=(3000.0, 0.7))        # bells, doors, props
     att("ATT_UI", 0.0, 0.0, spatialize=False, attenuate=False)     # 2D
     return cls
 
@@ -152,8 +162,10 @@ def assign(cls):
             if not isinstance(w, unreal.SoundWave):
                 continue
             name = w.get_name()
-            if name.startswith("amb_"):
+            if name.startswith(("amb_", "rain_")) or name == "portal_hum":
                 c = "SC_Ambience"
+            elif name.startswith(("sting_", "music_")):
+                c = "SC_Music"
             elif name in UI:
                 c = "SC_UI"
             else:

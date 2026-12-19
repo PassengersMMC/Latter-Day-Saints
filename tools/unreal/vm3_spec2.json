@@ -1,0 +1,170 @@
+[
+ {
+  "name": "v3b_carbine_c",
+  "weapon": "carbine",
+  "aim": false,
+  "res": [
+   1280,
+   720
+  ],
+  "cvars": {
+   "lds.vm.Orbit.Dist": 55,
+   "lds.vm.Orbit.Yaw": 0,
+   "lds.vm.Orbit.Pitch": 0
+  }
+ },
+ {
+  "name": "v3b_carbine_l",
+  "weapon": "carbine",
+  "aim": false,
+  "res": [
+   1280,
+   720
+  ],
+  "cvars": {
+   "lds.vm.Orbit.Dist": 55,
+   "lds.vm.Orbit.Yaw": 65,
+   "lds.vm.Orbit.Pitch": 0
+  }
+ },
+ {
+  "name": "v3b_carbine_r",
+  "weapon": "carbine",
+  "aim": false,
+  "res": [
+   1280,
+   720
+  ],
+  "cvars": {
+   "lds.vm.Orbit.Dist": 55,
+   "lds.vm.Orbit.Yaw": -65,
+   "lds.vm.Orbit.Pitch": 0
+  }
+ },
+ {
+  "name": "v3b_carbine_t",
+  "weapon": "carbine",
+  "aim": false,
+  "res": [
+   1280,
+   720
+  ],
+  "cvars": {
+   "lds.vm.Orbit.Dist": 55,
+   "lds.vm.Orbit.Yaw": 0,
+   "lds.vm.Orbit.Pitch": -55
+  }
+ },
+ {
+  "name": "v3b_pistol_c",
+  "weapon": "pistol",
+  "aim": false,
+  "res": [
+   1280,
+   720
+  ],
+  "cvars": {
+   "lds.vm.Orbit.Dist": 55,
+   "lds.vm.Orbit.Yaw": 0,
+   "lds.vm.Orbit.Pitch": 0
+  }
+ },
+ {
+  "name": "v3b_pistol_l",
+  "weapon": "pistol",
+  "aim": false,
+  "res": [
+   1280,
+   720
+  ],
+  "cvars": {
+   "lds.vm.Orbit.Dist": 55,
+   "lds.vm.Orbit.Yaw": 65,
+   "lds.vm.Orbit.Pitch": 0
+  }
+ },
+ {
+  "name": "v3b_pistol_r",
+  "weapon": "pistol",
+  "aim": false,
+  "res": [
+   1280,
+   720
+  ],
+  "cvars": {
+   "lds.vm.Orbit.Dist": 55,
+   "lds.vm.Orbit.Yaw": -65,
+   "lds.vm.Orbit.Pitch": 0
+  }
+ },
+ {
+  "name": "v3b_pistol_t",
+  "weapon": "pistol",
+  "aim": false,
+  "res": [
+   1280,
+   720
+  ],
+  "cvars": {
+   "lds.vm.Orbit.Dist": 55,
+   "lds.vm.Orbit.Yaw": 0,
+   "lds.vm.Orbit.Pitch": -55
+  }
+ },
+ {
+  "name": "v3b_pump_c",
+  "weapon": "pump",
+  "aim": false,
+  "res": [
+   1280,
+   720
+  ],
+  "cvars": {
+   "lds.vm.Orbit.Dist": 55,
+   "lds.vm.Orbit.Yaw": 0,
+   "lds.vm.Orbit.Pitch": 0
+  }
+ },
+ {
+  "name": "v3b_pump_l",
+  "weapon": "pump",
+  "aim": false,
+  "res": [
+   1280,
+   720
+  ],
+  "cvars": {
+   "lds.vm.Orbit.Dist": 55,
+   "lds.vm.Orbit.Yaw": 65,
+   "lds.vm.Orbit.Pitch": 0
+  }
+ },
+ {
+  "name": "v3b_pump_r",
+  "weapon": "pump",
+  "aim": false,
+  "res": [
+   1280,
+   720
+  ],
+  "cvars": {
+   "lds.vm.Orbit.Dist": 55,
+   "lds.vm.Orbit.Yaw": -65,
+   "lds.vm.Orbit.Pitch": 0
+  }
+ },
+ {
+  "name": "v3b_pump_t",
+  "weapon": "pump",
+  "aim": false,
+  "res": [
+   1280,
+   720
+  ],
+  "cvars": {
+   "lds.vm.Orbit.Dist": 55,
+   "lds.vm.Orbit.Yaw": 0,
+   "lds.vm.Orbit.Pitch": -55
+  }
+ }
+]

@@ -65,19 +65,26 @@ void ULDSWeaponComponent::BeginPlay()
 		}
 	}
 
-	if (GetOwner()->HasAuthority())
+	ResetLoadout();
+}
+
+void ULDSWeaponComponent::ResetLoadout()
+{
+	if (!GetOwner()->HasAuthority())
 	{
-		Kit.Reset();
-		for (const FName& Key : DefaultLoadout)
-		{
-			FLDSCarriedWeapon Weapon;
-			Weapon.Key = Key;
-			const FLDSWeaponRow* Row = FindRow(Key);
-			Weapon.Ammo = Row ? MagazineFor(*Row, Key) : 0;
-			Kit.Add(Weapon);
-		}
-		CurrentIndex = 0;
+		return;
 	}
+	Kit.Reset();
+	for (const FName& Key : DefaultLoadout)
+	{
+		FLDSCarriedWeapon Weapon;
+		Weapon.Key = Key;
+		const FLDSWeaponRow* Row = FindRow(Key);
+		Weapon.Ammo = Row ? MagazineFor(*Row, Key) : 0;
+		Kit.Add(Weapon);
+	}
+	CurrentIndex = 0;
+	ReloadTimeLeft = 0.f;
 }
 
 void ULDSWeaponComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

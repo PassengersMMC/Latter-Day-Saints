@@ -3,6 +3,9 @@
 #include "Components/AudioComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
@@ -11,6 +14,9 @@
 #include "UObject/GCObject.h"
 
 DEFINE_LOG_CATEGORY(LogLDSAudio);
+
+static TAutoConsoleVariable<int32> CVarAudioVerbose(TEXT("lds.Audio.Verbose"), 0, TEXT("1: log every ULDSSound play (name, volume, distance, voices). 2: also log skipped ones."));
+static TAutoConsoleVariable<float> CVarAudioCull(TEXT("lds.Audio.CullScale"), 1.f, TEXT("Scales the distance beyond which positioned sounds are not even spawned (0 disables culling)."));
 
 namespace
 {
@@ -56,6 +62,60 @@ namespace
 	}
 
 	float Jitter(float Centre, float Spread) { return Centre * (1.f + FMath::FRandRange(-Spread, Spread)); }
+
+	/** Voice limiting: how many components of one sound (or group) may play at once, and the shortest gap between starts. */
+	struct FVoiceLimit { int32 Max; float MinGap; };
+	FName GroupOf(FName Name, FVoiceLimit& Limit)
+	{
+		const FString N = Name.ToString();
+		Limit = { 6, 0.03f };
+		if (N.StartsWith(TEXT("step_"))) { Limit = { 4, 0.08f }; return "step"; }
+		if (N.StartsWith(TEXT("zouave_")) || N.StartsWith(TEXT("wolf_")) || N.StartsWith(TEXT("craftsman_")) || N.StartsWith(TEXT("ruffian_"))) { Limit = { 8, 0.05f }; return "vocal"; }
+		if (N == TEXT("bee_buzz")) { Limit = { 3, 0.2f }; return Name; }
+		if (N.StartsWith(TEXT("melee_")) || N.StartsWith(TEXT("reload_"))) { Limit = { 4, 0.05f }; return "weapon"; }
+		if (N == TEXT("explosion")) { Limit = { 4, 0.1f }; return Name; }
+		if (N.StartsWith(TEXT("thunder"))) { Limit = { 3, 0.25f }; return "thunder"; }   // the three variants share one budget
+		if (N.StartsWith(TEXT("plank_"))) { Limit = { 3, 0.1f }; return "plank"; }
+		return Name;
+	}
+
+	struct FVoices { TArray<TWeakObjectPtr<UAudioComponent>> Live; double LastStart = -1.0; };
+	TMap<FName, FVoices>& VoiceMap() { static TMap<FName, FVoices> M; return M; }
+
+	/** True if a new voice of this group may start; records it afterwards through Track(). */
+	bool MayStart(UWorld* W, FName Name, FName& OutGroup)
+	{
+		FVoiceLimit L;
+		OutGroup = GroupOf(Name, L);
+		FVoices& V = VoiceMap().FindOrAdd(OutGroup);
+		V.Live.RemoveAll([](const TWeakObjectPtr<UAudioComponent>& C) { return !C.IsValid() || !C->IsPlaying(); });
+		const double Now = W->GetRealTimeSeconds();
+		if (Now - V.LastStart < L.MinGap || V.Live.Num() >= L.Max)
+		{
+			if (CVarAudioVerbose.GetValueOnGameThread() > 1) UE_LOG(LogLDSAudio, Log, TEXT("skip %s (group %s, %d live)"), *Name.ToString(), *OutGroup.ToString(), V.Live.Num());
+			return false;
+		}
+		V.LastStart = Now;
+		return true;
+	}
+
+	void Track(FName Group, UAudioComponent* C) { if (C) VoiceMap().FindOrAdd(Group).Live.Add(C); }
+
+	bool ListenerLocation(UWorld* W, FVector& Out)
+	{
+		if (const APlayerController* PC = W->GetFirstPlayerController())
+		{
+			if (PC->PlayerCameraManager) { Out = PC->PlayerCameraManager->GetCameraLocation(); return true; }
+		}
+		return false;
+	}
+
+	/** Beyond this the attenuation has faded to nothing, so skip the spawn (cm). */
+	float CullDistance(ELDSAttenuation A)
+	{
+		static const float D[] = { 28000.f, 7500.f, 5500.f, 3200.f, 13500.f, 0.f };
+		return D[FMath::Clamp((int32)A, 0, 5)];
+	}
 
 	FName Pick(const TCHAR* Base, int32 Count)
 	{
@@ -140,14 +200,38 @@ UAudioComponent* ULDSSound::PlayNamedAtLocation(const UObject* World, FName Soun
 {
 	UWorld* W = nullptr;
 	if (!Usable(World, W)) return nullptr;
+	if (SoundName == FName("thunder"))   // thunder, thunder_2, thunder_3
+	{
+		const int32 V = FMath::RandRange(1, 3);
+		if (V > 1) SoundName = FName(*FString::Printf(TEXT("thunder_%d"), V));
+	}
 	USoundBase* S = LoadSfx(SoundName);
 	if (!S) return nullptr;
-	USoundAttenuation* Att = Attenuation == ELDSAttenuation::UI ? nullptr : LoadAttenuation(Attenuation);
+	FName Group;
+	if (!MayStart(W, SoundName, Group)) return nullptr;
+	UAudioComponent* C = nullptr;
+	float Dist = 0.f;
 	if (Attenuation == ELDSAttenuation::UI)
 	{
-		return UGameplayStatics::SpawnSound2D(W, S, Jitter(Volume, 0.05f), Jitter(Pitch, 0.04f));
+		C = UGameplayStatics::SpawnSound2D(W, S, Jitter(Volume, 0.05f), Jitter(Pitch, 0.04f));
 	}
-	return UGameplayStatics::SpawnSoundAtLocation(W, S, Location, FRotator::ZeroRotator, Jitter(Volume, 0.08f), Jitter(Pitch, 0.05f), 0.f, Att);
+	else
+	{
+		FVector L;
+		const float Cull = CullDistance(Attenuation) * CVarAudioCull.GetValueOnGameThread();
+		if (Cull > 0.f && ListenerLocation(W, L) && (Dist = FVector::Dist(L, Location)) > Cull)
+		{
+			if (CVarAudioVerbose.GetValueOnGameThread() > 1) UE_LOG(LogLDSAudio, Log, TEXT("cull %s at %.0f m"), *SoundName.ToString(), Dist / 100.f);
+			return nullptr;
+		}
+		C = UGameplayStatics::SpawnSoundAtLocation(W, S, Location, FRotator::ZeroRotator, Jitter(Volume, 0.08f), Jitter(Pitch, 0.05f), 0.f, LoadAttenuation(Attenuation));
+	}
+	Track(Group, C);
+	if (CVarAudioVerbose.GetValueOnGameThread() > 0)
+	{
+		UE_LOG(LogLDSAudio, Log, TEXT("play %s vol=%.2f dist=%.0f m att=%d voices=%d"), *SoundName.ToString(), Volume, Dist / 100.f, (int32)Attenuation, VoiceMap().FindOrAdd(Group).Live.Num());
+	}
+	return C;
 }
 
 void ULDSSound::PlayGunshot(const UObject* World, ELDSGunFamily Family, FVector Location, float Volume)
@@ -155,9 +239,8 @@ void ULDSSound::PlayGunshot(const UObject* World, ELDSGunFamily Family, FVector 
 	UWorld* W = nullptr;
 	if (!Usable(World, W)) return;
 	const FGunRow& Row = GunRow(Family);
-	USoundBase* S = LoadSfx(FName(Row.Name));
-	if (!S) return;
-	UGameplayStatics::PlaySoundAtLocation(W, S, Location, FRotator::ZeroRotator, Jitter(Row.Volume * Volume, 0.08f), Jitter(Row.Pitch, 0.04f), 0.f, LoadAttenuation(ELDSAttenuation::GunFar));
+	// through the same path as everything else: voice limits, distance cull, verbose log
+	PlayNamedAtLocation(World, FName(Row.Name), Location, ELDSAttenuation::GunFar, Row.Volume * Volume, Row.Pitch);
 }
 
 void ULDSSound::PlayGunshotById(const UObject* World, FName WeaponId, FVector Location, float Volume)

@@ -57,6 +57,7 @@ void ALDSRelic::BeginPlay()
 	Super::BeginPlay();
 	Phase = FMath::FRand() * 6.28f;
 	BuildVisual();
+	ULDSSound::PlayNamedAtLocation(this, TEXT("relic_spawn"), GetActorLocation(), ELDSAttenuation::World, 0.8f);
 }
 
 void ALDSRelic::BuildVisual()
@@ -126,6 +127,7 @@ void ALDSRelic::TryTake()
 		float Secs;
 		Describe(Relic, Name, What, Secs);
 		Shop->GrantRelic(Relic);
+		ULDSSound::PlayNamedAtLocation(this, TEXT("relic_take"), GetActorLocation(), ELDSAttenuation::World);
 		Shop->ClientNotify(Name, What, TEXT("chime"), 3.5f, FString::Printf(TEXT("You took %s."), *Name.ToLower()));
 		Destroy();
 		return;

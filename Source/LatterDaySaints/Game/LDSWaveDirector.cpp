@@ -11,6 +11,7 @@
 #include "Game/LDSPlayerState.h"
 #include "World/LDSBreach.h"
 #include "World/LDSShopComponent.h"
+#include "Weapons/LDSWeaponComponent.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerStart.h"
@@ -234,12 +235,10 @@ void ALDSWaveDirector::StopMatch()
 	{
 		return;
 	}
-	for (ALDSEnemy* E : Alive)
+	// Every enemy in the world, not just the ones this director raised (console spawns, a mode's extras).
+	for (TActorIterator<ALDSEnemy> It(GetWorld()); It; ++It)
 	{
-		if (IsValid(E))
-		{
-			E->Destroy();
-		}
+		It->Destroy();
 	}
 	Alive.Reset();
 	Queue.Reset();
@@ -439,6 +438,13 @@ void ALDSWaveDirector::ResetPlayers()
 			{
 				Shop->ResetPerks();
 			}
+			if (APawn* Owned = PC->GetPawn())
+			{
+				if (ULDSWeaponComponent* Weapons = Owned->FindComponentByClass<ULDSWeaponComponent>())
+				{
+					Weapons->ResetLoadout();   // the guns bought or drawn last match go back
+				}
+			}
 			if (APawn* Pawn = PC->GetPawn(); Pawn && Starts.Num() > 0)
 			{
 				Pawn->TeleportTo(Starts[0]->GetActorLocation(), Starts[0]->GetActorRotation());
@@ -525,7 +531,8 @@ void ALDSWaveDirector::CullStuck(float Now)
 			continue;
 		}
 		const ELDSEnemyType T = E->GetEnemyType();
-		if (T == ELDSEnemyType::Rig || T == ELDSEnemyType::Wisp || T == ELDSEnemyType::Bee)
+		// Flyers never stick, and a boss is never sent back to the queue (its boss bar and captions are tied to the one on the field).
+		if (T == ELDSEnemyType::Rig || T == ELDSEnemyType::Wisp || T == ELDSEnemyType::Bee || T == ELDSEnemyType::Captain || T == ELDSEnemyType::Colonel)
 		{
 			continue;
 		}

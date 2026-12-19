@@ -148,7 +148,7 @@ FText ALDSDoor::Interact(APawn* User)
 	}
 	if (!Spend(User, Cost))
 	{
-		return FText::FromString(FString::Printf(TEXT("Not enough points  ·  %s to open it"), *Points(Cost)));
+		return Deny(FString::Printf(TEXT("Not enough points  ·  %s to open it"), *Points(Cost)));
 	}
 	ResultSound = TEXT("purchase");
 	Open();

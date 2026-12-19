@@ -121,7 +121,7 @@ FText ALDSMysteryBox::Interact(APawn* User)
 	}
 	if (!Spend(User, Cost))
 	{
-		return Deny(TEXT("Not enough points"));
+		return Deny(FString::Printf(TEXT("Not enough points  ·  %s for the egg"), *Points(Cost)));
 	}
 	ResultSound = TEXT("mystery");
 	Buyer = User;

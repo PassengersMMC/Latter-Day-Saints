@@ -58,18 +58,14 @@ After wave 20 the director calls `StopMatch()` (no more wave read-out or bell) a
 Ending card ("The Bentley Branch gold"): **Take the gold** ("You took the gold ...") or **Seal it again** ("You sealed the cache ..."); `OnEnded` fires.
 Cap's number 33 is granted but the trestle board lists 9, 15, 27, 36, 45, as in the browser.
 
-## Hooks wanted from the wave director (the lead owns it)
+## How it rides the wave director
 
-`ALDSWaveDirector` has no hook for a different wave list, so the campaign works around it, and these would remove the workarounds:
-
-1. `virtual TArray<ELDSEnemyType> BuildWaveList(int32)` (or a `SetWaveListOverride(TFunction<...>)`), so the base spawning, trickle, caps, stuck culling, spawn points and `LDSWaves kill` serve the campaign.
-2. `virtual void OnWaveBegan(int32 Wave)` / `OnWaveCleared(int32 Wave)` and a `virtual float NextLullSeconds(int32 Wave)` (the campaign's lull is `max(75, caption time + 1.5)`).
-3. `protected:` (not `private:`) state, or setters for Wave, bLull, LullEndsAt, bWiped, and a `virtual void Tick` split so the subclass can skip the survival loop.
-
-Today `ALDSCampaignDirector` is an `ALDSWaveDirector` subclass that does not call the base `Tick` while a campaign runs (the base would run survival waves),
-writes the base's private replicated state (Wave, Remaining, bLull, LullEndsAt, bWiped) by reflection (`CampSetBase`), and re-implements the spawn-point
-search, stuck culling and regeneration (copied, ~150 lines). It stays an `ALDSWaveDirector` so the wave read-out, the HUD, the muster bell
-(`GM->GetWaveDirector()`), the atmosphere hook and `LDSWaves skip` keep working. `LDSWaves kill/start/stop` act on the base only.
+`ALDSCampaignDirector` is an `ALDSWaveDirector` that calls `Super::Tick` normally and overrides the base's hooks:
+`BuildWaveList` (the browser's `storyList`), `OnWaveBegan` (chapter lighting, captions, the boss bell), `OnWaveCleared` (clues, the "won" captions,
+the stretched lull, the finale after wave 20), `OnPlayersWiped` (returns false; Tick restarts the campaign after `RestartDelay`),
+and `StartMatch` / `StopMatch` / `KillAll`, so `LDSWaves start | stop | kill` work in a campaign (`start` starts the campaign).
+Spawning, trickle, caps, stuck culling, spawn points and regeneration are the base's. The director only adds the boss bar, the dig spots and the ending.
+`LDSCampaign` in a game not opened with `?mode=campaign` refuses with a log line; the main menu's Campaign opens `L_Valley?mode=campaign`.
 
 ## Not done
 

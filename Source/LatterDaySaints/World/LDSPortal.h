@@ -53,6 +53,7 @@ protected:
 	UFUNCTION()
 	void OnRep_Open();
 	void ApplyOpen();
+	UPROPERTY(Transient) TObjectPtr<class UAudioComponent> Hum;   // portal_hum loop while open
 
 	UPROPERTY(ReplicatedUsing = OnRep_Open) bool bOpen = true;
 

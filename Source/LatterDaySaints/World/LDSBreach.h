@@ -92,6 +92,7 @@ protected:
 	UFUNCTION()
 	void OnRep_Boards();
 	void ApplyBoards();
+	int32 LastBoards = -1;   // for the tear / board sounds
 	void ApplyMaterials();
 
 	UPROPERTY(ReplicatedUsing = OnRep_Boards) int32 Boards = MaxPlanks;

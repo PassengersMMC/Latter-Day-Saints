@@ -11,6 +11,7 @@ class UDecalComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UMaterialParameterCollection;
 class UPointLightComponent;
 class UStaticMesh;
 class ULDSViewModelComponent;
@@ -38,6 +39,17 @@ namespace LDSFXShape
 	constexpr float Lick = 4.f;   // a lumpy tongue of flame; add a 0..1 fraction for a different seed (see LickShape())
 }
 
+/** Flipbook sheets (8x8 frames, tools/fx/gen_flipbooks.py). FLDSEmit::Flip picks one; 0 draws the procedural shape instead. */
+namespace LDSFlip
+{
+	constexpr int32 None = 0;
+	constexpr int32 Fireball = 1;   // premultiplied emission + opacity, a billowing fireball that cools to soot
+	constexpr int32 Lick = 2;       // a tongue of flame, tip toward the sprite's long axis (the velocity)
+	constexpr int32 Smoke = 3;      // lit smoke puff
+	constexpr int32 Dust = 4;       // a flat, fast ground burst
+	constexpr int32 Count = 4;
+}
+
 /** One sprite particle. Units are centimetres and seconds. Gravity is cm/s^2 and positive falls; the browser's m/s^2 x 100. */
 struct FLDSEmit
 {
@@ -59,6 +71,10 @@ struct FLDSEmit
 	float Length = 0.f;      // >0: a streak this long along the velocity
 	FVector Normal = FVector::ZeroVector;   // non-zero: lie flat on this normal instead of facing the camera
 	bool bAdd = true;
+	int32 Flip = 0;          // LDSFlip::*: draw a flipbook (Color0/1 multiply it: smoke albedo, or fire gain) instead of the procedural shape
+	float Delay = 0.f;       // seconds before it appears
+	float Frame0 = 0.f;      // the part of the sheet played over the life, 0..1
+	float Frame1 = 1.f;
 };
 
 /** Flash look for one weapon family. */
@@ -198,6 +214,8 @@ private:
 		bool bAlive = false;
 		float Roll = 0.f;
 		float Phase = 0.f;
+		float SunVis = 1.f;      // 0 when something stands between a smoke puff and the sun
+		float Mirror = 1.f;
 	};
 	struct FLayer
 	{
@@ -238,9 +256,11 @@ private:
 		float Until = 0.f, Next = 0.f;
 	};
 
+	enum ELayer { LayerAdd, LayerAlpha, LayerFireball, LayerLick, LayerSmoke, LayerDust, LayerCount };
 	void EnsureReady();
-	bool IsReady() const { return Holder != nullptr && AddLayer.Ism != nullptr; }
-	void MakeLayer(FLayer& L, UMaterialInterface* Mat, int32 Count, bool bFirstPersonCull);
+	bool IsReady() const { return Holder != nullptr && Layers[LayerAdd].Ism != nullptr; }
+	void UpdateSun();
+	void MakeLayer(FLayer& L, UMaterialInterface* Mat, int32 Count, int32 SortPriority);
 	void TickLayer(FLayer& L, float Dt, FVector Cam);
 	void FlushLayer(FLayer& L);
 	void TickCasings(float Dt);
@@ -254,13 +274,16 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> AlphaMat;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> LitMat;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> DecalMat;
+	UPROPERTY(Transient) TObjectPtr<UMaterialParameterCollection> FxMpc;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> CasingIsm;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> LightComps;
 	UPROPERTY(Transient) TArray<TObjectPtr<UDecalComponent>> DecalComps;
 	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> DecalMids;
 
-	FLayer AddLayer;
-	FLayer AlphaLayer;
+	FLayer Layers[LayerCount];
+	FVector SunDir = FVector(0.3, 0.2, 0.9).GetSafeNormal();   // toward the sun
+	double NextSunCheck = 0.0;
+	bool bSunUp = true;
 	TArray<FCasing> Casings;
 	TArray<FLight> Lights;
 	TArray<FDecal> Decals;

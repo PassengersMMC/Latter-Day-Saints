@@ -3,6 +3,7 @@ le = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 ed = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
 le.load_level("/Game/Maps/L_Valley")
 st = {"f": 0, "s": False, "t0": None, "q": None, "h": None}
+RELIC = unreal.load_class(None, "/Script/LatterDaySaints.LDSRelic")
 FORGE = unreal.load_class(None, "/Script/LatterDaySaints.LDSForge")
 def L(m): unreal.log(f"[mods] {m}")
 def tick(_):
@@ -29,6 +30,10 @@ def tick(_):
     def info(t):
         cw = wc.get_current_weapon()
         L(f"{t}: key={cw.key} ammo={cw.ammo} mag={wc.get_magazine_size()} forge={shop.get_forge_level(cw.key)} dmgx={shop.get_damage_multiplier()*shop.get_forge_damage_multiplier(cw.key)} cd_mult={shop.get_fire_interval_multiplier()} inf={shop.is_infinite_magazine()} taken={shop.get_damage_taken_multiplier()}")
+    def grab():
+        for r in unreal.GameplayStatics.get_all_actors_of_class(w, RELIC):
+            pawn.set_actor_location(r.get_actor_location() + unreal.Vector(0,0,20), False, True)
+    if k in (290, 430, 720): grab()
     if k == 100: cmd("LDSPoints 50000"); cmd("LDSWeapon give carbine"); L(f"forges={len(fg)}")
     if k == 130 and fg:
         loc = fg[0].get_actor_location(); fw = fg[0].get_actor_forward_vector()
@@ -42,9 +47,11 @@ def tick(_):
     if 340 <= k < 400 and k % 3 == 0: cmd("LDSWeapon fire")
     if k == 400: info("redstone after 20 shots")
     if k == 410: cmd("LDSDrop relic 5")
-    if k == 470: info("fifteen"); cmd("LDSHurtSelf 20")
+    if k == 440: info("fifteen")
+    if k == 470: cmd("LDSHurtSelf 20")
     if k == 700: cmd("LDSDrop relic 7")
-    if k == 760: info("heart"); cmd("LDSHurtSelf 99999"); cmd("LDSHurtSelf 10")
+    if k == 740: info("heart")
+    if k == 760: cmd("LDSHurtSelf 99999"); cmd("LDSHurtSelf 10")
     if k == 800: cmd("LDSHurtSelf 99999")
     if k == 1400: le.editor_request_end_play(); st["q"] = f + 60
 st["h"] = unreal.register_slate_post_tick_callback(tick)

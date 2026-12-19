@@ -350,7 +350,7 @@ void ULDSProgressionSubsystem::HandleKilled(ALDSEnemy* Enemy, AActor* Killer)
 	if (Type == ELDSEnemyType::Rig)
 	{
 		++Save->Rigs;
-		++Save->Games;
+		if (!bRunActive) { ++Save->Games; }   // inside a survival run FinishRun counts the game; counting the Rig too made it two
 		if (const float* T = RigSpawnTime.Find(Enemy))
 		{
 			const int32 Secs = FMath::Max(1, FMath::RoundToInt((float)(Now - *T)));

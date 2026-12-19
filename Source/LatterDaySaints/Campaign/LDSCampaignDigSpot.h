@@ -35,7 +35,7 @@ public:
 	void SetAvailable(bool bOn);
 	UFUNCTION(BlueprintPure, Category = "Campaign") bool IsAvailable() const { return bAvailable; }
 	UFUNCTION(BlueprintPure, Category = "Campaign") bool IsDug() const { return bDug; }
-	void SetDigPercent(float Pct) { DigPct = Pct; }
+	void SetDigPercent(float Pct) { const float Old = DigPct; DigPct = Pct; DigSound(Old); }
 	/** Server: dormant until a campaign runs. */
 	void SetCampaignActive(bool bOn);
 	/** Server: the hole is open and what came out of it lies beside it. */
@@ -48,6 +48,8 @@ public:
 
 protected:
 	UFUNCTION() void OnRep_Dug();
+	UFUNCTION() void OnRep_DigPct();
+	void DigSound(float OldPct);   // a shovel thud at every eighth of the dig
 	UFUNCTION() void OnRep_Active();
 
 private:
@@ -60,7 +62,7 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_Active) bool bActive = false;
 	UPROPERTY(Replicated) bool bAvailable = false;
 	UPROPERTY(ReplicatedUsing = OnRep_Dug) bool bDug = false;
-	UPROPERTY(Replicated) float DigPct = -1.f;   // < 0: nobody is digging here
+	UPROPERTY(ReplicatedUsing = OnRep_DigPct) float DigPct = -1.f;   // < 0: nobody is digging here
 
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Mound;
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> DugPieces;

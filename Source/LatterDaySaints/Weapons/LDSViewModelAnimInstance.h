@@ -39,6 +39,7 @@ struct FLDSViewModelAnimProxy : public FAnimInstanceProxy
 
 	virtual void PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds) override;
 	virtual bool Evaluate(FPoseContext& Output) override;
+	void BlendSamples(FPoseContext& Output);
 	void ApplyArmBulk(FPoseContext& Output) const;
 	void ApplyThumb(FPoseContext& Output) const;
 	void ApplyGrip(FPoseContext& Output);

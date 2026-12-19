@@ -138,7 +138,7 @@ FText ALDSPerkMachine::Interact(APawn* User)
 	}
 	if (!Spend(User, PerkCost(Perk)))
 	{
-		return Deny(TEXT("Not enough points"));
+		return Deny(FString::Printf(TEXT("Not enough points  ·  %s for the drink"), *Points(PerkCost(Perk))));
 	}
 	ResultSound = TEXT("perk");
 	Shop->GrantPerk(Perk);

@@ -1,4 +1,5 @@
 #include "World/LDSBreach.h"
+#include "Audio/LDSSound.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
@@ -139,6 +140,11 @@ void ALDSBreach::OnRep_Boards()
 
 void ALDSBreach::ApplyBoards()
 {
+	if (LastBoards >= 0 && Boards != LastBoards && GetNetMode() != NM_DedicatedServer)
+	{
+		ULDSSound::PlayNamedAtLocation(this, Boards < LastBoards ? TEXT("plank_tear") : TEXT("plank_board"), GetActorLocation() + FVector(0.f, 0.f, 120.f), ELDSAttenuation::World);
+	}
+	LastBoards = Boards;
 	for (int32 k = 0; k < Planks.Num(); ++k)
 	{
 		if (Planks[k])
@@ -267,7 +273,13 @@ static void LDSBreachCommand(const TArray<FString>& Args, UWorld* World)
 	}
 	if (Verb == TEXT("goto") && Pick && Pawn)
 	{
-		Pawn->TeleportTo(Pick->GetInsidePoint(250.f) + FVector(0, 0, 100.f), Pawn->GetActorRotation());
+		// TeleportTo refuses a spot that overlaps anything (it silently left the player where they were); sweep-free move instead.
+		const FVector Dest = Pick->GetInsidePoint(250.f) + FVector(0, 0, 100.f);
+		if (!Pawn->TeleportTo(Dest, Pawn->GetActorRotation()))
+		{
+			Pawn->SetActorLocation(Dest, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		if (APlayerController* PC = World->GetFirstPlayerController()) { PC->SetControlRotation(FRotator(0.f, (-Pick->GetOutward()).Rotation().Yaw + 180.f, 0.f)); }
 		return;
 	}
 	for (ALDSBreach* B : bAll ? All : TArray<ALDSBreach*>{ Pick })

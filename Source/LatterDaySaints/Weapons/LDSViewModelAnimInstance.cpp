@@ -197,6 +197,16 @@ void FLDSViewModelAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Delt
 
 bool FLDSViewModelAnimProxy::Evaluate(FPoseContext& Output)
 {
+	BlendSamples(Output);
+	ApplySupportIK(Output);
+	ApplyArmBulk(Output);
+	ApplyThumb(Output);
+	ApplyGrip(Output);
+	return true;
+}
+
+void FLDSViewModelAnimProxy::BlendSamples(FPoseContext& Output)
+{
 	// n-way blend as a running normalised sum: each layer is mixed in at weight w / (sum so far + w)
 	float Total = 0.f;
 	for (const FLDSViewModelSample& Sample : Samples)
@@ -222,11 +232,6 @@ bool FLDSViewModelAnimProxy::Evaluate(FPoseContext& Output)
 	{
 		Output.ResetToRefPose();
 	}
-	ApplySupportIK(Output);
-	ApplyArmBulk(Output);
-	ApplyThumb(Output);
-	ApplyGrip(Output);
-	return true;
 }
 
 

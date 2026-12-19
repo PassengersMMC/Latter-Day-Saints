@@ -1012,6 +1012,287 @@ def sfx_amb_fire():
     return peak(x, 0.6)
 
 
+# ---------------------------------------------------------------- P5c: weather, digging, fort, portal, relics, forge, music
+def _thunder(variant):
+    """A crack that fades into a long low rolling rumble, 4.5-6 s. Variants differ in distance and roll."""
+    dur = (5.2, 4.6, 5.8)[variant]
+    n = int(dur * SR)
+    t = T(dur)
+    rumble = filt(brown(dur), "lp", (190, 140, 230)[variant], order=3)
+    # irregular rolling: several slow, overlapping swells
+    roll = np.zeros(n)
+    for k in range(5):
+        c0 = R.uniform(0.05, dur * 0.7)
+        w = R.uniform(0.35, 1.0)
+        roll += np.exp(-((t - c0) / w) ** 2) * R.uniform(0.3, 1.0)
+    body = rumble * (0.25 + roll) * np.exp(-t / (dur * 0.42))
+    sub = osc(sweep(52, 30, dur), "sine", n) * np.exp(-t / 1.6) * 0.5
+    crack_d = (0.35, 0.18, 0.5)[variant]
+    crack = filt(noise(crack_d), "bp", (900, 500, 700)[variant], 0.7) * env(int(crack_d * SR), 0.004, crack_d / 4) * (0.9, 0.35, 0.6)[variant]
+    x = body * 1.6 + sub + at(crack, 0, n)
+    x = x * np.minimum(1, t / 0.01) * np.minimum(1, (dur - t) / 0.8)
+    return peak(drive(x, 1.4), 0.86)
+
+
+def sfx_thunder(): return _thunder(0)
+def sfx_thunder_2(): return _thunder(1)
+def sfx_thunder_3(): return _thunder(2)
+
+
+def _rain(heavy):
+    """Seamless stereo rain bed. Light: soft hiss with sparse patter. Heavy: dense roar, deeper body, gusting."""
+    dur, xf = 14.0, 2.0
+    L = dur + xf
+    n = int(L * SR)
+    t = T(L)
+    chans = []
+    for side in range(2):
+        hi = filt(noise(L), "bp", 5200 if not heavy else 4200, 0.55) * (0.10 if not heavy else 0.2)
+        mid = filt(noise(L), "bp", 2300, 0.5) * (0.07 if not heavy else 0.17)
+        lo = filt(brown(L), "lp", 420) * (0.10 if not heavy else 0.34)
+        gust = 0.8 + 0.2 * np.sin(2 * np.pi * (1 / 6.5) * t + 1.7 * side)
+        x = (hi + mid + lo) * (gust if heavy else 1.0)
+        # drops on leaves and ground: tiny filtered ticks
+        rate = 70 if not heavy else 260
+        for _ in range(int(L * rate)):
+            tt = R.uniform(0, L - 0.05)
+            f = R.uniform(1800, 6500)
+            d = int(0.012 * SR)
+            x += at(filt(noise(0.012), "bp", f, 2) * env(d, 0.0003, R.uniform(0.002, 0.005)) * R.uniform(0.04, 0.2 if not heavy else 0.14), tt, n)
+        chans.append(x)
+    st = loopable(np.stack(chans, axis=1), xf)
+    return peak(st, 0.55 if not heavy else 0.62)
+
+
+def sfx_rain_light(): return _rain(False)
+def sfx_rain_heavy(): return _rain(True)
+
+
+def sfx_amb_night():
+    """Night bed: dense cricket and cicada chorus in two bands, a distant owl, a frog or two, and a faint breeze. 24 s loop."""
+    dur, xf = 24.0, 2.0
+    L = dur + xf
+    n = int(L * SR)
+    l, r = np.zeros(n), np.zeros(n)
+    for f, gp, pan0 in [(4300, 0.5, 0.35), (4800, 0.43, 0.65), (3600, 0.8, 0.5), (5300, 0.37, 0.25)]:
+        tt = R.uniform(0, 0.4)
+        while tt < L - 0.5:
+            cr = _cricket(n, tt, f * R.uniform(0.985, 1.015), 3 + int(R.integers(0, 3)))
+            l += cr * (1 - pan0)
+            r += cr * pan0
+            tt += gp * R.uniform(0.85, 1.25)
+    # a steady cicada-ish shimmer
+    sh = filt(noise(L), "bp", 6200, 3) * (0.5 + 0.5 * np.sin(2 * np.pi * 38 * T(L))) * 0.012
+    l += sh
+    r += np.roll(sh, 300)
+    for tt in [7.0, 19.0]:
+        for d0, ln in [(0, 0.3), (0.5, 0.2), (0.8, 0.2), (1.15, 0.5)]:
+            o = tone(360, ln, 0.07, "sine", glide=0.94) * 0.6
+            l += at(o, tt + d0, n) * 0.5
+            r += at(o, tt + d0, n) * 0.25
+    for tt in [3.3, 10.6, 15.1, 21.0]:
+        for i in range(int(R.integers(2, 4))):
+            d = int(0.05 * SR)
+            fr = sweep(420, 300, 0.05)
+            c = osc(fr, "square", d) * env(d, 0.003, 0.02) * 0.012
+            c = filt(c, "bp", 700, 2)
+            l += at(c, tt + i * 0.09, n) * 0.4
+            r += at(c, tt + i * 0.09, n) * 0.9
+    wind = _wind(L, 1 / 12.0, 280) * 0.25
+    l += wind
+    r += np.roll(wind, 700)
+    return peak(loopable(np.stack([l, r], axis=1), xf), 0.5)
+
+
+def sfx_amb_storm():
+    """Storm wind: a broad howl with strong gusts, tree thrash and creaking. 20 s loop."""
+    dur, xf = 20.0, 2.0
+    L = dur + xf
+    n = int(L * SR)
+    t = T(L)
+    chans = []
+    for side in range(2):
+        g = 0.45 + 0.55 * np.abs(np.sin(2 * np.pi * (1 / 7.3) * t + 0.9 * side) * np.sin(2 * np.pi * (1 / 3.1) * t + 0.3))
+        low = filt(brown(L), "lp", 260) * 2.2
+        howl = filt(noise(L), "bp", 620, 4) * (0.08 + 0.1 * g) + filt(noise(L), "bp", 1250, 5) * 0.05 * g ** 2
+        thrash = filt(noise(L), "bp", 3000, 0.5) * g ** 3 * 0.13
+        chans.append(low * (0.35 + 0.65 * g) + howl + thrash)
+    for tt in [3.0, 9.5, 15.8]:
+        d = int(0.9 * SR)
+        f = 240 + 70 * np.sin(2 * np.pi * 2.2 * T(0.9))
+        cr = formants(osc(f, "saw", d), [800, 1500], [14, 14]) * np.sin(np.pi * np.arange(d) / d) * 0.05
+        chans[0] += at(cr, tt, n) * 0.5
+        chans[1] += at(cr, tt, n)
+    return peak(loopable(np.stack(chans, axis=1), xf), 0.55)
+
+
+def sfx_dig():
+    """Shovel into earth: blade bite, gritty scrape, a heavy soil thud, a loose-dirt fall. ~0.9 s."""
+    n = int(0.9 * SR)
+    bite = filt(noise(0.09), "bp", 2400, 1.2) * env(int(0.09 * SR), 0.001, 0.03) * 0.35
+    scrape = filt(noise(0.28), "bp", 1500, 0.7) * env(int(0.28 * SR), 0.03, 0.09) * 0.55
+    scrape *= 0.6 + 0.4 * np.sin(2 * np.pi * 55 * T(0.28))
+    thud = osc(sweep(140, 60, 0.3), "sine", int(0.3 * SR)) * env(int(0.3 * SR), 0.003, 0.07) * 0.8
+    thud = mix(thud, filt(noise(0.2), "lp", 400) * env(int(0.2 * SR), 0.002, 0.05) * 0.7)
+    fall = np.zeros(n)
+    for _ in range(40):
+        fall += at(filt(noise(0.02), "bp", R.uniform(900, 3500), 1.4) * env(int(0.02 * SR), 0.0004, 0.006) * R.uniform(0.05, 0.25), R.uniform(0.38, 0.85), n)
+    x = mix(at(bite, 0.0, n), at(scrape, 0.04, n), at(thud, 0.3, n), fall * 0.6, n=n)
+    return peak(x, 0.8)
+
+
+def sfx_plank_tear():
+    """A board ripped off its nails: wood groan, nail squeal, splintering crack, clatter."""
+    n = int(1.1 * SR)
+    t = T(1.1)
+    gr = formants(osc(sweep(110, 190, 0.35), "saw", int(0.35 * SR)), [420, 900], [10, 12]) * np.sin(np.pi * np.arange(int(0.35 * SR)) / (0.35 * SR)) * 0.25
+    squeal = tone(2300, 0.22, 0.12, "saw", glide=1.5, a=0.01) * 0.8
+    squeal = filt(squeal, "bp", 2400, 2)
+    crack = filt(noise(0.12), "bp", 1700, 0.9) * env(int(0.12 * SR), 0.0006, 0.025) * 1.0
+    split = filt(noise(0.35), "hp", 900) * env(int(0.35 * SR), 0.002, 0.07) * 0.5
+    thump = tone(95, 0.25, 0.7, a=0.002, tau=0.07)
+    clat = np.zeros(n)
+    for i in range(7):
+        f = R.uniform(500, 1400)
+        clat += at(filt(noise(0.07), "bp", f, 3) * env(int(0.07 * SR), 0.0004, 0.02) * R.uniform(0.2, 0.6), 0.5 + i * R.uniform(0.04, 0.1), n)
+    x = mix(at(gr, 0, n), at(squeal, 0.12, n) * 0.5, at(crack, 0.33, n), at(split, 0.33, n), at(thump, 0.34, n), clat, n=n)
+    return peak(reverb(x, 0.5, 3000, 0.15)[:n], 0.85)
+
+
+def sfx_plank_board():
+    """Nailing a board across the gap: slap into place, then three hammer blows."""
+    n = int(1.0 * SR)
+
+    def blow(vol):
+        c = filt(noise(0.03), "bp", 2500, 1.5) * env(int(0.03 * SR), 0.0003, 0.008) * 0.6
+        body = tone(165, 0.12, 0.8 * vol, a=0.001, tau=0.03)
+        ring = metal_ping(3100, 0.08, 0.25)
+        return mix(c, body, ring) * vol
+    slap = mix(filt(noise(0.12), "bp", 700, 0.8) * env(int(0.12 * SR), 0.002, 0.03) * 0.8, tone(110, 0.15, 0.7, tau=0.04))
+    x = mix(at(slap, 0, n), at(blow(1.0), 0.28, n), at(blow(0.9), 0.46, n), at(blow(1.0), 0.66, n), n=n)
+    return peak(reverb(x, 0.4, 3500, 0.12)[:n], 0.85)
+
+
+def sfx_portal_hum():
+    """Pillar portal: a low detuned drone with a slow beating shimmer and a breathy sweep. 6 s loop."""
+    dur, xf = 6.0, 1.0
+    L = dur + xf
+    n = int(L * SR)
+    t = T(L)
+    x = np.zeros(n)
+    for f, g in [(55, 0.5), (110.4, 0.35), (164.7, 0.18), (220.9, 0.1), (331.2, 0.05)]:
+        x += osc(f, "sine", n) * g * (0.8 + 0.2 * np.sin(2 * np.pi * 0.5 * t + f))
+        x += osc(f * 1.007, "sine", n) * g * 0.7
+    air = filt(noise(L), "bp", 900 + 0, 1.5) * (0.5 + 0.5 * np.sin(2 * np.pi * (1 / 3.0) * t)) * 0.08
+    shim = osc(sweep(1200, 1800, L), "sine", n) * 0.01 * (0.5 + 0.5 * np.sin(2 * np.pi * 3.1 * t))
+    x = x + air + shim
+    return peak(loopable(widen(x, 9), xf), 0.5)
+
+
+def sfx_portal_whoosh():
+    """Stepping through: a rising airy sweep, a low thump, a falling shimmer. 1.4 s."""
+    n = int(1.4 * SR)
+    t = T(1.4)
+    up = filt(noise(1.4), "bp", 800, 1.0)
+    # moving band: crude by blending several fixed bands
+    sw = np.zeros(n)
+    for i, f in enumerate([400, 700, 1200, 2000, 3200]):
+        c = 0.25 + i * 0.28
+        sw += filt(noise(1.4), "bp", f, 1.5) * np.exp(-((t - c) / 0.25) ** 2) * 0.35
+    thump = tone(70, 0.5, 0.9, a=0.004, tau=0.12)
+    shimmer = osc(sweep(2400, 600, 1.0), "sine", int(1.0 * SR)) * env(int(1.0 * SR), 0.01, 0.25) * 0.12
+    x = mix(sw, at(thump, 0.55, n), at(shimmer, 0.5, n), n=n)
+    return peak(reverb(x, 0.9, 3500, 0.2)[:n], 0.82)
+
+
+def sfx_relic_spawn():
+    """A relic appears: a soft airy swell, a rising glassy arpeggio and a low bell."""
+    n = int(3.2 * SR)
+    sw = filt(noise(1.2), "bp", 1800, 1.0) * env(int(1.2 * SR), 0.5, 0.3) * 0.2
+    arp = np.zeros(n)
+    for i, f in enumerate([523.3, 659.3, 784, 1046.5]):
+        arp += at(bell(f, 0.35, 0.35), 0.35 + i * 0.12, n)
+    low = at(bell(196, 0.5, 0.5), 0.3, n)
+    return peak(reverb(mix(at(sw, 0, n), arp, low, n=n), 1.5, 5000, 0.25)[:n], 0.8)
+
+
+def sfx_relic_take():
+    """Taking a relic: a bright pickup tone pair with a warm sustained chord."""
+    n = int(3.0 * SR)
+    out = at(tone(659.3, 0.5, 0.35, tau=0.12), 0, n) + at(tone(987.8, 0.7, 0.3, tau=0.18), 0.07, n)
+    for f in (261.6, 329.6, 392, 523.3):
+        out += at(tone(f, 2.2, 0.12, "tri", a=0.02, tau=0.7), 0.12, n)
+    out += at(bell(523.3, 0.4, 0.5), 0.1, n)
+    return peak(reverb(out, 1.4, 5500, 0.22)[:n], 0.8)
+
+
+def sfx_forge_hammer():
+    """Hammer on the anvil: three ringing strikes over a coal-fire hiss. 1.6 s."""
+    n = int(1.6 * SR)
+
+    def strike(v):
+        c = filt(noise(0.02), "hp", 2000) * env(int(0.02 * SR), 0.0002, 0.004) * 0.7
+        ring = mix(metal_ping(1850 * v, 0.9, 0.5), metal_ping(3330 * v, 0.6, 0.3), metal_ping(5100 * v, 0.4, 0.15))
+        body = tone(190, 0.1, 0.7, a=0.001, tau=0.02)
+        return mix(c, ring, body, n=int(1.0 * SR))
+    x = mix(at(strike(1.0), 0.0, n), at(strike(1.03), 0.5, n) * 0.9, at(strike(0.97), 1.0, n), n=n)
+    hiss_ = filt(noise(1.6), "bp", 3500, 0.7) * env(n, 0.05, 0.9) * 0.05
+    return peak(reverb(x + hiss_, 0.8, 4500, 0.2)[:n], 0.85)
+
+
+def sfx_forge_quench():
+    """Red-hot metal into water: a long hiss and a gurgle. 1.8 s."""
+    n = int(1.8 * SR)
+    h = filt(noise(1.8), "hp", 2500) * env(n, 0.02, 0.5) * 0.5
+    h += filt(noise(1.8), "bp", 1100, 0.6) * env(n, 0.03, 0.35) * 0.3
+    bub = np.zeros(n)
+    for _ in range(18):
+        d = int(0.04 * SR)
+        bub += at(osc(sweep(300, 900, 0.04), "sine", d) * env(d, 0.002, 0.012) * 0.15, R.uniform(0.1, 1.2), n)
+    return peak(h + bub, 0.8)
+
+
+def _pad(chord, dur, vol=1.0, a=1.2, tau=1.5):
+    n = int(dur * SR)
+    out = np.zeros(n)
+    for v, f in enumerate(chord):
+        for det in (-5, 5):
+            ff = f * 2 ** (det / 1200)
+            out += osc(ff, "sine" if v < 2 else "tri", n) * (0.9 if v < 2 else 0.35)
+    e = env(n, a, tau, hold=max(0, dur - a - 3 * tau)) * np.minimum(1, (dur - T(dur)) / 1.0)
+    return out * e * vol * 0.12
+
+
+def sfx_sting_wave_start():
+    """Wave begins: the browser's drone chord (D minor-ish voices from CHORDS) swelling in under a muffled drum. 4 s."""
+    n = int(4.0 * SR)
+    pad = _pad([73.4, 110, 174.6, 293.7], 4.0, 1.0, a=1.0, tau=0.9)
+    drum = mix(tone(58, 0.6, 0.9, a=0.004, tau=0.16), filt(noise(0.2), "lp", 300) * env(int(0.2 * SR), 0.002, 0.05) * 0.4)
+    x = mix(pad, at(drum, 0.0, n), at(drum * 0.7, 0.7, n), n=n)
+    return peak(reverb(x, 1.6, 3000, 0.3)[:n], 0.7)
+
+
+def sfx_sting_wave_end():
+    """Wave cleared: a settling major-ish resolution (open fifth with a raised sixth) with a soft bell. 4.5 s."""
+    n = int(4.5 * SR)
+    pad = _pad([65.4, 98, 164.8, 261.6], 4.5, 1.0, a=0.6, tau=1.3)
+    b = at(bell(392, 0.45, 0.8), 0.15, n) + at(bell(587.3, 0.3, 0.8), 0.55, n)
+    return peak(reverb(mix(pad, b, n=n), 1.8, 4500, 0.3)[:n], 0.7)
+
+
+def sfx_music_drone():
+    """Four-voice chord pad drifting through the browser's CHORDS table, seamless 28 s loop."""
+    chords = [[73.4, 110, 174.6, 293.7], [58.3, 87.3, 146.8, 349.2], [87.3, 130.8, 220, 261.6], [65.4, 98, 164.8, 392]]
+    seg, xf = 7.0, 1.5
+    L = seg * len(chords) + xf
+    n = int(L * SR)
+    out = np.zeros(n)
+    for i, c in enumerate(chords):
+        pad = _pad(c, seg + 3.0, 1.0, a=2.0, tau=3.0)
+        out += at(pad, i * seg, n)
+    return peak(widen(loopable(out, xf), 13), 0.4)
+
+
 SOUNDS = {k[4:]: v for k, v in list(globals().items()) if k.startswith("sfx_") and callable(v)}
 
 
@@ -1039,7 +1320,9 @@ def main(names):
         x = SOUNDS[name]()
         if x.ndim == 1:
             x = x - np.mean(x)
-            x = fade_edges(x, 1) if not name.startswith(("amb_", "flame_loop", "minigun_loop", "bee_buzz")) else x
+            x = fade_edges(x, 1) if not name.startswith(("amb_", "flame_loop", "minigun_loop", "bee_buzz", "rain_", "portal_hum", "music_")) else x
+        if x.ndim == 2 and name in ("rain_light", "rain_heavy", "amb_night", "amb_storm", "portal_hum", "music_drone"):
+            x = x - x.mean(axis=0)   # no DC offset on the new stereo beds (loop seams stay continuous)
         path = os.path.join(OUT, name + ".wav")
         write_wav(path, x)
         mono = x if x.ndim == 1 else x.mean(axis=1)
