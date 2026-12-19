@@ -3,6 +3,7 @@
   set LDS_FX=<abs path to a JSON list>   [LDS_FX_MAP=L_Sandbox|L_Valley]
   UnrealEditor.exe LatterDaySaints.uproject -ExecCmds="py <abs>/tools/unreal/pie_fx_shots.py"
 Each step is a dict; every key is optional and they run in this order:
+  "tp": [x, y, z, yaw] teleports the player to a world position and makes it the new origin for "move"/"yaw" (L_Valley: woods (260,-1350,3000), meadow (8000,1500,3000), town (37800,1200,-2830, yaw 0));
   "move": [forward, right, up] cm from where the player started (rotated by the start yaw); "yaw": degrees from the start yaw;
   "pitch": absolute pitch; "cmds": [console commands]; "hold": {"cmd": "LDSWeapon fire", "every": 0.05, "seconds": 1.5} repeats a command;
   "wait": game seconds to wait before the shot (default 0.3); "gap": seconds after the shot; "shot": name  -> Saved/Screenshots/WindowsEditor/LDS_fx_<name>.png
@@ -48,6 +49,12 @@ def script(world, pc):
     yaw0 = pc.get_control_rotation().yaw
     yield from pause(world, 4.0, 200)
     for st in SPEC:
+        if "tp" in st:
+            x, y, z, yw = (list(st["tp"]) + [0])[:4]
+            pawn.set_actor_location(unreal.Vector(x, y, z), False, True)
+            loc0, yaw0 = unreal.Vector(x, y, z), yw
+            pc.set_control_rotation(unreal.Rotator(roll=0, pitch=0, yaw=yw))
+            yield from pause(world, 1.0, 30)
         if "move" in st or "yaw" in st or "pitch" in st:
             f, r, z = st.get("move", [0, 0, 0])
             a = math.radians(yaw0)

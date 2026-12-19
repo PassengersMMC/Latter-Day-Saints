@@ -1,0 +1,88 @@
+[
+ {
+  "name": "v7_pump_0",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.L": "-12 0 0 0 0 0",
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42,
+   "lds.vm.M.Material": 1,
+   "lds.vm.M.CurlL": 30
+  }
+ },
+ {
+  "name": "v7_pump_1",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.L": "12 0 0 0 0 0"
+  }
+ },
+ {
+  "name": "v7_pump_2",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.L": "0 6 0 0 0 0"
+  }
+ },
+ {
+  "name": "v7_pump_3",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.L": "0 -6 0 0 0 0"
+  }
+ },
+ {
+  "name": "v7_pump_4",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.L": "0 0 6 0 0 0"
+  }
+ },
+ {
+  "name": "v7_pump_5",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.L": "0 0 -6 0 0 0"
+  }
+ },
+ {
+  "name": "v7_pump_6",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.L": "-8 0 -4 0 0 0"
+  }
+ },
+ {
+  "name": "v7_pump_7",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.L": "-8 0 4 0 0 0"
+  }
+ },
+ {
+  "name": "v7_pump_8",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.L": "-14 4 0 0 0 0"
+  }
+ },
+ {
+  "name": "v7_pump_9",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.L": "-14 -4 0 0 0 0"
+  }
+ }
+]

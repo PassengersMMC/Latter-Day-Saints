@@ -59,6 +59,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon")
 	bool IsAiming() const { return bAiming; }
 
+	/** Weapons safe (the scenic walks): blocks fire, aim and reload, and lets go of the trigger and the sights. */
+	UFUNCTION(BlueprintCallable, Category = "Weapon")
+	void SetWeaponsSafe(bool bSafe);
+
+	UFUNCTION(BlueprintPure, Category = "Weapon")
+	bool AreWeaponsSafe() const { return bWeaponsSafe; }
+
 	UFUNCTION(BlueprintPure, Category = "Weapon")
 	bool IsReloading() const { return ReloadTimeLeft > 0.f; }
 
@@ -112,6 +119,7 @@ protected:
 
 	UPROPERTY(Replicated)
 	bool bAiming = false;
+	bool bWeaponsSafe = false;
 
 	UFUNCTION()
 	void OnRep_Kit();

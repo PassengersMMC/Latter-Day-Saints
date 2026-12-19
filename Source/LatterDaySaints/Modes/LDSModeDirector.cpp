@@ -126,6 +126,7 @@ ELDSModeKind ALDSModeDirector::ParseOption(const FString& Mode)
 void ALDSModeDirector::EndPlay(const EEndPlayReason::Type Reason)
 {
 	RemoveResults();
+	if (bActive && Kind == ELDSModeKind::Monsters) { if (ULDSProgressionSubsystem* P = ULDSProgressionSubsystem::Get(this)) { P->ReportSlain(Slain); } }
 	Super::EndPlay(Reason);
 }
 
@@ -248,6 +249,7 @@ void ALDSModeDirector::StopMatch()
 	{
 		return;
 	}
+	if (bActive && Kind == ELDSModeKind::Monsters) { if (ULDSProgressionSubsystem* P = ULDSProgressionSubsystem::Get(this)) { P->ReportSlain(Slain); } }
 	bActive = false;
 	RemoveResults();
 	Super::StopMatch();   // destroys every enemy
@@ -453,6 +455,7 @@ bool ALDSModeDirector::OnPlayersWiped()
 	else
 	{
 		Caption(TEXT("The monsters got you"), TEXT("Back in three seconds"), 4.f);
+		if (ULDSProgressionSubsystem* P = ULDSProgressionSubsystem::Get(this)) { P->ReportSlain(Slain); }
 		RespawnAt = GetWorld()->GetTimeSeconds() + RespawnDelay;
 	}
 	return false;   // never the survival restart

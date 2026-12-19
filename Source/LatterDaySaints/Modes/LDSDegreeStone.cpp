@@ -106,7 +106,7 @@ void ALDSDegreeStone::Setup(int32 InNumber, const FString& InName, const FString
 	Glow = NewObject<UPointLightComponent>(this);
 	Glow->SetupAttachment(Root);
 	Glow->SetRelativeLocation(FVector(70.f, 0.f, Height * 0.6f));
-	Glow->SetAttenuationRadius(450.f);
+	Glow->SetAttenuationRadius(350.f);
 	Glow->SetCastShadows(false);
 	Glow->SetIntensity(0.f);
 	Glow->SetLightColor(Colour);
@@ -116,18 +116,25 @@ void ALDSDegreeStone::Setup(int32 InNumber, const FString& InName, const FString
 
 void ALDSDegreeStone::ApplyLook()
 {
-	const FLinearColor Stone(0.07f, 0.068f, 0.064f);
+	// A warm grey granite, not tinted by its body's colour (the blue Lodge's stones read as blue slabs); the colour lives in the cut
+	// lettering, a faint emissive on the lit stone and a soft light. The tint is its body's colour pulled toward white so it stays tasteful.
+	const FLinearColor Granite(0.115f, 0.108f, 0.098f);
+	const FLinearColor Soft = FMath::Lerp(Colour, FLinearColor::White, 0.45f);
 	for (UMaterialInstanceDynamic* M : Mats)
 	{
-		M->SetVectorParameterValue(TEXT("Color"), bLit ? Stone * 1.6f : Stone);
-		M->SetVectorParameterValue(TEXT("Emissive"), bLit ? Colour * 0.004f * Gain : FLinearColor(0.f, 0.f, 0.f));
+		M->SetVectorParameterValue(TEXT("Color"), bLit ? FMath::Lerp(Granite, Soft * 0.2f, 0.12f) * 1.5f : Granite);
+		M->SetVectorParameterValue(TEXT("Emissive"), bLit ? Soft * 0.0025f * Gain : FLinearColor(0.f, 0.f, 0.f));
 	}
 	for (UTextRenderComponent* T : Texts)
 	{
-		const FLinearColor C = bLit ? Colour * FMath::Min(1.f, 0.06f * Gain) : Colour * FMath::Min(0.5f, 0.012f * Gain);
+		const FLinearColor C = bLit ? Soft * FMath::Min(1.f, 0.06f * Gain) : Colour * FMath::Min(0.5f, 0.012f * Gain);
 		T->SetTextRenderColor(C.ToFColor(true));
 	}
-	if (Glow) { Glow->SetIntensity(bLit ? 30.f : 0.f); }
+	if (Glow)
+	{
+		Glow->SetLightColor(Soft);
+		Glow->SetIntensity(bLit ? 10.f : 0.f);
+	}
 }
 
 void ALDSDegreeStone::SetGain(float G)

@@ -1,0 +1,104 @@
+[
+ {
+  "name": "v9_pump_a",
+  "weapon": "pump",
+  "cvars": {
+   "lds.vm.M.SupFlip": 0,
+   "lds.vm.M.L": "0 0 0 0 0 0",
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42,
+   "lds.vm.M.SupThick": 0,
+   "lds.vm.M.CurlL": 50
+  }
+ },
+ {
+  "name": "v9_pump_b",
+  "weapon": "pump",
+  "cvars": {
+   "lds.vm.M.SupFlip": 1,
+   "lds.vm.M.L": "0 0 0 0 0 0"
+  }
+ },
+ {
+  "name": "v9_pump_c",
+  "weapon": "pump",
+  "cvars": {
+   "lds.vm.M.SupFlip": 0,
+   "lds.vm.M.L": "0 0 0 0 90 0"
+  }
+ },
+ {
+  "name": "v9_pump_d",
+  "weapon": "pump",
+  "cvars": {
+   "lds.vm.M.SupFlip": 0,
+   "lds.vm.M.L": "0 0 0 0 -90 0"
+  }
+ },
+ {
+  "name": "v9_pump_e",
+  "weapon": "pump",
+  "cvars": {
+   "lds.vm.M.SupFlip": 1,
+   "lds.vm.M.L": "0 0 0 0 90 0"
+  }
+ },
+ {
+  "name": "v9_pump_f",
+  "weapon": "pump",
+  "cvars": {
+   "lds.vm.M.SupFlip": 1,
+   "lds.vm.M.L": "0 0 0 0 -90 0"
+  }
+ },
+ {
+  "name": "v9_carbine_a",
+  "weapon": "carbine",
+  "cvars": {
+   "lds.vm.M.SupFlip": 0,
+   "lds.vm.M.L": "0 0 0 0 0 0"
+  }
+ },
+ {
+  "name": "v9_carbine_b",
+  "weapon": "carbine",
+  "cvars": {
+   "lds.vm.M.SupFlip": 1,
+   "lds.vm.M.L": "0 0 0 0 0 0"
+  }
+ },
+ {
+  "name": "v9_carbine_c",
+  "weapon": "carbine",
+  "cvars": {
+   "lds.vm.M.SupFlip": 0,
+   "lds.vm.M.L": "0 0 0 0 90 0"
+  }
+ },
+ {
+  "name": "v9_carbine_d",
+  "weapon": "carbine",
+  "cvars": {
+   "lds.vm.M.SupFlip": 0,
+   "lds.vm.M.L": "0 0 0 0 -90 0"
+  }
+ },
+ {
+  "name": "v9_carbine_e",
+  "weapon": "carbine",
+  "cvars": {
+   "lds.vm.M.SupFlip": 1,
+   "lds.vm.M.L": "0 0 0 0 90 0"
+  }
+ },
+ {
+  "name": "v9_carbine_f",
+  "weapon": "carbine",
+  "cvars": {
+   "lds.vm.M.SupFlip": 1,
+   "lds.vm.M.L": "0 0 0 0 -90 0"
+  }
+ }
+]

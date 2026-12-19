@@ -136,6 +136,16 @@ void ULDSHUDSubsystem::AddFeedLine(APlayerController* PC, FText Text)
 	}
 }
 
+void ULDSHUDSubsystem::SetCombatHudVisible(APlayerController* PC, bool bVisible)
+{
+	if (ULDSHUDSubsystem* S = Get(PC)) { S->Model.bCombatHidden = !bVisible; }
+}
+
+void ULDSHUDSubsystem::SetCounter(APlayerController* PC, FText Text)
+{
+	if (ULDSHUDSubsystem* S = Get(PC)) { S->Model.Counter = Text; }
+}
+
 void ULDSHUDSubsystem::PopPoints(APlayerController* PC, int32 Amount)
 {
 	if (ULDSHUDSubsystem* S = Get(PC))

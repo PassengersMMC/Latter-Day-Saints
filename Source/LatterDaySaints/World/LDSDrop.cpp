@@ -63,7 +63,7 @@ void ALDSDrop::BuildVisual()
 	if (Kind == ELDSDropKind::Honey)
 	{
 		// a crock of honey with a waxed-cloth lid and string (browser: a lathed jar)
-		ULDSForgeLibrary::AddPart(this, Visual, TEXT("Cylinder"), FVector(0, 0, 0), FRotator::ZeroRotator, FVector(0.2f, 0.2f, 0.19f), ULDSForgeLibrary::MakeMetal(O, FLinearColor(0.62f, 0.25f, 0.01f), 0.12f, FLinearColor(0.6f, 0.2f, 0.f), 0.5f, 0.f));
+		ULDSForgeLibrary::AddPart(this, Visual, TEXT("Cylinder"), FVector(0, 0, 0), FRotator::ZeroRotator, FVector(0.2f, 0.2f, 0.19f), ULDSForgeLibrary::MakeMetal(O, FLinearColor(0.50f, 0.17f, 0.005f), 0.14f, FLinearColor(0.6f, 0.2f, 0.f), 0.22f, 0.f));
 		ULDSForgeLibrary::AddPart(this, Visual, TEXT("Cylinder"), FVector(0, 0, 11), FRotator::ZeroRotator, FVector(0.2f, 0.2f, 0.035f), ULDSForgeLibrary::MakeMetal(O, FLinearColor(0.62f, 0.55f, 0.38f), 0.95f, FLinearColor::Black, 0.f, 0.f));
 		Halo = FLinearColor(1.f, 0.69f, 0.25f);
 		Glow->SetLightColor(FLinearColor(1.f, 0.69f, 0.25f));
@@ -89,7 +89,7 @@ void ALDSDrop::BuildVisual()
 		Glow->SetLightColor(FLinearColor(1.f, 0.85f, 0.54f));
 	}
 	// a soft glow round each, so they are found
-	ULDSForgeLibrary::AddPart(this, GetRootComponent(), TEXT("Sphere"), FVector::ZeroVector, FRotator::ZeroRotator, FVector(0.9f), ULDSForgeLibrary::MakeGlow(O, Halo, 1.2f, 0.16f));
+	ULDSForgeLibrary::AddPart(this, GetRootComponent(), TEXT("Sphere"), FVector::ZeroVector, FRotator::ZeroRotator, FVector(0.8f), ULDSForgeLibrary::MakeGlow(O, Halo, 1.5f, 0.12f));
 }
 
 void ALDSDrop::Tick(float DeltaSeconds)

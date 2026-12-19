@@ -92,7 +92,18 @@ namespace
 				? Hit.ImpactPoint : At - FVector(0.f, 0.f, 90.f);
 			// Facing the player.
 			const float Yaw = (Pawn->GetActorLocation() - Ground).Rotation().Yaw;
-			if (LDSEnemies::Spawn(World, Type, Ground, Yaw, Wave))
+			// A big capsule (the Rig) can collide with a ledge or wall at the exact spot, and Spawn refuses to spawn into a collision (B-022):
+			// try a little higher, then step back toward the player until a floor spot takes it.
+			bool bMade = false;
+			for (int32 Try = 0; Try < 8 && !bMade; ++Try)
+			{
+				const float Back = Try < 3 ? 0.f : (Try - 2) * 0.18f;           // fraction of the way back toward the player
+				const float Lift = Try < 3 ? Try * 150.f : 0.f;
+				FVector Spot = FMath::Lerp(Ground, Pawn->GetActorLocation() - FVector(0.f, 0.f, 90.f), Back);
+				Spot.Z += Lift;
+				bMade = LDSEnemies::Spawn(World, Type, Spot, Yaw, Wave) != nullptr;
+			}
+			if (bMade)
 			{
 				++Made;
 			}

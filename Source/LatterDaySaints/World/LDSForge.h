@@ -30,6 +30,8 @@ public:
 private:
 	UStaticMeshComponent* Block(const TCHAR* Name, const TCHAR* Shape, const FVector& Loc, const FVector& Scale, const FLinearColor& Colour, float Rough, const FRotator& Rot = FRotator::ZeroRotator);
 
+	UStaticMeshComponent* StoneBlock(const TCHAR* Name, const TCHAR* Shape, const FVector& Loc, const FVector& Scale, const FLinearColor& Tint, float Tile, const FRotator& Rot = FRotator::ZeroRotator);
+
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Ashlar;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Coals;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Shaft;

@@ -505,6 +505,7 @@ void ULDSWeaponFX::Emit(const FLDSEmit& P)
 	Slot.Roll = Rf() * UE_TWO_PI;
 	Slot.Phase = Rf() * 100.f;
 	Slot.Mirror = Rf() < 0.5f ? 1.f : -1.f;
+	if (P.Flip == LDSFlip::Dust) { Slot.Roll = Rnd(0.12f); }   // a ground burst stays flat
 	Slot.SunVis = 1.f;
 	if (bFlip && (P.Flip == LDSFlip::Smoke || P.Flip == LDSFlip::Dust))
 	{
@@ -1184,8 +1185,8 @@ void ULDSWeaponFX::Impact(ELDSImpactSurface Surface, const FVector& P, const FVe
 		}
 		FLDSEmit D;   // the puff of dust the shot kicks up
 		D.bAdd = false; D.Flip = LDSFlip::Dust; D.Pos = P + N * 6.f;
-		D.Vel = N * 40.f + FVector(Rnd(25), Rnd(25), 20.f); D.Life = 1.1f + Rf() * 0.4f; D.Size0 = 40.f; D.Size1 = 130.f + Rf() * 40.f;
-		D.Color0 = D.Color1 = FLinearColor(0.58f, 0.49f, 0.38f); D.Alpha = 0.8f; D.Gravity = -8.f; D.Drag = 2.5f;
+		D.Vel = N * 40.f + FVector(Rnd(25), Rnd(25), 20.f); D.Life = 1.1f + Rf() * 0.4f; D.Size0 = 50.f; D.Size1 = 160.f + Rf() * 50.f;
+		D.Color0 = D.Color1 = FLinearColor(0.62f, 0.52f, 0.4f); D.Alpha = 0.95f; D.Gravity = -8.f; D.Drag = 2.5f;
 		Emit(D);
 		if (Q > 0.6f)
 		{
@@ -1205,8 +1206,8 @@ void ULDSWeaponFX::Impact(ELDSImpactSurface Surface, const FVector& P, const FVe
 		for (int32 i = 0; i < Count(10); ++i)   // splinters: pale slivers with a dark end
 		{
 			FLDSEmit E; E.bAdd = false; E.Pos = P;
-			E.Vel = N * (100.f + Rf() * 230.f) + FVector(Rnd(150), Rnd(150), 70.f + Rf() * 170.f); E.Life = 0.6f + Rf() * 0.15f; E.Size0 = 1.7f + Rf() * 1.1f; E.Size1 = 1.1f;
-			E.Color0 = Hex(0xd9b98a); E.Color1 = Hex(0x7a5c3c); E.Gravity = 980.f; E.Hardness = 0.6f; E.Length = 7.f + Rf() * 8.f; E.Spin = Rnd(15);
+			E.Vel = N * (100.f + Rf() * 230.f) + FVector(Rnd(150), Rnd(150), 70.f + Rf() * 170.f); E.Life = 0.6f + Rf() * 0.15f; E.Size0 = 2.4f + Rf() * 1.4f; E.Size1 = 1.6f;
+			E.Color0 = Hex(0xd9b98a); E.Color1 = Hex(0x7a5c3c); E.Gravity = 980.f; E.Hardness = 0.6f; E.Length = 10.f + Rf() * 12.f; E.Spin = Rnd(15);
 			Emit(E);
 		}
 		for (int32 i = 0; i < Count(3); ++i)   // chips
@@ -1218,7 +1219,7 @@ void ULDSWeaponFX::Impact(ELDSImpactSurface Surface, const FVector& P, const FVe
 		}
 		FLDSEmit D;   // fine sawdust
 		D.bAdd = false; D.Flip = LDSFlip::Smoke; D.Pos = P + N * 3.f;
-		D.Vel = N * 45.f + FVector(Rnd(20), Rnd(20), 25.f); D.Life = 0.9f + Rf() * 0.3f; D.Size0 = 12.f; D.Size1 = 70.f;
+		D.Vel = N * 45.f + FVector(Rnd(20), Rnd(20), 25.f); D.Life = 1.0f + Rf() * 0.3f; D.Size0 = 16.f; D.Size1 = 100.f;
 		D.Color0 = D.Color1 = FLinearColor(0.62f, 0.52f, 0.4f); D.Alpha = 0.55f; D.Gravity = -6.f; D.Drag = 2.5f;
 		Emit(D);
 		if (bDecal)
@@ -1238,7 +1239,7 @@ void ULDSWeaponFX::Impact(ELDSImpactSurface Surface, const FVector& P, const FVe
 		}
 		FLDSEmit D;   // pulverised mortar
 		D.bAdd = false; D.Flip = LDSFlip::Smoke; D.Pos = P + N * 3.f;
-		D.Vel = N * 55.f + FVector(Rnd(30), Rnd(30), 25.f); D.Life = 1.0f + Rf() * 0.3f; D.Size0 = 14.f; D.Size1 = 90.f;
+		D.Vel = N * 55.f + FVector(Rnd(30), Rnd(30), 25.f); D.Life = 1.1f + Rf() * 0.3f; D.Size0 = 18.f; D.Size1 = 120.f;
 		D.Color0 = D.Color1 = FLinearColor(0.7f, 0.68f, 0.64f); D.Alpha = 0.6f; D.Gravity = -8.f; D.Drag = 2.4f;
 		Emit(D);
 		FLDSEmit F; F.Pos = P + N * 2.f; F.Life = 0.07f; F.Size0 = 10.f; F.Size1 = 4.f; F.Color0 = Hex(0xffe9b0, 2.f); F.Color1 = Hex(0xff9a3c); F.Hardness = 1.5f;
@@ -1458,7 +1459,7 @@ void ULDSWeaponFX::Explosion(const FVector& P, const FVector& N, float R, float 
 		E.Alpha = 1.f; E.Drag = 1.6f; E.Gravity = -70.f; E.Delay = Delay; E.Spin = Rnd(0.3f);
 		Emit(E);
 	};
-	Fire(C + Rise * (R * 0.3f), Rise * R * 0.35f, R * 2.9f, 1.35f, 0.f, 3.4f);
+	Fire(C + Rise * (R * 0.3f), Rise * R * 0.35f, R * 2.9f, 1.2f, 0.f, 3.4f);
 	for (int32 i = 0; i < Count(4); ++i)
 	{
 		Fire(C + Rise * (R * 0.25f) + RndV(R * 0.45f), RndV(R * 0.5f) + Rise * R * 0.5f, R * (1.4f + Rf() * 0.9f), 0.9f + Rf() * 0.5f, 0.04f + Rf() * 0.2f, 2.8f);
@@ -1490,7 +1491,7 @@ void ULDSWeaponFX::Explosion(const FVector& P, const FVector& N, float R, float 
 			const float Ang = (float(i) + Rf()) / Nd * UE_TWO_PI;
 			const FVector Dir = T1 * FMath::Cos(Ang) + T2 * FMath::Sin(Ang);
 			FLDSEmit E; E.bAdd = false; E.Flip = LDSFlip::Dust; E.Pos = P + Up * 18.f + Dir * R * 0.15f;
-			E.Vel = Dir * R * (1.1f + Rf() * 0.6f) + Up * 40.f; E.Life = 2.4f + Rf() * 1.0f; E.Size0 = R * 0.55f; E.Size1 = R * (1.5f + Rf() * 0.5f);
+			E.Vel = Dir * R * (0.7f + Rf() * 0.5f) + Up * 55.f; E.Life = 2.0f + Rf() * 0.8f; E.Size0 = R * 0.4f; E.Size1 = R * (0.95f + Rf() * 0.4f);
 			E.Color0 = FLinearColor(0.5f, 0.42f, 0.33f); E.Color1 = FLinearColor(0.42f, 0.36f, 0.3f); E.Alpha = 0.85f; E.Gravity = -6.f; E.Drag = 2.2f; E.Delay = Rf() * 0.1f;
 			Emit(E);
 		}

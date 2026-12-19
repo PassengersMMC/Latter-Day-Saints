@@ -121,6 +121,9 @@ struct LATTERDAYSAINTS_API FLDSWeaponRow : public FTableRowBase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnLYaw = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnLRoll = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnLCurl = 0.f;
+	// Long guns: how far along the barrel (0..1 of weapon bone to muzzle) the left palm goes; 0 = the family default. MnLX/Y/Z
+	// then nudge the automatically found fore-end underside in the gun's axes (cm: along the barrel, right, up).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float MnLAlong = 0.f;
 
 	bool IsMelee() const { return Kind == TEXT("melee"); }
 	bool IsProjectile() const { return Kind == TEXT("rocket") || Kind == TEXT("nade"); }

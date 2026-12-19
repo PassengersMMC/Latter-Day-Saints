@@ -1,0 +1,414 @@
+[
+ {
+  "name": "v8_pump_flip0",
+  "weapon": "pump",
+  "aim": false,
+  "pre": [
+   "LDSAtmos Afternoon"
+  ],
+  "settle": 200,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42,
+   "lds.vm.M.Material": 1,
+   "lds.vm.M.SupFlip": 0,
+   "lds.vm.M.CurlL": 25
+  }
+ },
+ {
+  "name": "v8_pump_flip1",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.SupFlip": 1
+  }
+ },
+ {
+  "name": "v8_carbine_hip",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100,
+   "lds.vm.M.SupFlip": 0
+  }
+ },
+ {
+  "name": "v8_carbine_ads",
+  "weapon": "carbine",
+  "aim": true
+ },
+ {
+  "name": "v8_battle_hip",
+  "weapon": "battle",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.SupFlip": 0
+  }
+ },
+ {
+  "name": "v8_battle_ads",
+  "weapon": "battle",
+  "aim": true
+ },
+ {
+  "name": "v8_lever_hip",
+  "weapon": "lever",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.SupFlip": 0
+  }
+ },
+ {
+  "name": "v8_lever_ads",
+  "weapon": "lever",
+  "aim": true
+ },
+ {
+  "name": "v8_bolt_hip",
+  "weapon": "bolt",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.SupFlip": 0
+  }
+ },
+ {
+  "name": "v8_bolt_ads",
+  "weapon": "bolt",
+  "aim": true
+ },
+ {
+  "name": "v8_smg_hip",
+  "weapon": "smg",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.SupFlip": 0
+  }
+ },
+ {
+  "name": "v8_smg_ads",
+  "weapon": "smg",
+  "aim": true
+ },
+ {
+  "name": "v8_pump_hip",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.SupFlip": 0
+  }
+ },
+ {
+  "name": "v8_pump_ads",
+  "weapon": "pump",
+  "aim": true
+ },
+ {
+  "name": "v8_autoshot_hip",
+  "weapon": "autoshot",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.SupFlip": 0
+  }
+ },
+ {
+  "name": "v8_autoshot_ads",
+  "weapon": "autoshot",
+  "aim": true
+ },
+ {
+  "name": "v8_sawn_hip",
+  "weapon": "sawn",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.SupFlip": 0
+  }
+ },
+ {
+  "name": "v8_sawn_ads",
+  "weapon": "sawn",
+  "aim": true
+ },
+ {
+  "name": "v8_lmg_hip",
+  "weapon": "lmg",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.SupFlip": 0
+  }
+ },
+ {
+  "name": "v8_lmg_ads",
+  "weapon": "lmg",
+  "aim": true
+ },
+ {
+  "name": "v8_minigun_hip",
+  "weapon": "minigun",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.SupFlip": 0
+  }
+ },
+ {
+  "name": "v8_minigun_ads",
+  "weapon": "minigun",
+  "aim": true
+ },
+ {
+  "name": "v8_rocket_hip",
+  "weapon": "rocket",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.SupFlip": 0
+  }
+ },
+ {
+  "name": "v8_rocket_ads",
+  "weapon": "rocket",
+  "aim": true
+ },
+ {
+  "name": "v8_nade_hip",
+  "weapon": "nade",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.SupFlip": 0
+  }
+ },
+ {
+  "name": "v8_nade_ads",
+  "weapon": "nade",
+  "aim": true
+ },
+ {
+  "name": "v8_plasma_hip",
+  "weapon": "plasma",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.SupFlip": 0
+  }
+ },
+ {
+  "name": "v8_plasma_ads",
+  "weapon": "plasma",
+  "aim": true
+ },
+ {
+  "name": "v8_rail_hip",
+  "weapon": "rail",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.SupFlip": 0
+  }
+ },
+ {
+  "name": "v8_rail_ads",
+  "weapon": "rail",
+  "aim": true
+ },
+ {
+  "name": "v8_crossbow_hip",
+  "weapon": "crossbow",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.SupFlip": 0
+  }
+ },
+ {
+  "name": "v8_crossbow_ads",
+  "weapon": "crossbow",
+  "aim": true
+ },
+ {
+  "name": "v8_flame_hip",
+  "weapon": "flame",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.SupFlip": 0
+  }
+ },
+ {
+  "name": "v8_flame_ads",
+  "weapon": "flame",
+  "aim": true
+ },
+ {
+  "name": "v8_ray_hip",
+  "weapon": "ray",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.SupFlip": 0
+  }
+ },
+ {
+  "name": "v8_ray_ads",
+  "weapon": "ray",
+  "aim": true
+ },
+ {
+  "name": "v8_pistol_hip",
+  "weapon": "pistol",
+  "aim": false
+ },
+ {
+  "name": "v8_revolver_hip",
+  "weapon": "revolver",
+  "aim": false
+ },
+ {
+  "name": "v8_claw_hip",
+  "weapon": "claw",
+  "aim": false
+ },
+ {
+  "name": "v8_sword_hip",
+  "weapon": "sword",
+  "aim": false
+ },
+ {
+  "name": "v8_maul_hip",
+  "weapon": "maul",
+  "aim": false
+ },
+ {
+  "name": "v8_trowel_hip",
+  "weapon": "trowel",
+  "aim": false
+ },
+ {
+  "name": "v8_carbine_reload",
+  "weapon": "carbine",
+  "pre": [
+   "LDSWeapon reload"
+  ],
+  "settle": 45
+ },
+ {
+  "name": "v8_pump_reload",
+  "weapon": "pump",
+  "pre": [
+   "LDSWeapon reload"
+  ],
+  "settle": 45
+ },
+ {
+  "name": "v8_lmg_equip",
+  "weapon": "lmg",
+  "settle": 22
+ },
+ {
+  "name": "v8_pistol_equip",
+  "weapon": "pistol",
+  "settle": 22
+ },
+ {
+  "name": "v8o_carbine",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "v8o_battle",
+  "weapon": "battle",
+  "aim": false,
+  "cvars": {}
+ },
+ {
+  "name": "v8o_lever",
+  "weapon": "lever",
+  "aim": false,
+  "cvars": {}
+ },
+ {
+  "name": "v8o_bolt",
+  "weapon": "bolt",
+  "aim": false,
+  "cvars": {}
+ },
+ {
+  "name": "v8o_smg",
+  "weapon": "smg",
+  "aim": false,
+  "cvars": {}
+ },
+ {
+  "name": "v8o_pump",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {}
+ },
+ {
+  "name": "v8o_autoshot",
+  "weapon": "autoshot",
+  "aim": false,
+  "cvars": {}
+ },
+ {
+  "name": "v8o_sawn",
+  "weapon": "sawn",
+  "aim": false,
+  "cvars": {}
+ },
+ {
+  "name": "v8o_lmg",
+  "weapon": "lmg",
+  "aim": false,
+  "cvars": {}
+ },
+ {
+  "name": "v8o_minigun",
+  "weapon": "minigun",
+  "aim": false,
+  "cvars": {}
+ },
+ {
+  "name": "v8o_rocket",
+  "weapon": "rocket",
+  "aim": false,
+  "cvars": {}
+ },
+ {
+  "name": "v8o_nade",
+  "weapon": "nade",
+  "aim": false,
+  "cvars": {}
+ },
+ {
+  "name": "v8o_plasma",
+  "weapon": "plasma",
+  "aim": false,
+  "cvars": {}
+ },
+ {
+  "name": "v8o_rail",
+  "weapon": "rail",
+  "aim": false,
+  "cvars": {}
+ },
+ {
+  "name": "v8o_crossbow",
+  "weapon": "crossbow",
+  "aim": false,
+  "cvars": {}
+ },
+ {
+  "name": "v8o_flame",
+  "weapon": "flame",
+  "aim": false,
+  "cvars": {}
+ },
+ {
+  "name": "v8o_ray",
+  "weapon": "ray",
+  "aim": false,
+  "cvars": {}
+ }
+]

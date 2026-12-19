@@ -67,10 +67,7 @@ the Guyandotte River (427, -60; Dawn): "The Guyandotte" / "First light at the la
 - **Build**, **Duel**, **Gun game** stay "coming soon" in the menu. Duel and Gun game need another player (the browser says so: "needs another player"), P7b. Build is the
   in-game level editor (move trees, place objects, shape the ground); not started.
 - The lodge room that `layout.json` also holds (altar, thrones, pavement, the finds, a coffin), the journey's hill and the "Save the map" settings (the editor).
-- A "n / 33°" counter on the HUD (`journeyHud`): `UI/*` isn't mine. `ALDSExploreDirector::GetLitCount()` / `GetStoneCount()` have it.
 - Scenic walks' lighting studies also set fog tints, ambient and exposure per study; here the atmosphere presets stand in.
-- The walks hide the viewmodel but don't stop the weapon firing (needs a hook in `Weapons/*` or `Player/*`).
-- `BestSlain` for Among monsters (the progression save has the field, nothing sets it).
 - Co-op (P7a): captions go to every local controller on the host.
 
 ## Verified (standalone `-game`, `tools/unreal/run_modes_check.sh`, log `Saved/Logs/ModeCheck.txt`)
@@ -78,3 +75,13 @@ the Guyandotte River (427, -60; Dawn): "The Guyandotte" / "First light at the la
 Rig (card, rise, boss bar, helpers, win and lose cards), Monsters (spawn mix, wipe caption, respawn), Explore (33 stones, order warning, captions,
 atmosphere stages, completion) and all three walks (arms and gun hidden) were driven through `LDSMode` and looked at in screenshots.
 The `?mode=` URL path and the pause-menu Restart were not run, only the console route. The HUD still shows points and ammo during walks.
+
+## Integration hooks (HUD, weapons, progression)
+
+- **HUD walk mode.** `ULDSHUDSubsystem::SetCombatHudVisible(PC, bool)` hides points, health, ammo, crosshair, hit markers, the wave plate and the kill feed (captions, the boss bar,
+  the prompt stay). `SetCounter(PC, FText)` paints a small "Degrees / n / 33°" counter where the points were, only while the combat HUD is hidden. `ALDSExploreDirector::SyncPlayers`
+  pushes both every 0.25 s (Explore and the walks) and undoes them when the director ends.
+- **Weapons safe.** `ULDSWeaponComponent::SetWeaponsSafe(bool)` / `AreWeaponsSafe()`: blocks `StartFire`, `StartAim`, `Reload` and `CanFire`, lets go of the trigger and the sights.
+  The walks set it (Explore keeps the weapons, and so the weapons stay on the screen there).
+- **BestSlain.** `ULDSProgressionSubsystem::ReportSlain(Count)` raises `BestSlain` when higher (a max, so the survival `RunKills` path at `FinishRun` cannot double-count) and saves.
+  `ALDSModeDirector` (Among monsters) calls it when the player falls, when the match stops and at EndPlay.

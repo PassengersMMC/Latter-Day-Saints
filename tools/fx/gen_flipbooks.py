@@ -70,7 +70,7 @@ def smoothstep(a, b, x):
 def ramp(T):
     """Temperature 0..1 -> linear colour (0..1): soot, deep red, orange, yellow, white."""
     stops = [0.0, 0.12, 0.3, 0.5, 0.72, 0.9, 1.0]
-    cols = np.array([[0.0, 0.0, 0.0], [0.04, 0.004, 0.0], [0.34, 0.035, 0.0], [0.95, 0.24, 0.01],
+    cols = np.array([[0.0, 0.0, 0.0], [0.03, 0.003, 0.0], [0.26, 0.026, 0.0], [0.95, 0.24, 0.01],
                      [1.0, 0.55, 0.08], [1.0, 0.85, 0.4], [1.0, 0.97, 0.85]], dtype=np.float32)
     T = np.clip(T, 0, 1)
     return np.stack([np.interp(T, stops, cols[:, i]) for i in range(3)], -1).astype(np.float32)
@@ -95,7 +95,7 @@ def fireball_frame(args):
     X, Y = grid(N)
     R = 0.2 + 0.33 * (1 - np.exp(-6.0 * t))
     cy = -0.05 + 0.1 * t
-    erode = 1.5 * smoothstep(0.3, 1.0, t) ** 1.3
+    erode = 1.6 * smoothstep(0.28, 0.9, t) ** 1.2
     heat = 1.1 * np.exp(-2.3 * max(0.0, t - 0.12))
     acc = np.zeros((N, N, 3), np.float32)
     tr = np.ones((N, N), np.float32)

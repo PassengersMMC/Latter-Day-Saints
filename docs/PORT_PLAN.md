@@ -78,7 +78,7 @@ Each work package is sized for one agent and owns a set of files. Packages in th
 
 ### Phase P4: completing the arsenal
 - **P4a. Projectiles and radial damage:** ✅ done (FX fixes in progress) rocket, grenade launcher, crossbow bolts that pin, rail and plasma beams.
-- **P4b. Effects:** muzzle flashes, tracers, impact effects and decals, a flamethrower stream, shell ejection.
+- **P4b.** ✅ flipbook FX done. Effects:** muzzle flashes, tracers, impact effects and decals, a flamethrower stream, shell ejection.
 - **P4c. Attachments:** 7 gun slots and 3 blade slots, with gunsmith UI.
 - **P4d. Third-person:** weapons on other players' bodies, plus the player body for co-op.
 
@@ -93,8 +93,8 @@ Each work package is sized for one agent and owns a set of files. Packages in th
   - 4 chapters and 20 waves, with bosses at waves 5 and 20
   - story captions, and the Euclid's-47th clue dig
   - the ending choice
-- **P6c.** Face the Rig, and Among monsters.
-- **P6d.** Explore and the scenic walks: the "33 degrees" walk and the three lighting studies.
+- **P6c.** ✅ done. Face the Rig, and Among monsters.
+- **P6d.** ✅ done. Explore and the scenic walks: the "33 degrees" walk and the three lighting studies.
 
 ### Phase P7: multiplayer
 - **P7a.** Listen-server co-op for 1–4 players: replication audit of enemies, waves, economy and weapons.

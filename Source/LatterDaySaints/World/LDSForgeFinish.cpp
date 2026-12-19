@@ -11,6 +11,7 @@
 #include "Weapons/LDSViewModelComponent.h"
 #include "Weapons/LDSWeaponComponent.h"
 #include "World/LDSShopComponent.h"
+#include "Async/Async.h"
 
 const FLDSFinishLook& ULDSForgeLibrary::LookFor(int32 Level)
 {
@@ -58,6 +59,27 @@ float ULDSForgeLibrary::Beat(int32 Pulse, float T)
 	}
 }
 
+namespace
+{
+	/**
+	 * Placed actors build their visuals in constructors, and a cooked build constructs them on the async loading
+	 * thread. Setting MID parameters there asserts (FRendererModule::InvalidatePathTracedOutput needs the game thread),
+	 * so off the game thread the parameters are applied on the next game-thread tick instead.
+	 */
+	void ApplyMidParams(UMaterialInstanceDynamic* D, TFunction<void(UMaterialInstanceDynamic*)> Fn)
+	{
+		if (IsInGameThread())
+		{
+			Fn(D);
+			return;
+		}
+		AsyncTask(ENamedThreads::GameThread, [W = TWeakObjectPtr<UMaterialInstanceDynamic>(D), Fn = MoveTemp(Fn)]()
+		{
+			if (UMaterialInstanceDynamic* M = W.Get()) { Fn(M); }
+		});
+	}
+}
+
 UMaterialInstanceDynamic* ULDSForgeLibrary::MakeMetal(UObject* Outer, const FLinearColor& Base, float Roughness, const FLinearColor& Glow, float GlowStrength, float Metallic)
 {
 	UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/World/Forge/M_Forge.M_Forge"));
@@ -70,12 +92,15 @@ UMaterialInstanceDynamic* ULDSForgeLibrary::MakeMetal(UObject* Outer, const FLin
 		return nullptr;
 	}
 	UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, Outer);
-	D->SetVectorParameterValue(TEXT("Tint"), Base);
-	D->SetScalarParameterValue(TEXT("Roughness"), Roughness);
-	D->SetScalarParameterValue(TEXT("Metallic"), Metallic);
-	D->SetVectorParameterValue(TEXT("GlowColour"), Glow);
-	D->SetScalarParameterValue(TEXT("Glow"), GlowStrength);
-	D->SetScalarParameterValue(TEXT("Emissive"), GlowStrength);   // M_WorldTint fallback
+	ApplyMidParams(D, [=](UMaterialInstanceDynamic* M)
+	{
+		M->SetVectorParameterValue(TEXT("Tint"), Base);
+		M->SetScalarParameterValue(TEXT("Roughness"), Roughness);
+		M->SetScalarParameterValue(TEXT("Metallic"), Metallic);
+		M->SetVectorParameterValue(TEXT("GlowColour"), Glow);
+		M->SetScalarParameterValue(TEXT("Glow"), GlowStrength);
+		M->SetScalarParameterValue(TEXT("Emissive"), GlowStrength);   // M_WorldTint fallback
+	});
 	return D;
 }
 
@@ -85,8 +110,11 @@ UMaterialInstanceDynamic* ULDSForgeLibrary::MakeFinish(UObject* Outer, int32 Lev
 	UMaterialInstanceDynamic* D = MakeMetal(Outer, L.Base, L.Roughness, L.GlowColour, L.GlowStrength);
 	if (D)
 	{
-		D->SetVectorParameterValue(TEXT("Accent"), L.Accent);
-		D->SetScalarParameterValue(TEXT("AccentAmount"), L.AccentAmount);
+		ApplyMidParams(D, [Accent = L.Accent, Amount = L.AccentAmount](UMaterialInstanceDynamic* M)
+		{
+			M->SetVectorParameterValue(TEXT("Accent"), Accent);
+			M->SetScalarParameterValue(TEXT("AccentAmount"), Amount);
+		});
 	}
 	return D;
 }
@@ -99,9 +127,12 @@ UMaterialInstanceDynamic* ULDSForgeLibrary::MakeGlow(UObject* Outer, const FLine
 		return nullptr;
 	}
 	UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, Outer);
-	D->SetVectorParameterValue(TEXT("Tint"), Colour);
-	D->SetScalarParameterValue(TEXT("Intensity"), Intensity);
-	D->SetScalarParameterValue(TEXT("Opacity"), Opacity);
+	ApplyMidParams(D, [=](UMaterialInstanceDynamic* M)
+	{
+		M->SetVectorParameterValue(TEXT("Tint"), Colour);
+		M->SetScalarParameterValue(TEXT("Intensity"), Intensity);
+		M->SetScalarParameterValue(TEXT("Opacity"), Opacity);
+	});
 	return D;
 }
 

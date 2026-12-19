@@ -162,6 +162,27 @@ def textured(sub, tint, tile_u, tile_v, rough_gain=1.0, normal=True):
     return builder
 
 
+def earth(sub, tint, mean, calm, tile=1.0):
+    """Fresh-turned earth: the texture's contrast pulled `calm` of the way to its mean colour (so a mound doesn't read as a speckled boulder),
+    tinted dark red-brown, fully rough, with the normal map halved."""
+    def builder(mat, h):
+        uv = h.node(unreal.MaterialExpressionTextureCoordinate, -1800)
+        uv.set_editor_property("u_tiling", tile)
+        uv.set_editor_property("v_tiling", tile)
+        alb = h.texture(sub, "albedo", uv)
+        lerp = h.node(unreal.MaterialExpressionLinearInterpolate, -300)
+        mel.connect_material_expressions(alb, "", lerp, "A")
+        mel.connect_material_expressions(h.vec3(*mean), "", lerp, "B")
+        mel.connect_material_expressions(h.const(calm), "", lerp, "Alpha")
+        col = h.op(unreal.MaterialExpressionMultiply, lerp, h.vec3(*tint))
+        nl = h.node(unreal.MaterialExpressionLinearInterpolate, -300)
+        mel.connect_material_expressions(h.vec3(0, 0, 1), "", nl, "A")
+        mel.connect_material_expressions(h.texture(sub, "normal", uv), "", nl, "B")
+        mel.connect_material_expressions(h.const(0.5), "", nl, "Alpha")
+        return col, nl, h.const(1.0), h.const(0.3), h.const(0.0)
+    return builder
+
+
 def flat(base, rough, metal):
     def builder(mat, h):
         return h.vec3(*base), h.vec3(0, 0, 1), h.const(rough), h.const(0.5), h.const(metal)
@@ -204,10 +225,10 @@ def make_materials():
         assets.make_directory(FOLDER)
     m = {}
     m["wood"] = build_material("M_FortWood", textured("wood_weathered", (0.62, 0.58, 0.52), 1.0, 2.0))
-    m["plank"] = build_material("M_FortPlank", textured("wood_weathered", (0.8, 0.62, 0.44), 2.0, 1.0))
+    m["plank"] = build_material("M_FortPlank", textured("wood_weathered", (0.60, 0.45, 0.31), 2.0, 1.0, 1.15))
     m["grave"] = build_material("M_FortGrave", textured("wood_weathered", (0.6, 0.57, 0.52), 1.0, 1.0))
-    m["stone"] = build_material("M_FortStone", textured("stone_weathered", (0.92, 0.88, 0.82), 1.0, 2.0))
-    m["soil"] = build_material("M_FortSoil", textured("soil_loose", (0.55, 0.5, 0.45), 1.0, 1.0))
+    m["stone"] = build_material("M_FortStone", textured("stone_weathered", (0.60, 0.57, 0.52), 1.0, 2.0, 1.12))
+    m["soil"] = build_material("M_FortSoil", earth("soil_loose", (0.58, 0.44, 0.34), (0.107, 0.078, 0.053), 0.6))
     m["iron"] = build_material("M_FortIron", flat((0.045, 0.04, 0.035), 0.55, 0.85))
     m["brass"] = build_material("M_FortBrass", flat((0.79, 0.6, 0.24), 0.3, 1.0))
     m["lamp"] = build_material("M_FortLamp", lamp_builder, unlit=True)

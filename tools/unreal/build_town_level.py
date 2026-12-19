@@ -158,8 +158,10 @@ def build_ground_material():
     mel = unreal.MaterialEditingLibrary
     folder = GROUND_MAT.rsplit("/", 1)[0]
     if assets.does_asset_exist(GROUND_MAT):
-        assets.delete_asset(GROUND_MAT)
-    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_TownGround", folder, unreal.Material, unreal.MaterialFactoryNew())
+        mat = unreal.load_asset(GROUND_MAT)   # rebuilt in place: the town meshes hold references
+        mel.delete_all_material_expressions(mat)
+    else:
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_TownGround", folder, unreal.Material, unreal.MaterialFactoryNew())
     if not mat:
         raise RuntimeError(f"could not create {GROUND_MAT}")
     y = [0]
@@ -230,6 +232,14 @@ def build_ground_material():
         out[kind] = lerp(lerp(grass[kind], road[kind], rw), mud[kind], mw)
     albedo = op(unreal.MaterialExpressionMultiply, out["albedo"], shade)
     ao, rough = mask(out["orm"], "r"), mask(out["orm"], "g")
+    # Rain: MPC_Atmosphere.Wetness (0..1) darkens the ground and makes it glossy.
+    coll = unreal.load_asset("/Game/Atmosphere/MPC_Atmosphere")
+    if coll:
+        wet = node(unreal.MaterialExpressionCollectionParameter, -2400)
+        wet.set_editor_property("collection", coll)
+        wet.set_editor_property("parameter_name", "Wetness")
+        albedo = lerp(albedo, op(unreal.MaterialExpressionMultiply, albedo, const(0.55)), wet)
+        rough = lerp(rough, const(0.25), wet)
 
     P = unreal.MaterialProperty
     for src, prop in ((albedo, P.MP_BASE_COLOR), (out["normal"], P.MP_NORMAL), (rough, P.MP_ROUGHNESS), (ao, P.MP_AMBIENT_OCCLUSION)):

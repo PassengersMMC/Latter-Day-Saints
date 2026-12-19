@@ -84,6 +84,8 @@ def new_mat(name, shading):
     mat = tools.create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
     mat.set_editor_property("shading_model", shading)
     mat.set_editor_property("two_sided", False)
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    mat.set_editor_property("opacity_mask_clip_value", 0.5)
     return mat
 
 
@@ -106,9 +108,9 @@ def arm(name="M_VmArm", wpo=True, shading=None):
     torso that shows when looking down) is shirt. The cloth is also puffed out a little along the normal, with a flared cuff."""
     mat = new_mat(name, shading or unreal.MaterialShadingModel.MSM_SUBSURFACE)
     g = G(mat)
-    skin_col = g.vp("SkinColor", (0.40, 0.22, 0.15, 1))
+    skin_col = g.vp("SkinColor", (0.62, 0.36, 0.26, 1))
     deep = g.vp("SubsurfaceColor", (0.55, 0.08, 0.04, 1))
-    cloth_col = g.vp("ClothColor", (0.34, 0.29, 0.21, 1))
+    cloth_col = g.vp("ClothColor", (0.55, 0.47, 0.34, 1))
     dirt = g.vp("DirtColor", (0.09, 0.07, 0.05, 1))
     wrist_off = g.sp("WristOffset", -1.2)    # cm along the forearm from the hand bone: skin begins past it
     puff = g.sp("Puff", 0.7)                 # cm the sleeve stands off the arm
@@ -125,6 +127,9 @@ def arm(name="M_VmArm", wpo=True, shading=None):
     past = g.sat(g.mul(g.sub(d, wrist_off), g.c(2.5)))                # ~0.4 cm soft edge
     near = g.sat(g.sub(g.c(1.0), g.mul(g.sub(dist, g.c(24.0)), g.c(0.5))))   # only within 24 cm of the wrist
     skin_mask = g.mul(past, near)
+    # keep only the arms: drop the torso, neck, head and legs by where the vertex sits in the reference pose (no stretched neck, no chest when looking down)
+    keep = g.mul(g.sat(g.mul(g.sub(ax, g.c(13.0)), g.c(5.0))), g.sat(g.mul(g.sub(pz, g.c(85.0)), g.c(5.0))))
+    mel.connect_material_property(keep, "", P.MP_OPACITY_MASK)
     # --- the cloth bulges along its normal; ramps in over 3 cm so the cuff flares and the sleeve billows above the elbow
     ramp = g.sat(g.mul(g.sub(g.sub(wrist_off, d), g.c(-0.6)), g.c(0.45)))
     nrm = g.n(unreal.MaterialExpressionVertexNormalWS)

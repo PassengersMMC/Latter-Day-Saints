@@ -61,6 +61,9 @@ struct FLDSHUDModel
 	bool bBoss = false;
 	TArray<FFeedRow> Feed;
 	TArray<FDirHit> Hurt;
+	// Walk modes: the combat plates are hidden, and an optional counter ("n / 33°") takes the top right
+	bool bCombatHidden = false;
+	FText Counter;
 	// Camera, for the damage indicators
 	float CameraYaw = 0.f;
 };
@@ -100,6 +103,14 @@ public:
 	/** A line in the kill feed's style (events: "The bell tolls."). */
 	UFUNCTION(BlueprintCallable, Category = "HUD")
 	static void AddFeedLine(APlayerController* PC, FText Text);
+
+	/** Hides (false) or shows the combat HUD: points, ammo, health, wave plate, crosshair, hit markers, kill feed. For the scenic walks and Explore. */
+	UFUNCTION(BlueprintCallable, Category = "HUD")
+	static void SetCombatHudVisible(APlayerController* PC, bool bVisible);
+
+	/** A small counter at the top right ("7 / 33\u00B0"), shown even while the combat HUD is hidden. Empty text clears it. */
+	UFUNCTION(BlueprintCallable, Category = "HUD")
+	static void SetCounter(APlayerController* PC, FText Text);
 
 	/** A floating "+N" under the points counter. */
 	UFUNCTION(BlueprintCallable, Category = "HUD")

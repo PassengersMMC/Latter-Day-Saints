@@ -307,7 +307,7 @@ def build_mpc():
     path = FOLDER + "/MPC_FX"
     mpc = assets.load_asset(path) if assets.does_asset_exist(path) else tools.create_asset("MPC_FX", FOLDER, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
     vc = []
-    for n, v in (("SunColor", (1.0, 0.93, 0.82, 1)), ("AmbColor", (0.30, 0.37, 0.48, 1))):
+    for n, v in (("SunColor", (1.0, 0.93, 0.82, 1)), ("AmbColor", (0.23, 0.27, 0.33, 1))):
         p = unreal.CollectionVectorParameter()
         p.set_editor_property("parameter_name", n)
         p.set_editor_property("default_value", unreal.LinearColor(*v))
@@ -423,7 +423,7 @@ def flip_smoke(name, texture, mpc, fade_dist):
     nz = g.sqrt(g.sat(g.sub(g.sub(g.c(1.0), g.mul(nx, nx)), g.mul(ny, ny))))
     ndl = g.add(g.add(g.mul(nx, g.cd(7, 0.0)), g.mul(ny, g.cd(8, 0.0))), g.mul(nz, g.cd(9, 1.0)))
     wrap = g.sat(g.mul(g.add(ndl, g.c(0.35)), g.c(0.74)))
-    sun = g.mul(g.mul(g.mask(g.cp(mpc, "SunColor"), "rgb"), g.mul(wrap, g.cd(10, 1.0))), g.sp("SunGain", 0.8))
+    sun = g.mul(g.mul(g.mask(g.cp(mpc, "SunColor"), "rgb"), g.mul(wrap, g.cd(10, 1.0))), g.sp("SunGain", 0.55))
     amb = g.mul(g.mask(g.cp(mpc, "AmbColor"), "rgb"), g.add(g.c(0.7), g.mul(g.add(g.mul(ny, g.c(0.5)), g.c(0.5)), g.c(0.3))))
     light = g.mul(g.add(sun, amb), g.sub(g.c(1.0), g.mul(thick, g.c(0.45))))
     atmos = assets.load_asset("/Game/Atmosphere/MPC_Atmosphere")

@@ -173,8 +173,19 @@ void ULDSWeaponComponent::OnRep_Kit()
 
 // ---------------------------------------------------------------------------------------- input
 
+void ULDSWeaponComponent::SetWeaponsSafe(bool bSafe)
+{
+	bWeaponsSafe = bSafe;
+	if (bSafe)
+	{
+		StopFire();
+		if (bAiming) { StopAim(); }
+	}
+}
+
 void ULDSWeaponComponent::StartFire()
 {
+	if (bWeaponsSafe) { return; }
 	bTriggerHeld = true;
 	bFiredThisPress = false;
 	bDryPlayed = false;
@@ -188,6 +199,7 @@ void ULDSWeaponComponent::StopFire()
 
 void ULDSWeaponComponent::StartAim()
 {
+	if (bWeaponsSafe) { return; }
 	bAiming = true;
 	ServerSetAiming(true);
 }
@@ -205,6 +217,7 @@ void ULDSWeaponComponent::ServerSetAiming_Implementation(bool bNewAiming)
 
 void ULDSWeaponComponent::Reload()
 {
+	if (bWeaponsSafe) { return; }
 	const FLDSWeaponRow& Row = GetCurrentRow();
 	if (Row.IsMelee() || IsReloading() || InfiniteMagazine() || !Kit.IsValidIndex(CurrentIndex) || Kit[CurrentIndex].Ammo >= MagazineFor(Row, Kit[CurrentIndex].Key))
 	{
@@ -350,7 +363,7 @@ void ULDSWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 
 bool ULDSWeaponComponent::CanFire() const
 {
-	if (Cooldown > 0.f || IsReloading() || !Kit.IsValidIndex(CurrentIndex))
+	if (bWeaponsSafe || Cooldown > 0.f || IsReloading() || !Kit.IsValidIndex(CurrentIndex))
 	{
 		return false;
 	}

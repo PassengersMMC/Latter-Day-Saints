@@ -77,6 +77,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Progression") bool UnlockAchievement(FName Id);
 	UFUNCTION(BlueprintCallable, Category = "Progression") void ResetProgress();
 	UFUNCTION(BlueprintCallable, Category = "Progression") void SaveNow();
+	/** Among monsters: a run's monsters slain. Raises BestSlain when higher (and saves then). A max, not a sum, so the survival run's own RunKills path cannot double-count. */
+	UFUNCTION(BlueprintCallable, Category = "Progression") void ReportSlain(int32 Count);
 	/** Ends the current survival run now and files it on the leaderboard (called on wipe automatically). */
 	UFUNCTION(BlueprintCallable, Category = "Progression") void FinishRun();
 

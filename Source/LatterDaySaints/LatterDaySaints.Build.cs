@@ -25,6 +25,9 @@ public class LatterDaySaints : ModuleRules
 			"NavigationSystem",
 		});
 
+		// Weapons/LDSGripPose reads ProjectDir()/Data/grip_poses.txt at runtime; stage it into packaged builds.
+		RuntimeDependencies.Add("$(ProjectDir)/Data/grip_poses.txt");
+
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"NetCore",

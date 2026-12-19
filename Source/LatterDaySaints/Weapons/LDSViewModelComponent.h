@@ -99,6 +99,13 @@ private:
 	float MannyHandWeight = 0.f;
 	FVector MannyShoulderMesh = FVector(0.f, -2.6f, 143.6f);   // middle of Manny's shoulders in his mesh space
 	float HipBlend = 1.f;
+	// support point on the gun, found from its own geometry (SetupManny): in the weapon bone's local space
+	bool bSupportOk = false;
+	int32 SupWeaponBone = INDEX_NONE;
+	FVector SupLocal = FVector::ZeroVector;
+	FQuat SupRotLocal = FQuat::Identity;
+	FQuat SupGunFrameLocal = FQuat::Identity;   // the gun's own axes (X muzzle, Y right, Z up) in the weapon bone's space
+	float SupportBlend = 0.f;
 
 	ULDSViewModelAnimInstance* GetAnim() const;
 

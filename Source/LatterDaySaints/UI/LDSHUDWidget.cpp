@@ -170,7 +170,7 @@ int32 SLDSHUDWidget::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, 
 	}
 
 	// ---- Crosshair
-	if (M.bShowCrosshair)
+	if (M.bShowCrosshair && !M.bCombatHidden)
 	{
 		P.Next();
 		const float Gap = M.Gap * S;
@@ -198,7 +198,7 @@ int32 SLDSHUDWidget::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, 
 	// ---- Hit marker: four diagonal ticks that spring out and fade. Kills are red and larger; headshots are brass.
 	{
 		const float Life = M.bHitKill ? 0.55f : 0.22f;
-		if (M.HitAge < Life)
+		if (M.HitAge < Life && !M.bCombatHidden)
 		{
 			P.Next();
 			const float T = M.HitAge / Life;
@@ -223,7 +223,7 @@ int32 SLDSHUDWidget::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, 
 	}
 
 	// ---- Round plate, top left
-	if (M.bWaves)
+	if (M.bWaves && !M.bCombatHidden)
 	{
 		P.Next();
 		const FVector2D Pos(Margin, Margin * 0.85f);
@@ -248,7 +248,18 @@ int32 SLDSHUDWidget::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, 
 		P.Text(Pos + FVector2D(22.f, 94.f) * S, FText::Format(FText::FromString(TEXT("{0} slain")), Num(M.Slain)), MakeFont(EFace::FellItalic, 17.f * S), BoneDim);
 	}
 
+	// ---- Walk counter, top right (only while the combat HUD is hidden, where the points would be)
+	if (M.bCombatHidden && !M.Counter.IsEmpty())
+	{
+		P.Next();
+		const float Right = Area.X - Margin;
+		const float Y = Margin * 0.85f;
+		P.TextAt(FVector2D(Right, Y), 1.f, FText::FromString(TEXT("Degrees")), MakeFont(EFace::FellSC, 19.f * S), BoneDim);
+		P.TextAt(FVector2D(Right, Y + 20.f * S), 1.f, M.Counter, MakeFont(EFace::Slab, 44.f * S), Brass);
+	}
+
 	// ---- Points, top right, with their floating pop-ups
+	if (!M.bCombatHidden)
 	{
 		P.Next();
 		const float Right = Area.X - Margin;
@@ -268,6 +279,7 @@ int32 SLDSHUDWidget::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, 
 	}
 
 	// ---- Kill feed, under the points
+	if (!M.bCombatHidden)
 	{
 		P.Next();
 		const float Right = Area.X - Margin;
@@ -292,7 +304,7 @@ int32 SLDSHUDWidget::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, 
 	}
 
 	// ---- Health, bottom left
-	if (M.bWaves || M.bHasWeapon)
+	if ((M.bWaves || M.bHasWeapon) && !M.bCombatHidden)
 	{
 		P.Next();
 		const FVector2D Sz(400.f * S, 66.f * S);
@@ -314,7 +326,7 @@ int32 SLDSHUDWidget::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, 
 	}
 
 	// ---- Weapon and ammunition, bottom right
-	if (M.bHasWeapon)
+	if (M.bHasWeapon && !M.bCombatHidden)
 	{
 		P.Next();
 		const FVector2D Sz(330.f * S, 118.f * S);

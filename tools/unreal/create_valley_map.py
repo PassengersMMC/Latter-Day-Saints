@@ -40,9 +40,12 @@ assets = unreal.EditorAssetLibrary
 
 def build_material():
     if assets.does_asset_exist(MAT):
-        assets.delete_asset(MAT)
-    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-        "M_ValleyGround", "/Game/Materials/Landscape", unreal.Material, unreal.MaterialFactoryNew())
+        # rebuilt in place: the landscape and the loaded levels hold references, so the asset must not be deleted
+        mat = unreal.load_asset(MAT)
+        mel.delete_all_material_expressions(mat)
+    else:
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            "M_ValleyGround", "/Game/Materials/Landscape", unreal.Material, unreal.MaterialFactoryNew())
     if not mat:
         raise RuntimeError(f"could not create {MAT}")
 
@@ -223,6 +226,19 @@ def build_material():
         out["albedo"] = rock["albedo"]
 
     ao, rough = channel(out["orm"], "r"), channel(out["orm"], "g")
+
+    # Rain: the atmosphere director fills MPC_Atmosphere.Wetness (0..1). Wet ground goes darker and glossy, most on up-facing ground.
+    coll = unreal.load_asset("/Game/Atmosphere/MPC_Atmosphere")
+    if coll:
+        wet_p = node(unreal.MaterialExpressionCollectionParameter, -2400)
+        wet_p.set_editor_property("collection", coll)
+        wet_p.set_editor_property("parameter_name", "Wetness")
+        up = saturate(mad(nz, 2.0, -0.6))                      # 0 on cliffs, 1 on near-flat ground
+        wet = op(unreal.MaterialExpressionMultiply, wet_p, mad(up, 0.4, 0.6))
+        out["albedo"] = lerp(out["albedo"], op(unreal.MaterialExpressionMultiply, out["albedo"], const(0.55)), wet)
+        rough = lerp(rough, const(0.25), wet)
+    else:
+        unreal.log_warning("[valley] MPC_Atmosphere missing: no wetness")
 
     P = unreal.MaterialProperty
     for src, prop in ((out["albedo"], P.MP_BASE_COLOR), (out["normal"], P.MP_NORMAL), (rough, P.MP_ROUGHNESS),

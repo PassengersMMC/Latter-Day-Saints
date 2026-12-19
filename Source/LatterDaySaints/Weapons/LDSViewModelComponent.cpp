@@ -17,6 +17,8 @@
 #include "Weapons/LDSViewModelAnimInstance.h"
 #include "Weapons/LDSViewModelManny.h"
 #include "AnimationRuntime.h"
+#include "Rendering/SkeletalMeshRenderData.h"
+#include "Rendering/SkeletalMeshLODRenderData.h"
 #include "ReferenceSkeleton.h"
 #include "Weapons/LDSWeaponComponent.h"
 
@@ -72,6 +74,9 @@ namespace
 	TAutoConsoleVariable<float> CVarMannyThumb(TEXT("lds.vm.M.Thumb"), 0.f, TEXT("Manny: extra thumb curl (deg)."));
 	TAutoConsoleVariable<float> CVarMannyHands(TEXT("lds.vm.M.Hands"), 1.f, TEXT("Manny: hand IK strength (0 = Epic's clip hands, 1 = on the gun)."));
 	TAutoConsoleVariable<int32> CVarMannyMaterial(TEXT("lds.vm.M.Material"), 1, TEXT("Manny: 1 = the period arms material (linen sleeves, bare skin hands), 0 = Epic's grey mannequin."));
+	TAutoConsoleVariable<int32> CVarMannySupport(TEXT("lds.vm.M.Support"), 1, TEXT("Manny: 1 = the left palm goes to the fore-end underside found from the gun's geometry; 0 = follow the old rig's hand."));
+	TAutoConsoleVariable<int32> CVarMannySupFlip(TEXT("lds.vm.M.SupFlip"), 0, TEXT("Manny: 1 = turn the support palm over (if it lands back of hand up)."));
+	TAutoConsoleVariable<float> CVarMannySupThick(TEXT("lds.vm.M.SupThick"), 0.f, TEXT("Manny: how far below the gun's underside the palm centre sits (cm)."));
 	TAutoConsoleVariable<int32> CVarMannyHide(TEXT("lds.vm.M.Hide"), 1, TEXT("Manny: hide the head, neck and legs."));
 
 	void ParseVec(const FString& Text, float* Out, int32 N)
@@ -648,6 +653,61 @@ void ULDSViewModelComponent::SetupManny(const FLDSWeaponRow& Row)
 				+ FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, R).GetLocation()) * 0.5f;
 		}
 	}
+	// ---- the support point, from the gun's own vertices: the underside of the fore-end a fraction of the way to the muzzle
+	bSupportOk = false;
+	SupportBlend = 0.f;
+	if (Gun && !Row.IsMelee() && !bMannyPistol && !Row.GripFamily.IsNone())
+	{
+		const FReferenceSkeleton& GRef = Gun->GetRefSkeleton();
+		const int32 WeaponBone = GRef.FindBoneIndex(TEXT("weapon")), MuzzleBone = GRef.FindBoneIndex(TEXT("muzzle"));
+		if (WeaponBone != INDEX_NONE && MuzzleBone != INDEX_NONE)
+		{
+			const FTransform W = FAnimationRuntime::GetComponentSpaceTransformRefPose(GRef, WeaponBone);
+			const FVector Fwd = (FAnimationRuntime::GetComponentSpaceTransformRefPose(GRef, MuzzleBone).GetLocation() - W.GetLocation()).GetSafeNormal();
+			const float Length = FMath::Max(1.f, static_cast<float>((FAnimationRuntime::GetComponentSpaceTransformRefPose(GRef, MuzzleBone).GetLocation() - W.GetLocation()).Size()));
+			const FQuat GunQ = FRotationMatrix::MakeFromXZ(Fwd, FVector::UpVector).ToQuat();
+			const FVector Right = GunQ.GetAxisY(), Up = GunQ.GetAxisZ();
+			const float Fraction = Row.MnLAlong > 0.f ? Row.MnLAlong : (Row.GripFamily == TEXT("rifle") ? 0.62f : 0.5f);
+			TArray<FVector> Slab;
+			if (const FSkeletalMeshRenderData* RenderData = Gun->GetResourceForRendering(); RenderData && RenderData->LODRenderData.Num() > 0)
+			{
+				const FPositionVertexBuffer& Positions = RenderData->LODRenderData[0].StaticVertexBuffers.PositionVertexBuffer;
+				if (Positions.GetAllowCPUAccess())
+				{
+					for (uint32 i = 0; i < Positions.GetNumVertices(); ++i)
+					{
+						const FVector Rel = FVector(Positions.VertexPosition(i)) - W.GetLocation();
+						const float A = static_cast<float>(FVector::DotProduct(Rel, Fwd)) / Length;
+						if (FMath::Abs(A - Fraction) < 0.06f && FMath::Abs(FVector::DotProduct(Rel, Right)) < 9.f)
+						{
+							Slab.Add(FVector(FVector::DotProduct(Rel, Fwd), FVector::DotProduct(Rel, Right), FVector::DotProduct(Rel, Up)));
+						}
+					}
+				}
+			}
+			float Side = 0.f, Bottom = -4.f;
+			if (Slab.Num() > 8)
+			{
+				TArray<float> Sides, Heights;
+				for (const FVector& V : Slab) { Sides.Add(V.Y); }
+				Sides.Sort();
+				Side = Sides[Sides.Num() / 2];
+				for (const FVector& V : Slab) { if (FMath::Abs(V.Y - Side) < 6.f) { Heights.Add(V.Z); } }
+				Heights.Sort();
+				Bottom = Heights.Num() > 0 ? Heights[FMath::Min(Heights.Num() - 1, Heights.Num() / 33)] : -4.f;
+			}
+			const FVector PointRef = W.GetLocation() + Fwd * (Fraction * Length) + Right * Side + Up * Bottom;
+			const FQuat FrameRef = FRotationMatrix::MakeFromXZ(Right, Up).ToQuat();   // fingers across to the right, palm up
+			const FQuat WInv = W.GetRotation().Inverse();
+			SupWeaponBone = GunMesh->GetBoneIndex(TEXT("weapon"));
+			SupLocal = WInv.RotateVector(PointRef - W.GetLocation());
+			// the palm lies flat under the gun with the fingers curling up the far side (found by testing Manny's hand axes: turn 90 about up, then over)
+			SupRotLocal = WInv * FrameRef * FQuat(FVector::ZAxisVector, PI * 0.5) * FQuat(FVector::XAxisVector, PI);
+			SupGunFrameLocal = WInv * GunQ;
+			bSupportOk = SupWeaponBone != INDEX_NONE;
+			UE_LOG(LogTemp, Log, TEXT("LDSViewModel: support point for %s: slab %d verts, along %.1f cm of %.1f, side %.1f, underside %.1f"), *Row.ViewModel.ToString(), Slab.Num(), Fraction * Length, Length, Side, Bottom);
+		}
+	}
 	UE_LOG(LogTemp, Log, TEXT("LDSViewModel: Manny arms for %s (%s clips), old palms %d%d, manny palms %d%d"), *Row.ViewModel.ToString(), Set,
 		OldPalm[0].bOk, OldPalm[1].bOk, MannyPalm[0].bOk, MannyPalm[1].bOk);
 
@@ -697,6 +757,8 @@ void ULDSViewModelComponent::UpdateManny(float DeltaTime, float Hip)
 	const FTransform MannyToWorld = MannyMesh->GetComponentTransform();
 
 	const bool bBusy = false;
+	const bool bSupportWanted = bSupportOk && CVarMannySupport.GetValueOnGameThread() != 0 && !Weapons->IsReloading() && GetWorld()->GetTimeSeconds() >= OpenUntil;
+	SupportBlend = FMath::FInterpTo(SupportBlend, bSupportWanted ? 1.f : 0.f, DeltaTime, 8.f);
 	MannyHandWeight = FMath::FInterpTo(MannyHandWeight, bBusy ? 0.f : CVarMannyHands.GetValueOnGameThread(), DeltaTime, 12.f);
 	for (int32 Hand = 0; Hand < 2; ++Hand)
 	{
@@ -718,8 +780,27 @@ void ULDSViewModelComponent::UpdateManny(float DeltaTime, float Hip)
 		const FQuat OldRot = OldHand.GetRotation();
 		FQuat FrameRot = OldRot * Old.Rotation;
 		FVector FrameLoc = OldHand.GetLocation() + OldRot.RotateVector(Old.Location * OldHand.GetScale3D());
-		FrameLoc += FrameRot.RotateVector(Offset * OldHand.GetScale3D().X);
-		FrameRot = FrameRot * Turn.Quaternion();
+		if (Hand == 0 && bSupportOk)
+		{
+			// the support palm: under the fore-end, fingers across to the far side. Blends back to the clip's hand for reload, draw, inspect.
+			const FTransform WB = GunMesh->GetBoneTransform(SupWeaponBone);
+			const float GunScale = static_cast<float>(WB.GetScale3D().X);
+			FVector SupLoc = WB.GetLocation() + WB.GetRotation().RotateVector(SupLocal * WB.GetScale3D());
+			const FQuat GunAxes = WB.GetRotation() * SupGunFrameLocal;
+			SupLoc += GunAxes.RotateVector(FVector(Offset.X, Offset.Y, Offset.Z - CVarMannySupThick.GetValueOnGameThread()) * GunScale);
+			FQuat SupRot = WB.GetRotation() * SupRotLocal * Turn.Quaternion();
+			if (CVarMannySupFlip.GetValueOnGameThread() != 0)
+			{
+				SupRot = SupRot * FQuat(FVector::XAxisVector, PI);
+			}
+			FrameLoc = FMath::Lerp(FrameLoc, SupLoc, SupportBlend);
+			FrameRot = FQuat::Slerp(FrameRot, SupRot, SupportBlend).GetNormalized();
+		}
+		else
+		{
+			FrameLoc += FrameRot.RotateVector(Offset * OldHand.GetScale3D().X);
+			FrameRot = FrameRot * Turn.Quaternion();
+		}
 		// Manny's hand bone puts his palm frame there
 		const FQuat HandRot = FrameRot * Man.Rotation.Inverse();
 		const FVector HandLoc = FrameLoc - HandRot.RotateVector(Man.Location * MannyToWorld.GetScale3D());

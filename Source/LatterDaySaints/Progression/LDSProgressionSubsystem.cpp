@@ -397,6 +397,14 @@ void ULDSProgressionSubsystem::FinishRun()
 	SaveNow();
 }
 
+void ULDSProgressionSubsystem::ReportSlain(int32 Count)
+{
+	if (!Save || Count <= Save->BestSlain) { return; }
+	Save->BestSlain = Count;
+	UE_LOG(LogLDSProgress, Log, TEXT("New best slain: %d"), Count);
+	SaveNow();
+}
+
 // ---- console ---------------------------------------------------------------------------------
 
 void ULDSProgressionSubsystem::Command(const TArray<FString>& Args)

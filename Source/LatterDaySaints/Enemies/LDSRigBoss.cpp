@@ -104,8 +104,17 @@ public:
 		];
 	}
 
+	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& CullingRect, FSlateWindowElementList& Out,
+		int32 LayerId, const FWidgetStyle& Style, bool bParentEnabled) const override
+	{
+		LastPaint = FPlatformTime::Seconds();
+		return SCompoundWidget::OnPaint(Args, Geometry, CullingRect, Out, LayerId, Style, bParentEnabled);
+	}
+	double SecondsSincePaint() const { return FPlatformTime::Seconds() - LastPaint; }
+
 private:
 	static constexpr float Width = 560.f;
+	mutable double LastPaint = FPlatformTime::Seconds();
 
 	EVisibility BarVisibility() const
 	{
@@ -426,6 +435,19 @@ void ALDSRigBoss::Tick(float DeltaSeconds)
 {
 	AActor::Tick(DeltaSeconds);   // not ALDSEnemy::Tick: that is the zouave's musket AI
 	const float Now = GetWorld()->GetTimeSeconds();
+	// B-026: the bar was missing once. Self-heal: while the Rig lives, a bar that has not painted for 1.5 s (never added, or dropped from
+	// the viewport) is added again. Checked twice a second.
+	if (!IsDead() && Now > BarCheckAt && GetNetMode() != NM_DedicatedServer)
+	{
+		BarCheckAt = Now + 0.5;
+		if (!BossBar.IsValid()) { AddBossBar(); }
+		else if (StaticCastSharedPtr<SLDSRigBar>(BossBar)->SecondsSincePaint() > 1.5)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("LDSRigBoss: boss bar was not painting, re-adding it"));
+			RemoveBossBar();
+			AddBossBar();
+		}
+	}
 	if (HasAuthority() && !IsDead())
 	{
 		ServerMove(DeltaSeconds);

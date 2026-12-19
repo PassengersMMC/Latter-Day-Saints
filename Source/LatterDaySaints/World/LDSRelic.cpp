@@ -93,9 +93,10 @@ void ALDSRelic::BuildVisual()
 	default: ULDSForgeLibrary::AddPart(this, Card, TEXT("Cylinder"), FVector::ZeroVector, FRotator(0.f, 0.f, 12.f), FVector(0.07f, 0.07f, 0.6f), RelicMetal(FLinearColor(0.12f, 0.12f, 0.13f))); break;
 	}
 	// its halo, its light on the ground, and the shaft of light that finds it
-	ULDSForgeLibrary::AddPart(this, Card, TEXT("Sphere"), FVector::ZeroVector, FRotator::ZeroRotator, FVector(1.5f), ULDSForgeLibrary::MakeGlow(O, FLinearColor(1.f, 0.81f, 0.48f), 1.2f, 0.12f));
-	ULDSForgeLibrary::AddPart(this, GetRootComponent(), TEXT("Cylinder"), FVector(0, 0, 4), FRotator::ZeroRotator, FVector(2.6f, 2.6f, 0.01f), ULDSForgeLibrary::MakeGlow(O, FLinearColor(1.f, 0.72f, 0.38f), 1.5f, 0.22f));
-	ULDSForgeLibrary::AddPart(this, GetRootComponent(), TEXT("Cylinder"), FVector(0, 0, 1500), FRotator::ZeroRotator, FVector(0.56f, 0.56f, 30.f), ULDSForgeLibrary::MakeGlow(O, FLinearColor(1.f, 0.85f, 0.54f), 3.f, 0.16f));
+	// (M_DropGlow fades to nothing at a silhouette, so a sphere is a soft ball, a flattened sphere a pool of light and a cylinder a soft shaft)
+	ULDSForgeLibrary::AddPart(this, Card, TEXT("Sphere"), FVector::ZeroVector, FRotator::ZeroRotator, FVector(1.3f), ULDSForgeLibrary::MakeGlow(O, FLinearColor(1.f, 0.78f, 0.45f), 1.4f, 0.12f));
+	ULDSForgeLibrary::AddPart(this, GetRootComponent(), TEXT("Sphere"), FVector(0, 0, 3), FRotator::ZeroRotator, FVector(2.4f, 2.4f, 0.05f), ULDSForgeLibrary::MakeGlow(O, FLinearColor(1.f, 0.70f, 0.36f), 1.6f, 0.2f));
+	ULDSForgeLibrary::AddPart(this, GetRootComponent(), TEXT("Cylinder"), FVector(0, 0, 1500), FRotator::ZeroRotator, FVector(0.30f, 0.30f, 30.f), ULDSForgeLibrary::MakeGlow(O, FLinearColor(1.f, 0.82f, 0.50f), 2.4f, 0.14f));
 }
 
 void ALDSRelic::Tick(float DeltaSeconds)

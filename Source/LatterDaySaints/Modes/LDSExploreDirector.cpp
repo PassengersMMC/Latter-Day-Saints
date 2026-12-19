@@ -18,6 +18,7 @@
 #include "Progression/LDSProgressionSubsystem.h"
 #include "UI/LDSHUDSubsystem.h"
 #include "Weapons/LDSViewModelComponent.h"
+#include "Weapons/LDSWeaponComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogLDSExplore, Log, All);
 
@@ -94,6 +95,7 @@ ELDSWalkStudy ALDSExploreDirector::ParseStudy(const FString& Name)
 void ALDSExploreDirector::EndPlay(const EEndPlayReason::Type Reason)
 {
 	if (bArmsHidden && Reason != EEndPlayReason::LevelTransition && Reason != EEndPlayReason::EndPlayInEditor) { HideArms(false); }
+	if (bSynced && Reason != EEndPlayReason::LevelTransition && Reason != EEndPlayReason::EndPlayInEditor) { SyncPlayers(true); }
 	ClearStones();
 	Super::EndPlay(Reason);
 }
@@ -421,6 +423,31 @@ void ALDSExploreDirector::HideArms(bool bHide)
 	}
 }
 
+void ALDSExploreDirector::SyncPlayers(bool bRestore)
+{
+	UWorld* W = GetWorld();
+	if (!W) { return; }
+	const bool bHide = !bRestore;
+	const FText Counter = (bHide && bExplore && Stones.Num() > 0)
+		? FText::FromString(FString::Printf(TEXT("%d / %d\u00B0"), LitCount, Stones.Num())) : FText::GetEmpty();
+	for (FConstPlayerControllerIterator It = W->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* PC = It->Get();
+		if (!PC) { continue; }
+		ULDSHUDSubsystem::SetCombatHudVisible(PC, !bHide);
+		ULDSHUDSubsystem::SetCounter(PC, Counter);
+		// the walks put the weapons away: no fire, aim or reload (Explore keeps them)
+		if (APawn* Pawn = PC->GetPawn())
+		{
+			if (ULDSWeaponComponent* WC = Pawn->FindComponentByClass<ULDSWeaponComponent>())
+			{
+				WC->SetWeaponsSafe(bHide && Study != ELDSWalkStudy::None);
+			}
+		}
+	}
+	bSynced = bHide;
+}
+
 // ---- tick ------------------------------------------------------------------------------------------------------------------
 
 void ALDSExploreDirector::Tick(float DeltaSeconds)
@@ -441,6 +468,11 @@ void ALDSExploreDirector::Tick(float DeltaSeconds)
 	{
 		ArmsAt = Now + 0.5;   // the pawn may not have its view model yet
 		HideArms(true);
+	}
+	if ((bExplore || Study != ELDSWalkStudy::None) && Now > SyncAt)
+	{
+		SyncAt = Now + 0.25;
+		SyncPlayers(false);
 	}
 	if (!bExplore || Stones.Num() == 0) { return; }
 	UpdateBeacon(Now);

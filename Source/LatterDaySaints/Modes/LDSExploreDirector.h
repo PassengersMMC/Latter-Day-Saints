@@ -73,6 +73,8 @@ private:
 	void ApplyJourneyLight();
 	void UpdateBeacon(double Now);
 	void HideArms(bool bHide);
+	/** Pushes the HUD walk mode (combat plates hidden, the n / 33 counter) and the weapons-safe flag to the local players; bRestore undoes it. */
+	void SyncPlayers(bool bRestore);
 	bool GroundAt(const FVector2D& XY, float NearZ, FVector& Out, bool bInterior = false) const;
 	void Place(const FVector& Ground, float YawDeg, float PitchDeg);
 	void SetPreset(FName Name, float Blend);
@@ -96,6 +98,8 @@ private:
 	int32 LightStage = -1;
 	float Gain = 1.f;
 	bool bArmsHidden = false;
+	double SyncAt = 0.0;
+	bool bSynced = false;
 	double FlashAt = -99.0, WarnedAt = -99.0, ArmsAt = 0.0;
 	FVector FlashPos = FVector::ZeroVector;
 	FLinearColor FlashColour = FLinearColor::White;

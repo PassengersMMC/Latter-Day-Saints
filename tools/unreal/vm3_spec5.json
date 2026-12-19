@@ -1,0 +1,179 @@
+[
+ {
+  "name": "v5_pump_a",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 0,
+   "lds.vm.M.L": "0 0 0 0 0 0",
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42,
+   "lds.vm.M.Material": 1
+  }
+ },
+ {
+  "name": "v5_pump_b",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 25
+  }
+ },
+ {
+  "name": "v5_pump_c",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 45
+  }
+ },
+ {
+  "name": "v5_pump_d",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 35,
+   "lds.vm.M.L": "0 0 -1.5 0 0 0"
+  }
+ },
+ {
+  "name": "v5_pump_e",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 35,
+   "lds.vm.M.L": "0 0 1.5 0 0 0"
+  }
+ },
+ {
+  "name": "v5_carbine_a",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 0,
+   "lds.vm.M.L": "0 0 0 0 0 0"
+  }
+ },
+ {
+  "name": "v5_carbine_b",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 25
+  }
+ },
+ {
+  "name": "v5_carbine_c",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 45
+  }
+ },
+ {
+  "name": "v5_carbine_d",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 35,
+   "lds.vm.M.L": "0 0 -1.5 0 0 0"
+  }
+ },
+ {
+  "name": "v5_carbine_e",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 35,
+   "lds.vm.M.L": "0 0 1.5 0 0 0"
+  }
+ },
+ {
+  "name": "v5_bolt_a",
+  "weapon": "bolt",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 0,
+   "lds.vm.M.L": "0 0 0 0 0 0"
+  }
+ },
+ {
+  "name": "v5_bolt_b",
+  "weapon": "bolt",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 25
+  }
+ },
+ {
+  "name": "v5_bolt_c",
+  "weapon": "bolt",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 45
+  }
+ },
+ {
+  "name": "v5_bolt_d",
+  "weapon": "bolt",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 35,
+   "lds.vm.M.L": "0 0 -1.5 0 0 0"
+  }
+ },
+ {
+  "name": "v5_bolt_e",
+  "weapon": "bolt",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 35,
+   "lds.vm.M.L": "0 0 1.5 0 0 0"
+  }
+ },
+ {
+  "name": "v5_lmg_a",
+  "weapon": "lmg",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 0,
+   "lds.vm.M.L": "0 0 0 0 0 0"
+  }
+ },
+ {
+  "name": "v5_lmg_b",
+  "weapon": "lmg",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 25
+  }
+ },
+ {
+  "name": "v5_lmg_c",
+  "weapon": "lmg",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 45
+  }
+ },
+ {
+  "name": "v5_lmg_d",
+  "weapon": "lmg",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 35,
+   "lds.vm.M.L": "0 0 -1.5 0 0 0"
+  }
+ },
+ {
+  "name": "v5_lmg_e",
+  "weapon": "lmg",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.CurlL": 35,
+   "lds.vm.M.L": "0 0 1.5 0 0 0"
+  }
+ }
+]
