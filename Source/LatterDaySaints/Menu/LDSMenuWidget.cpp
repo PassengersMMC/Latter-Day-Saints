@@ -179,7 +179,7 @@ void SLDSMenuWidget::BuildHome()
 		const FString Valley = TEXT("/Game/Maps/L_Valley");
 		Small(LOCTEXT("Rig", "Face the Rig"), [this, Valley] { OpenMap(Valley, ALDSModeDirector::MapOptions(ELDSModeKind::Rig)); });
 		Small(LOCTEXT("Monsters", "Among monsters"), [this, Valley] { OpenMap(Valley, ALDSModeDirector::MapOptions(ELDSModeKind::Monsters)); });
-		Small(LOCTEXT("WalkWoods", "Walk: Bentley Branch"), [this, Valley] { OpenMap(Valley, ALDSExploreDirector::WalkOptions(ELDSWalkStudy::Woods)); });
+		Small(LOCTEXT("WalkWoods", "Walk: the woods"), [this, Valley] { OpenMap(Valley, ALDSExploreDirector::WalkOptions(ELDSWalkStudy::Woods)); });
 		Small(LOCTEXT("WalkTown", "Walk: Hospital"), [this, Valley] { OpenMap(Valley, ALDSExploreDirector::WalkOptions(ELDSWalkStudy::Town)); });
 		Small(LOCTEXT("WalkRiver", "Walk: the river"), [this, Valley] { OpenMap(Valley, ALDSExploreDirector::WalkOptions(ELDSWalkStudy::River)); });
 		Small(LOCTEXT("Build", "Build"), nullptr);

@@ -423,7 +423,7 @@ def flip_smoke(name, texture, mpc, fade_dist):
     nz = g.sqrt(g.sat(g.sub(g.sub(g.c(1.0), g.mul(nx, nx)), g.mul(ny, ny))))
     ndl = g.add(g.add(g.mul(nx, g.cd(7, 0.0)), g.mul(ny, g.cd(8, 0.0))), g.mul(nz, g.cd(9, 1.0)))
     wrap = g.sat(g.mul(g.add(ndl, g.c(0.35)), g.c(0.74)))
-    sun = g.mul(g.mul(g.mask(g.cp(mpc, "SunColor"), "rgb"), g.mul(wrap, g.cd(10, 1.0))), g.sp("SunGain", 1.1))
+    sun = g.mul(g.mul(g.mask(g.cp(mpc, "SunColor"), "rgb"), g.mul(wrap, g.cd(10, 1.0))), g.sp("SunGain", 0.8))
     amb = g.mul(g.mask(g.cp(mpc, "AmbColor"), "rgb"), g.add(g.c(0.7), g.mul(g.add(g.mul(ny, g.c(0.5)), g.c(0.5)), g.c(0.3))))
     light = g.mul(g.add(sun, amb), g.sub(g.c(1.0), g.mul(thick, g.c(0.45))))
     atmos = assets.load_asset("/Game/Atmosphere/MPC_Atmosphere")

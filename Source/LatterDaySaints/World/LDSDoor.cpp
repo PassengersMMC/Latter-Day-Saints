@@ -171,6 +171,7 @@ void ALDSDoor::ResetDoor()
 	{
 		return;
 	}
+	ULDSSound::PlayNamedAtLocation(this, TEXT("door_close"), GetActorLocation() + FVector(0.f, 0.f, 100.f));
 	bOpen = false;
 	bSwinging = false;
 	Alpha = 0.f;

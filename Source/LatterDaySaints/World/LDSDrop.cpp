@@ -46,6 +46,7 @@ void ALDSDrop::BeginPlay()
 	Super::BeginPlay();
 	Phase = FMath::FRand() * 6.28f;
 	BuildVisual();
+	ULDSSound::PlayNamedAtLocation(this, TEXT("relic_spawn"), GetActorLocation(), ELDSAttenuation::World, 0.8f, 1.3f);   // a drop chimes as it lands
 }
 
 void ALDSDrop::BuildVisual()

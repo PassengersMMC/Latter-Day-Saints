@@ -15,6 +15,10 @@ fi
 if [ -n "$PY" ]; then
   timeout 1800 "$E/UnrealEditor-Cmd.exe" "$W\\LatterDaySaints.uproject" -run=pythonscript "-script=$W\\tools\\unreal\\$PY" -unattended -nop4 -nosplash -stdout -FullStdOutLogOutput > "Saved/vm3_py.txt" 2>&1
 fi
+if [ -n "$FULLPY" ]; then
+  timeout 1800 "$E/UnrealEditor.exe" "$W\\LatterDaySaints.uproject" "-ExecCmds=py $W\\tools\\unreal\\$FULLPY" -nosplash -unattended -log=Vm3Full.txt
+  cp "Saved/Logs/Vm3Full.txt" Saved/vm3_full.log 2>/dev/null
+fi
 if [ -n "$1" ]; then
 LDS_TUNE="$1" LDS_TUNE_MAP="${MAP:-L_Sandbox}" timeout 1800 "$E/UnrealEditor.exe" "$W\\LatterDaySaints.uproject" "-ExecCmds=py $W\\tools\\unreal\\pie_vm_tune.py" -nosplash -unattended -log="${2:-Vm3.txt}"
 mkdir -p Saved/Screenshots/VmV3

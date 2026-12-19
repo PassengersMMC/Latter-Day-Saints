@@ -100,11 +100,11 @@ def vec3(g, x, y, z):
     return e
 
 
-def arm():
+def arm(name="M_VmArm", wpo=True, shading=None):
     """One material for every Manny section. Skin or cloth is decided per pixel from the vertex's REFERENCE-pose position
     (Pre-Skinned Local Position): past the wrist plane of either hand it is skin, everything else (forearms, upper arms, the
     torso that shows when looking down) is shirt. The cloth is also puffed out a little along the normal, with a flared cuff."""
-    mat = new_mat("M_VmArm", unreal.MaterialShadingModel.MSM_SUBSURFACE)
+    mat = new_mat(name, shading or unreal.MaterialShadingModel.MSM_SUBSURFACE)
     g = G(mat)
     skin_col = g.vp("SkinColor", (0.40, 0.22, 0.15, 1))
     deep = g.vp("SubsurfaceColor", (0.55, 0.08, 0.04, 1))
@@ -128,7 +128,8 @@ def arm():
     # --- the cloth bulges along its normal; ramps in over 3 cm so the cuff flares and the sleeve billows above the elbow
     ramp = g.sat(g.mul(g.sub(g.sub(wrist_off, d), g.c(-0.6)), g.c(0.45)))
     nrm = g.n(unreal.MaterialExpressionVertexNormalWS)
-    mel.connect_material_property(g.mul(nrm, g.mul(g.mul(puff, ramp), g.sub(g.c(1.0), skin_mask))), "", P.MP_WORLD_POSITION_OFFSET)
+    if wpo:
+        mel.connect_material_property(g.mul(nrm, g.mul(g.mul(puff, ramp), g.sub(g.c(1.0), skin_mask))), "", P.MP_WORLD_POSITION_OFFSET)
     # --- surfaces
     uv = g.n(unreal.MaterialExpressionTextureCoordinate)
     u, v = g.comp(uv, "r"), g.comp(uv, "g")
@@ -151,8 +152,22 @@ def arm():
     mel.connect_material_property(g.lerp(g.c(0.15), g.c(0.4), skin_mask), "", P.MP_SPECULAR)
     mel.recompile_material(mat)
     assets.save_loaded_asset(mat)
-    unreal.log("[vmarms] M_VmArm")
+    unreal.log(f"[vmarms] {name}")
     return mat
 
 
-arm()
+arm("M_VmArm", True)
+arm("M_VmArmFlat", False)
+arm("M_VmArmLit", False, unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
+
+state = {"n": 0, "h": None}
+
+
+def _quit(_dt):
+    state["n"] += 1
+    if state["n"] > 30:
+        unreal.unregister_slate_post_tick_callback(state["h"])
+        unreal.SystemLibrary.quit_editor()
+
+
+state["h"] = unreal.register_slate_post_tick_callback(_quit)

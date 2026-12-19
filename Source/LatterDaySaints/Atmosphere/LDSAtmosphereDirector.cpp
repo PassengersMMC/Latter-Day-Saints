@@ -34,7 +34,7 @@
 DEFINE_LOG_CATEGORY(LogLDSAtmos);
 
 static TAutoConsoleVariable<int32> CVarAtmosEnable(TEXT("lds.Atmos.Enable"), 1, TEXT("Spawn the atmosphere director (time of day, weather, red mist) in game worlds."));
-static TAutoConsoleVariable<FString> CVarAtmosStart(TEXT("lds.Atmos.Start"), TEXT("Afternoon"), TEXT("Preset the director starts in, and returns to when no survival match is running."));
+static TAutoConsoleVariable<FString> CVarAtmosStart(TEXT("lds.Atmos.Start"), TEXT("Golden"), TEXT("Preset the director starts in (the browser game opens at golden hour), and returns to when no survival match is running."));
 static TAutoConsoleVariable<int32> CVarAtmosRain(TEXT("lds.Atmos.RainDrops"), -1, TEXT("Rain streak instances. -1: 2200 on High and below, 4500 at Epic."));
 static TAutoConsoleVariable<int32> CVarAtmosHook(TEXT("lds.Atmos.Hook"), 1, TEXT("1: presets follow the wave director (red mist during waves, weather and time of day in lulls)."));
 

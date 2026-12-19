@@ -10,7 +10,7 @@ Ported from the browser game (`src/main.js`: `MODES` 4137, `mobsSim` 7906, `boss
 | Face the Rig | "Face the Rig" | `L_Valley?mode=rig` | `LDSMode rig` |
 | Among monsters | "Among monsters" | `L_Valley?mode=monsters` | `LDSMode monsters` |
 | Explore the woods | "Explore" | `L_Valley?mode=explore` | `LDSMode explore` |
-| Scenic walks | "Walk: Bentley Branch / Hospital / the river" | `L_Valley?mode=walk?study=woods\|town\|river` | `LDSMode walk woods\|town\|river` |
+| Scenic walks | "Walk: the woods / Hospital / the river" | `L_Valley?mode=walk?study=woods\|town\|river` | `LDSMode walk woods\|town\|river` |
 
 `ALDSGameMode::StartPlay` has one small branch for them, ahead of the survival one. Not started in unattended runs (the script uses `LDSMode`), except Explore and the
 walks, which have no waves and start at once. Console: `LDSMode rig | monsters | win | lose | again | stop | status` (the Rig and Monsters),
@@ -72,3 +72,9 @@ the Guyandotte River (427, -60; Dawn): "The Guyandotte" / "First light at the la
 - The walks hide the viewmodel but don't stop the weapon firing (needs a hook in `Weapons/*` or `Player/*`).
 - `BestSlain` for Among monsters (the progression save has the field, nothing sets it).
 - Co-op (P7a): captions go to every local controller on the host.
+
+## Verified (standalone `-game`, `tools/unreal/run_modes_check.sh`, log `Saved/Logs/ModeCheck.txt`)
+
+Rig (card, rise, boss bar, helpers, win and lose cards), Monsters (spawn mix, wipe caption, respawn), Explore (33 stones, order warning, captions,
+atmosphere stages, completion) and all three walks (arms and gun hidden) were driven through `LDSMode` and looked at in screenshots.
+The `?mode=` URL path and the pause-menu Restart were not run, only the console route. The HUD still shows points and ammo during walks.

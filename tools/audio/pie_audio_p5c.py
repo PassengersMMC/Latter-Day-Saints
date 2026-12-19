@@ -23,26 +23,22 @@ def cmd(world, pc, c):
 
 def hit(world, a, b, pawn):
     r = unreal.SystemLibrary.line_trace_single(world, a, b, Q1, False, [pawn], unreal.DrawDebugTrace.NONE, True)
-    if isinstance(r, tuple):
-        ok = r[0] if isinstance(r[0], bool) else True
-        h = r[-1]
-        return (ok, h)
-    return (True, r)
+    h = r[-1] if isinstance(r, tuple) else r
+    if h is None:
+        return (False, False, None)
+    t = h.to_tuple()   # (blocking_hit, initial_overlap, time, distance, ...)
+    return (bool(t[0]), bool(t[1]), h)
 
 
 def blocked(world, a, b, pawn):
-    ok, h = hit(world, a, b, pawn)
-    try:
-        return bool(h.blocking_hit)
-    except Exception:  # noqa: BLE001
-        return bool(ok)
+    return hit(world, a, b, pawn)[0]
 
 
 def probe(world, x, y, z, pawn):
     """Same test the game runs (roof within 7 m, walls on >= 5 of 8 sides within 9 m), plus: standing room (floor within 2.5 m, start not inside geometry)."""
     p = V(x, y, z)
-    ok, h = hit(world, p, V(x, y, z + 450), pawn)
-    if not h.blocking_hit or h.start_penetrating:
+    blk, pen, _ = hit(world, p, V(x, y, z + 450), pawn)
+    if not blk or pen:
         return 0
     if not blocked(world, p, V(x, y, z - 250), pawn):
         return 0

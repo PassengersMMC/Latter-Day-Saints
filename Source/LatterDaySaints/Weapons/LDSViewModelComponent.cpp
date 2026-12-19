@@ -574,7 +574,9 @@ void ULDSViewModelComponent::SetupManny(const FLDSWeaponRow& Row)
 	if (CVarMannyMaterial.GetValueOnGameThread() != 0)
 	{
 		// one material for every section: linen sleeves to the wrist, bare skin hands (tools/unreal/build_vm_arm_materials.py)
-		if (UMaterialInterface* Arm = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Characters/Mannequins/Materials/VmArms/M_VmArm.M_VmArm")))
+		const int32 Variant = CVarMannyMaterial.GetValueOnGameThread();
+		const TCHAR* MatName = Variant == 2 ? TEXT("M_VmArmFlat") : Variant == 3 ? TEXT("M_VmArmLit") : TEXT("M_VmArm");
+		if (UMaterialInterface* Arm = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Characters/Mannequins/Materials/VmArms/%s.%s"), MatName, MatName)))
 		{
 			for (int32 Slot = 0; Slot < MannyMesh->GetNumMaterials(); ++Slot)
 			{

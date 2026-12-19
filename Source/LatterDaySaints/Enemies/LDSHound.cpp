@@ -39,6 +39,10 @@ void ALDSHound::BeginPlay()
 	Super::BeginPlay();
 	WeaveSide = FMath::RandBool() ? 1.f : -1.f;
 	WeavePhase = FMath::FRand() * UE_TWO_PI;
+	if (FMath::FRand() < 0.5f)
+	{
+		PlaySfx(ELDSEnemyEvent::Howl, 0.8f);   // half the pack howls as it rises
+	}
 }
 
 void ALDSHound::Think(APawn* Target, float Dist, float Now, float DeltaSeconds)
