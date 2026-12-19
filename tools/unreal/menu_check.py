@@ -13,11 +13,16 @@ TAG = os.environ.get("LDS_MENU_TAG", "menu")
 S = {"f": 0, "t0": None, "h": None}
 
 
-EDITOR = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
+MAPNAME = "L_MainMenu" if MODE == "main" else "L_Valley"
 
 
 def game_world():
-    return EDITOR.get_game_world() if EDITOR is not None else None
+    # No editor in a `-game` process: the loaded map's UWorld is a fine world-context object.
+    name = "L_MainMenu" if (MODE == "main" or (MODE == "quit" and S["t0"] is not None and S["f"] - S["t0"] > 1000)) else "L_Valley"
+    try:
+        return unreal.load_object(None, f"/Game/Maps/{name}.{name}")
+    except Exception:
+        return None
 
 
 # (frame offset after the world appears, console command or None, screenshot name or None)
@@ -49,27 +54,52 @@ PAUSE = [
     (700, "LOG", None),
     (720, "QUIT", None),
 ]
-PLAN = MAIN if MODE == "main" else PAUSE
+# Esc through the real input path: run_menu_check.sh watches the log for ESCNOW and sends the key to the window.
+ESC = [
+    (300, "ESC", None),
+    (560, "LOG", None),
+    (570, None, "esc_paused"),
+    (580, "ESC", None),
+    (860, "LOG", None),
+    (880, "QUIT", None),
+]
+# Restart, then Quit to menu, through the pause menu.
+QUIT = [
+    (300, "LDSMenu pause", None),
+    (310, "LDSMenu nav down", None), (312, "LDSMenu nav down", None), (320, "LDSMenu nav confirm", None),   # Restart
+    (800, "LDSMenu pause", None),
+    (860, None, "after_restart_pause"),
+    (870, "LDSMenu nav down", None), (872, "LDSMenu nav down", None), (874, "LDSMenu nav down", None),
+    (880, "LDSMenu nav confirm", None),                                                                     # Quit to menu
+    (1400, "LDSMenu status", None),
+    (1410, None, "quit_to_menu"),
+    (1440, "QUIT", None),
+]
+PLAN = {"main": MAIN, "pause": PAUSE, "esc": ESC, "quit": QUIT}[MODE]
 
 
 def tick(_dt):
     S["f"] += 1
     if S["f"] > 3000:   # never hang the editor lock
-        unreal.SystemLibrary.quit_editor()
+        unreal.SystemLibrary.execute_console_command(game_world(), "quit")
     w = game_world()
     if w is None:
         return
     if S["t0"] is None:
         S["t0"] = S["f"]
     k = S["f"] - S["t0"]
-    pc = unreal.GameplayStatics.get_player_controller(w, 0)
+    try:
+        pc = unreal.GameplayStatics.get_player_controller(w, 0)
+    except Exception:
+        pc = None
     for at, cmd, shot in PLAN:
         if k != at:
             continue
         if cmd == "QUIT":
             unreal.unregister_slate_post_tick_callback(S["h"])
             unreal.SystemLibrary.execute_console_command(w, "quit", pc)
-            unreal.SystemLibrary.quit_editor()
+        elif cmd == "ESC":
+            unreal.log("[menucheck] ESCNOW")
         elif cmd == "LOG":
             unreal.log(f"[menucheck] paused={unreal.GameplayStatics.is_game_paused(w)} cursor={pc.show_mouse_cursor if pc else None}")
         elif cmd:

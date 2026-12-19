@@ -39,10 +39,14 @@ protected:
 private:
 	void EnsureUI();
 	void LightGoldenHour();
+	void Restore();
 
 	TSharedPtr<SLDSMenuWidget> Widget;
 	TWeakObjectPtr<AActor> Camera;
 	FTransform CameraBase;
 	float Time = 0.f;
 	bool bViewSet = false;
+	bool bGolden = false;
+	bool bHidHud = false;
+	bool bHidMessages = false;
 };

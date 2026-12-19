@@ -88,7 +88,7 @@ void ALDSDrop::BuildVisual()
 		Glow->SetLightColor(FLinearColor(1.f, 0.85f, 0.54f));
 	}
 	// a soft glow round each, so they are found
-	ULDSForgeLibrary::AddPart(this, GetRootComponent(), TEXT("Sphere"), FVector::ZeroVector, FRotator::ZeroRotator, FVector(0.9f), ULDSForgeLibrary::MakeGlow(O, Halo, 1.f, 0.16f));
+	ULDSForgeLibrary::AddPart(this, GetRootComponent(), TEXT("Sphere"), FVector::ZeroVector, FRotator::ZeroRotator, FVector(0.9f), ULDSForgeLibrary::MakeGlow(O, Halo, 5.f, 0.16f));
 }
 
 void ALDSDrop::Tick(float DeltaSeconds)

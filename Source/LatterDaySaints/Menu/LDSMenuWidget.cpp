@@ -18,7 +18,7 @@
 
 TWeakPtr<SLDSMenuWidget> SLDSMenuWidget::Active;
 
-namespace
+namespace LDSMenuUI
 {
 	// The browser's palette (index.html :root), plus the parchment and ink of the plates.
 	const FLinearColor Bone(0.925f, 0.886f, 0.800f);
@@ -168,7 +168,6 @@ void SLDSMenuWidget::BuildHome()
 		{
 			FItem& I = Items.AddDefaulted_GetRef();
 			I.Label = FText::FromString(Name);
-			I.Note = LOCTEXT("Soon", "soon");
 			I.bEnabled = false;
 			I.bSmall = true;
 		}
@@ -384,7 +383,8 @@ bool SLDSMenuWidget::SimulateNav(const FString& What)
 
 FString SLDSMenuWidget::Describe() const
 {
-	return FString::Printf(TEXT("page=%s selected=%d (%s) items=%d"), Page == EPage::Settings ? TEXT("settings") : TEXT("home"), Selected,
+	return FString::Printf(TEXT("mode=%s page=%s selected=%d (%s) items=%d"), Mode == ELDSMenuMode::Pause ? TEXT("pause") : TEXT("main"),
+		Page == EPage::Settings ? TEXT("settings") : TEXT("home"), Selected,
 		Items.IsValidIndex(Selected) ? *Items[Selected].Label.ToString() : TEXT("-"), Items.Num());
 }
 
@@ -404,17 +404,17 @@ void SLDSMenuWidget::ComputeLayout(const FVector2D& Size) const
 	if (Page == EPage::Home && Mode == ELDSMenuMode::Main)
 	{
 		const float X = 120.f * S, W = 520.f * S, H = 64.f * S, Gap = 10.f * S;
-		float Y = 470.f * S;
+		float Y = 372.f * S;
 		int32 I = 0;
 		for (; I < N && !Items[I].bSmall; ++I)
 		{
 			L.Rects[I] = Make(FVector2D(X, Y), FVector2D(W, H));
 			Y += H + Gap;
 		}
-		Y += 18.f * S;
+		Y += 14.f * S;
 		L.HeadingPos = FVector2D(X, Y);
 		Y += 38.f * S;
-		const float CW = (W - Gap) * 0.5f, CH = 44.f * S;
+		const float CW = (W - Gap) * 0.5f, CH = 42.f * S;
 		for (int32 K = 0; I < N; ++I, ++K)
 		{
 			L.Rects[I] = Make(FVector2D(X + (K % 2) * (CW + Gap), Y + (K / 2) * (CH + Gap)), FVector2D(CW, CH));
@@ -492,6 +492,7 @@ FReply SLDSMenuWidget::OnMouseMove(const FGeometry& Geo, const FPointerEvent& E)
 	ComputeLayout(FVector2D(Geo.GetLocalSize()));
 	const FVector2D Local = Geo.AbsoluteToLocal(E.GetScreenSpacePosition());
 	if (bDragging) { SetSliderFromX(Selected, Local.X); return FReply::Handled(); }
+	if (E.GetCursorDelta().IsNearlyZero()) return FReply::Handled();   // Slate also fires synthetic moves when the layout changes
 	const int32 I = ItemAt(Local);
 	if (I != INDEX_NONE) Select(I, true);
 	return FReply::Handled();
@@ -553,6 +554,7 @@ FCursorReply SLDSMenuWidget::OnCursorQuery(const FGeometry& Geo, const FPointerE
 int32 SLDSMenuWidget::OnPaint(const FPaintArgs& Args, const FGeometry& Geo, const FSlateRect& Cull, FSlateWindowElementList& Out,
 	int32 LayerId, const FWidgetStyle& Style, bool bParentEnabled) const
 {
+	using namespace LDSMenuUI;
 	if (!FSlateApplication::IsInitialized()) return LayerId;
 	const FVector2D Area = FVector2D(Geo.GetLocalSize());
 	ComputeLayout(Area);
@@ -573,7 +575,7 @@ int32 SLDSMenuWidget::OnPaint(const FPaintArgs& Args, const FGeometry& Geo, cons
 	}
 	else
 	{
-		P.Box(FVector2D::ZeroVector, Area, FLinearColor(0.012f, 0.008f, 0.005f, Mode == ELDSMenuMode::Pause ? 0.66f : 0.55f));
+		P.Box(FVector2D::ZeroVector, Area, FLinearColor(0.012f, 0.008f, 0.005f, Mode == ELDSMenuMode::Pause ? 0.5f : 0.55f));
 	}
 
 	auto Reveal = [&](int32 I) -> float { return Smooth(static_cast<float>(Now - PageTime - 0.05 * I - 0.1) / 0.35f); };
@@ -608,18 +610,19 @@ int32 SLDSMenuWidget::OnPaint(const FPaintArgs& Args, const FGeometry& Geo, cons
 		P.Next();
 		const float X = 120.f * S;
 		const FText T1 = LOCTEXT("TitleA", "Latter day"), T2 = LOCTEXT("TitleB", "saints");
-		const FSlateFontInfo TF = MakeFont(EFace::Rye, 104.f * S);
+		const FSlateFontInfo TF = MakeFont(EFace::Rye, 94.f * S);
 		const float Rise = (1.f - Smooth(static_cast<float>(Now - OpenTime) / 0.9f)) * 18.f * S;
-		P.Text(FVector2D(X - 4.f * S, 70.f * S + Rise), T1, TF, Bone, 0.9f);
-		P.Text(FVector2D(X - 4.f * S, 70.f * S + 98.f * S + Rise), T2, TF, Bone, 0.9f);
+		P.Text(FVector2D(X - 4.f * S, 42.f * S + Rise), T1, TF, Bone, 0.9f);
+		P.Text(FVector2D(X - 4.f * S, 42.f * S + 90.f * S + Rise), T2, TF, Bone, 0.9f);
 		// subtitle on a parchment ribbon
 		const FText Sub = LOCTEXT("Subtitle", "Chapmanville 1863");
 		const FSlateFontInfo SF = MakeFont(EFace::FellSC, 34.f * S);
 		const FVector2D SS = P.Size(Sub, SF);
-		const FVector2D RP(X, 388.f * S + Rise), RS(SS.X + 64.f * S, SS.Y + 14.f * S);
-		P.Box(RP, RS, WithA(Parchment, 0.97f));
-		P.Frame(RP + FVector2D(4.f * S, 4.f * S), RS - FVector2D(8.f * S, 8.f * S), WithA(Ink, 0.5f), S);
-		P.Box(RP + FVector2D(-10.f * S, 0.f), FVector2D(10.f * S, RS.Y), Brass);
+		const FVector2D RP(X, 286.f * S + Rise), RS(SS.X + 64.f * S, SS.Y + 14.f * S);
+		P.Box(RP, RS, WithA(Brass, 0.97f));
+		P.Gradient(RP, FVector2D(RS.X, RS.Y * 0.5f), FLinearColor(1.f, 0.93f, 0.7f, 0.3f), FLinearColor(1.f, 0.93f, 0.7f, 0.f), false);
+		P.Frame(RP + FVector2D(4.f * S, 4.f * S), RS - FVector2D(8.f * S, 8.f * S), WithA(Ink, 0.55f), S);
+		P.Box(RP + FVector2D(-10.f * S, 0.f), FVector2D(10.f * S, RS.Y), Oxide);
 		P.Text(RP + FVector2D(32.f * S, 7.f * S), Sub, SF, Ink, 0.f);
 	}
 	else
@@ -691,7 +694,7 @@ int32 SLDSMenuWidget::OnPaint(const FPaintArgs& Args, const FGeometry& Geo, cons
 			{
 				Q.Rect(B, FLinearColor(0.03f, 0.022f, 0.015f, 0.55f));
 				Q.Frame(B.Min, Sz, WithA(Brass, 0.22f), S);
-				Q.TextC(FVector2D(B.Min.X + 16.f * S, B.GetCenter().Y), 0.f, It.Label, MakeFont(EFace::FellSC, 23.f * S), FLinearColor(Bone.R, Bone.G, Bone.B, 0.5f), 0.5f);
+				Q.TextC(FVector2D(B.Min.X + 16.f * S, B.GetCenter().Y), 0.f, It.Label, MakeFont(EFace::FellSC, 24.f * S), FLinearColor(Bone.R, Bone.G, Bone.B, 0.55f), 0.5f);
 				if (!It.Note.IsEmpty())
 				{
 					Q.TextC(FVector2D(B.Max.X - 14.f * S, B.GetCenter().Y), 1.f, It.Note, MakeFont(EFace::FellItalic, 18.f * S), FLinearColor(Brass.R, Brass.G, Brass.B, 0.6f), 0.5f);
@@ -724,11 +727,11 @@ int32 SLDSMenuWidget::OnPaint(const FPaintArgs& Args, const FGeometry& Geo, cons
 		FPainter Q = P;
 		Q.Fade = Open * Reveal(4);
 		const FVector2D H = Layout.HeadingPos;
-		const FText T = LOCTEXT("MoreModes", "More ways to play");
+		const FText T = LOCTEXT("MoreModes", "More ways to play, coming soon");
 		const FSlateFontInfo F = MakeFont(EFace::FellSC, 24.f * S);
 		const FVector2D TS = Q.Size(T, F);
 		Q.Text(H + FVector2D(0.f, 2.f * S), T, F, BoneDim);
-		Q.Box(H + FVector2D(TS.X + 16.f * S, TS.Y * 0.55f), FVector2D(520.f * S - TS.X - 16.f * S, S), WithA(Brass, 0.4f));
+		Q.Box(H + FVector2D(TS.X + 16.f * S, TS.Y * 0.6f), FVector2D(FMath::Max(0.f, 520.f * S - TS.X - 16.f * S), S), WithA(Brass, 0.4f));
 	}
 	{
 		P.Next();

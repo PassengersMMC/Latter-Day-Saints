@@ -13,7 +13,7 @@
 
 namespace
 {
-	const FVector TownOrigin(42000.f, 0.f, 0.f);   // bentley_valley.json town_centre_world_cm
+	const FVector DropTownOrigin(42000.f, 0.f, 0.f);   // bentley_valley.json town_centre_world_cm
 }
 
 bool ULDSDropSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -131,7 +131,7 @@ void ULDSDropSubsystem::OnKilled(ALDSEnemy* Enemy, AActor* Killer)
 bool ULDSDropSubsystem::FindRelicSpot(const TArray<FVector>& Players, FVector& Out) const
 {
 	UWorld* W = GetWorld();
-	const bool bTown = FVector::Dist2D(Players[0], TownOrigin) < 9000.f;
+	const bool bTown = FVector::Dist2D(Players[0], DropTownOrigin) < 9000.f;
 	// townSpot(TW_STREET): the street rectangles in town-local metres (x0, z0, x1, z1)
 	static const float Street[][4] = { { -40, 9, 40, 15 }, { 11.5f, -40, 16.5f, 8 }, { -10, 8, 10, 15 } };
 	for (int32 Try = 0; Try < 30; ++Try)
@@ -140,7 +140,7 @@ bool ULDSDropSubsystem::FindRelicSpot(const TArray<FVector>& Players, FVector& O
 		if (bTown)
 		{
 			const float* Q = Street[FMath::RandRange(0, 2)];
-			P = FVector(TownOrigin.X + FMath::Lerp(Q[0], Q[2], FMath::FRand()) * 100.f, TownOrigin.Y + FMath::Lerp(Q[1], Q[3], FMath::FRand()) * 100.f, 0.f);
+			P = FVector(DropTownOrigin.X + FMath::Lerp(Q[0], Q[2], FMath::FRand()) * 100.f, DropTownOrigin.Y + FMath::Lerp(Q[1], Q[3], FMath::FRand()) * 100.f, 0.f);
 		}
 		else
 		{
@@ -243,7 +243,7 @@ void ULDSDropSubsystem::SpawnInFront(const FString& What, const FString& Arg)
 
 namespace
 {
-	FAutoConsoleCommandWithWorldAndArgs GLDSDropCommand(
+	FAutoConsoleCommandWithWorldAndArgs GLDSDropCmdP3c(
 		TEXT("LDSDrop"), TEXT("LDSDrop honey|double|nuke|relic [1-9]: place a pickup 2.5 m in front of the first player (server)."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
@@ -256,7 +256,7 @@ namespace
 			}
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs GLDSFinishCommand(
+	FAutoConsoleCommandWithWorldAndArgs GLDSFinishCmdP3c(
 		TEXT("LDSFinish"), TEXT("LDSFinish <0-10>: force a forge finish on the view model (-1 follows the held weapon's real forge level)."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{

@@ -1,4 +1,5 @@
 #include "Weapons/LDSWeaponComponent.h"
+#include "Menu/LDSMenuSettings.h"
 
 #include "Audio/LDSSound.h"
 #include "TimerManager.h"
@@ -710,7 +711,7 @@ void ULDSWeaponComponent::ApplyFov(float DeltaTime)
 		return;
 	}
 	const FLDSWeaponRow& Row = GetCurrentRow();
-	const float Target = BaseFov * (bAiming && !Row.IsMelee() ? Row.AdsZoom : 1.f);
+	const float Target = FLDSMenuSettings::GetFov() * (bAiming && !Row.IsMelee() ? Row.AdsZoom : 1.f);
 	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, Target, DeltaTime, 14.f));
 }
 

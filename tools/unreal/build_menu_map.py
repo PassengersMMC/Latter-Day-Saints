@@ -16,7 +16,7 @@ MAP = "/Game/Maps/L_MainMenu"
 SUBLEVELS = ["/Game/Maps/L_Valley", "/Game/Maps/Valley/L_Valley_Woods", "/Game/Maps/Valley/L_Valley_Town",
              "/Game/Maps/Valley/L_Valley_Cover", "/Game/Maps/Valley/L_Valley_Hills"]
 # Over the valley floor south-east of Chapmanville, looking up the street at golden hour with the town on the right of the frame.
-CAM = [33000, 3500, -1500, 42000, 4000, -2300]
+CAM = [33000, 3500, -1500, 42000, -3500, -2300]
 if os.environ.get("LDS_MENU_CAM"):
     CAM = [float(v) for v in os.environ["LDS_MENU_CAM"].split(",")]
 
@@ -47,7 +47,7 @@ def build():
     cam.set_actor_label("MenuCamera")
     cam.tags = [unreal.Name("LDSMenuCamera")]
     cc = cam.get_component_by_class(unreal.CameraComponent)
-    cc.set_editor_property("field_of_view", 62.0)
+    cc.set_editor_property("field_of_view", 72.0)
 
     cls = unreal.load_class(None, "/Script/LatterDaySaints.LDSMenuGameMode")
     world.get_world_settings().set_editor_property("default_game_mode", cls)

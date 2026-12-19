@@ -9,8 +9,9 @@ mkdir -p Saved/Screenshots/Menu
 until mkdir "Saved/.editor_lock" 2>/dev/null; do sleep 15; done
 for spec in "$@"; do
   IFS=: read -r MODE RX RY <<< "$spec"
-  MAP=/Game/Maps/L_MainMenu; [ "$MODE" = pause ] && MAP="/Game/Maps/L_Valley?nowaves"
+  MAP=/Game/Maps/L_MainMenu; [ "$MODE" != main ] && MAP="/Game/Maps/L_Valley?nowaves"
   rm -f Saved/Screenshots/WindowsEditor/${MODE}${RY}_*.png
+  [ "$MODE" = esc ] && powershell -NoProfile -ExecutionPolicy Bypass -File tools/unreal/send_esc.ps1 "$W\\Saved\\Logs\\MenuCheck_${MODE}${RY}.txt" &
   LDS_MENU_MODE=$MODE LDS_MENU_TAG=${MODE}${RY} timeout 600 "$E/UnrealEditor.exe" "$W\\LatterDaySaints.uproject" "$MAP" -game -windowed -ResX=$RX -ResY=$RY "-ExecCmds=py $W\\tools\\unreal\\menu_check.py" -nosplash -unattended -log=MenuCheck_${MODE}${RY}.txt
   cp Saved/Screenshots/WindowsEditor/${MODE}${RY}_*.png Saved/Screenshots/Menu/ 2>/dev/null
   cp Saved/Screenshots/Windows/${MODE}${RY}_*.png Saved/Screenshots/Menu/ 2>/dev/null

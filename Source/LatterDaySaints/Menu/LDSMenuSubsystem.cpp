@@ -16,10 +16,7 @@
 #include "Menu/LDSMenuSettings.h"
 #include "Menu/LDSMenuWidget.h"
 
-namespace
-{
-	constexpr int32 MenuZ = 60;
-}
+static constexpr int32 LDSMenuViewportZ = 60;
 
 void ULDSMenuSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -117,7 +114,7 @@ void ULDSMenuSubsystem::SetPaused(bool bPause)
 			.Mode(ELDSMenuMode::Pause)
 			.World(World)
 			.OnResume(FSimpleDelegate::CreateLambda([Weak] { if (Weak.IsValid()) Weak->SetPaused(false); }));
-		GEngine->GameViewport->AddViewportWidgetContent(Widget.ToSharedRef(), MenuZ);
+		GEngine->GameViewport->AddViewportWidgetContent(Widget.ToSharedRef(), LDSMenuViewportZ);
 		if (World->GetNetMode() == NM_Standalone)
 		{
 			UGameplayStatics::SetGamePaused(World, true);
@@ -149,7 +146,7 @@ void ULDSMenuSubsystem::SetPaused(bool bPause)
 // ---------------------------------------------------------------- console, for scripted checks
 //   LDSMenu pause | resume | open settings | open home | nav up/down/left/right/confirm/back | select <n> | status
 
-static void RunMenuCommand(const TArray<FString>& Args, UWorld* World)
+static void LDSMenuRunCommand(const TArray<FString>& Args, UWorld* World)
 {
 	const FString Cmd = Args.Num() > 0 ? Args[0].ToLower() : FString();
 	ULocalPlayer* LP = GEngine ? GEngine->GetFirstGamePlayer(World) : nullptr;
@@ -166,4 +163,4 @@ static void RunMenuCommand(const TArray<FString>& Args, UWorld* World)
 
 static FAutoConsoleCommandWithWorldAndArgs GLDSMenuCommand(TEXT("LDSMenu"),
 	TEXT("LDSMenu pause|resume|open settings|open home|nav up/down/left/right/confirm/back|select <n>|status"),
-	FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&RunMenuCommand));
+	FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&LDSMenuRunCommand));

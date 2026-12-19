@@ -15,7 +15,8 @@ except ImportError:
     unreal = None
 
 POINTS = [("spawn", (260, -1350, 3000), None), ("meadow", (8000, 1500, 3000), 0.0), ("town", (37800, 1200, -2830), 0.0),
-          ("east_hills", (30000, -5000, 3000), 90.0)]
+          ("east_hills", (30000, -5000, 3000), 90.0),
+          ("fort_south", (0, -7500, 3000), 90.0), ("fort_breach", (0, -6200, 3000), 90.0)]
 SETTLE, SAMPLE = int(os.environ.get("LDS_PERFCAP_SETTLE", "500")), 200
 
 

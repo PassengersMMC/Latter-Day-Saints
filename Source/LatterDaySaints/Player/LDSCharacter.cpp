@@ -17,6 +17,7 @@
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "TimerManager.h"
+#include "Menu/LDSMenuSettings.h"
 
 ALDSCharacter::ALDSCharacter()
 {
@@ -222,8 +223,10 @@ void ALDSCharacter::Move(const FInputActionValue& Value)
 void ALDSCharacter::Look(const FInputActionValue& Value)
 {
 	const FVector2D Axis = Value.Get<FVector2D>();
-	AddControllerYawInput(Axis.X);
-	AddControllerPitchInput(-Axis.Y);
+	const float Sensitivity = FLDSMenuSettings::GetSensitivity();
+	const float PitchSign = FLDSMenuSettings::GetInvertY() ? 1.f : -1.f;
+	AddControllerYawInput(Axis.X * Sensitivity);
+	AddControllerPitchInput(PitchSign * Axis.Y * Sensitivity);
 }
 
 void ALDSCharacter::ToggleSprint()
@@ -367,8 +370,8 @@ void ALDSCharacter::Tick(float DeltaSeconds)
 	// Keep the eye at a height above the floor and ease it when the capsule changes size.
 	const float TargetEye = bIsCrouched ? CrouchEyeHeight : EyeHeight;
 	CurrentEyeHeight = FMath::FInterpTo(CurrentEyeHeight, TargetEye, DeltaSeconds, 12.f);
-	const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-	FirstPersonCamera->SetRelativeLocation(FVector(0.f, 0.f, CurrentEyeHeight - HalfHeight));
+	const float EyeCapsuleHalf = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	FirstPersonCamera->SetRelativeLocation(FVector(0.f, 0.f, CurrentEyeHeight - EyeCapsuleHalf));
 
 	if (IsLocallyControlled())
 	{

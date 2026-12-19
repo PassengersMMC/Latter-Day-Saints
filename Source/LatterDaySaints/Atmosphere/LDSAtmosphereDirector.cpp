@@ -35,7 +35,7 @@ DEFINE_LOG_CATEGORY(LogLDSAtmos);
 
 static TAutoConsoleVariable<int32> CVarAtmosEnable(TEXT("lds.Atmos.Enable"), 1, TEXT("Spawn the atmosphere director (time of day, weather, red mist) in game worlds."));
 static TAutoConsoleVariable<FString> CVarAtmosStart(TEXT("lds.Atmos.Start"), TEXT("Afternoon"), TEXT("Preset the director starts in, and returns to when no survival match is running."));
-static TAutoConsoleVariable<int32> CVarAtmosRain(TEXT("lds.Atmos.RainDrops"), -1, TEXT("Rain streak instances. -1: 1500 on High and below, 3000 at Epic."));
+static TAutoConsoleVariable<int32> CVarAtmosRain(TEXT("lds.Atmos.RainDrops"), -1, TEXT("Rain streak instances. -1: 2200 on High and below, 4500 at Epic."));
 static TAutoConsoleVariable<int32> CVarAtmosHook(TEXT("lds.Atmos.Hook"), 1, TEXT("1: presets follow the wave director (red mist during waves, weather and time of day in lulls)."));
 
 static float SmoothStep01(float X) { X = FMath::Clamp(X, 0.f, 1.f); return X * X * (3.f - 2.f * X); }
@@ -43,8 +43,8 @@ static float SmoothStep01(float X) { X = FMath::Clamp(X, 0.f, 1.f); return X * X
 #define LDS_FLOATS(X) \
 	X(SunPitch) X(SunMul) X(SunVolScatter) X(SunDisk) X(MoonPitch) X(MoonMul) X(SkyMul) X(FogDensityMul) X(FogFalloffMul) X(FogColorAdd) \
 	X(VolAlbedoMix) X(VolExtinction) X(VolScatterDist) X(Fog2Density) X(Fog2Falloff) X(Fog2Height) X(MistFollow) X(Saturation) X(Contrast) \
-	X(Gamma) X(Bloom) X(Vignette) X(ExposureMinEV) X(ExposureBias) X(Stars) X(Rain) X(Wind) X(Storm) X(CloudDark) X(CloudCoverAdd) X(CloudDensityMul) X(LampMul) X(RainBright) X(LightShafts)
-#define LDS_COLORS(X) X(SunColor) X(MoonColor) X(SkyTint) X(FogColor) X(FogAddColor) X(VolAlbedo) X(VolEmissive) X(Gain) X(Tint)
+	X(Gamma) X(Bloom) X(Vignette) X(ExposureMinEV) X(ExposureBias) X(Stars) X(Rain) X(Wind) X(Storm) X(MieMul) X(RayleighMul) X(CloudDark) X(CloudCoverAdd) X(CloudDensityMul) X(LampMul) X(RainBright) X(LightShafts)
+#define LDS_COLORS(X) X(SunColor) X(MoonColor) X(SkyTint) X(FogColor) X(FogAddColor) X(VolAlbedo) X(VolEmissive) X(Gain) X(Tint) X(Lift)
 
 FLDSAtmoState ALDSAtmosphereDirector::Lerp(const FLDSAtmoState& A, const FLDSAtmoState& B, float T)
 {
@@ -82,6 +82,7 @@ void ALDSAtmosphereDirector::FindLevelActors()
 	for (TActorIterator<ASkyLight> It(W); It; ++It) { Sky = *It; break; }
 	for (TActorIterator<AExponentialHeightFog> It(W); It; ++It) { Fog = *It; break; }
 	for (TActorIterator<AVolumetricCloud> It(W); It; ++It) { Clouds = *It; break; }
+	for (TActorIterator<ASkyAtmosphere> It(W); It; ++It) { SkyAtm = *It; break; }
 	for (TActorIterator<APostProcessVolume> It(W); It; ++It) { if (*It != Grade) { LevelPPV = *It; break; } }
 }
 
@@ -115,6 +116,10 @@ void ALDSAtmosphereDirector::BeginPlay()
 	{
 		if (P->Settings.bOverride_AutoExposureMinBrightness) BaseExposureMin = P->Settings.AutoExposureMinBrightness;
 	}
+	if (ASkyAtmosphere* A = SkyAtm.Get())
+	{
+		if (USkyAtmosphereComponent* K = A->GetComponent()) { BaseMie = K->MieScatteringScale; BaseRayleigh = K->RayleighScatteringScale; }
+	}
 	bBaselineTaken = true;
 
 	// ---- our own actors: moon, grade volume, wind, parameter collection
@@ -144,6 +149,7 @@ void ALDSAtmosphereDirector::BeginPlay()
 			Grade->bUnbound = true; Grade->Priority = 50.f; Grade->BlendWeight = 1.f;
 			FPostProcessSettings& S = Grade->Settings;
 			S.bOverride_ColorSaturation = S.bOverride_ColorContrast = S.bOverride_ColorGamma = S.bOverride_ColorGain = S.bOverride_SceneColorTint = true;
+			S.bOverride_ColorOffset = true;
 			S.bOverride_VignetteIntensity = S.bOverride_BloomIntensity = S.bOverride_AutoExposureMinBrightness = S.bOverride_AutoExposureBias = true;
 			S.AutoExposureMinBrightness = BaseExposureMin;
 		}
@@ -175,7 +181,7 @@ void ALDSAtmosphereDirector::BeginPlay()
 			RainMesh->RegisterComponent();
 			const bool bEpic = Scalability::GetQualityLevels().EffectsQuality >= 3;
 			int32 N = CVarAtmosRain.GetValueOnGameThread();
-			if (N < 0) N = bEpic ? 3000 : 1500;
+			if (N < 0) N = bEpic ? 4500 : 2200;
 			FRandomStream R(1863);
 			TArray<FTransform> T; T.Reserve(N);
 			for (int32 i = 0; i < N; ++i) T.Add(FTransform::Identity);
@@ -388,6 +394,7 @@ void ALDSAtmosphereDirector::UpdateRain(const FLDSAtmoState& S, const FVector& C
 			I->SetScalarParameterValue("Wetness", Wet);
 			I->SetScalarParameterValue("Storm", S.Storm);
 			I->SetScalarParameterValue("Gust", Gust);
+			I->SetScalarParameterValue("Mist", FMath::Clamp(S.MistFollow, 0.f, 1.f));
 			I->SetScalarParameterValue("RainBright", S.RainBright);
 			I->SetScalarParameterValue("Night", FMath::Clamp(1.f - S.SunMul * 2.f, 0.f, 1.f));
 			I->SetVectorParameterValue("CameraPos", FLinearColor(Cam.X, Cam.Y, Cam.Z, 0));
@@ -395,8 +402,6 @@ void ALDSAtmosphereDirector::UpdateRain(const FLDSAtmoState& S, const FVector& C
 		}
 	}
 }
-
-void ALDSAtmosphereDirector::UpdateMistSheets(const FLDSAtmoState&, const FVector&) {}
 
 void ALDSAtmosphereDirector::Apply(const FLDSAtmoState& S, float Dt)
 {
@@ -410,6 +415,7 @@ void ALDSAtmosphereDirector::Apply(const FLDSAtmoState& S, float Dt)
 		const float Lux = BaseSunLux * S.SunMul;
 		const bool bVis = Lux > 0.01f;
 		L->SetVisibility(bVis);
+		L->SetCastShadows(Lux > 1.5f);   // a faint sun at dusk is only a sky glow: one shadow-casting light at a time
 		if (bVis)
 		{
 			L->SetIntensity(Lux);
@@ -427,6 +433,7 @@ void ALDSAtmosphereDirector::Apply(const FLDSAtmoState& S, float Dt)
 		const float Lux = BaseSunLux * S.MoonMul;
 		const bool bVis = Lux > 0.002f;
 		L->SetVisibility(bVis);
+		L->SetCastShadows(Lux > 0.1f);
 		if (bVis) { L->SetIntensity(Lux); L->SetLightColor(S.MoonColor); }
 		Moon->SetActorRotation(FRotator(S.MoonPitch, S.MoonYaw, 0.f));
 	}
@@ -446,8 +453,11 @@ void ALDSAtmosphereDirector::Apply(const FLDSAtmoState& S, float Dt)
 		C->SetVolumetricFogExtinctionScale(BaseVolExt * S.VolExtinction);
 		C->SetVolumetricFogScatteringDistribution(S.VolScatterDist);
 		C->SetVolumetricFogEmissive(S.VolEmissive * (1.f + Fl * 30.f));
-		C->SetSecondFogDensity(S.Fog2Density);
-		C->SetSecondFogHeightFalloff(S.Fog2Falloff);
+		// the ground mist breathes and drifts: slow, out-of-step waves in its density and thickness
+		const float Sw = 1.f + 0.28f * FMath::Sin(Clock * 0.31f) + 0.17f * FMath::Sin(Clock * 0.83f + 1.3f);
+		const float Sf = 1.f + 0.22f * FMath::Sin(Clock * 0.23f + 2.1f) + 0.12f * FMath::Sin(Clock * 0.61f);
+		C->SetSecondFogDensity(S.Fog2Density * Sw);
+		C->SetSecondFogHeightFalloff(S.Fog2Falloff * Sf);
 		C->SetSecondFogHeightOffset(S.Fog2Height);
 		// the mist rides at the player's feet so it hugs the ground wherever they stand (the valley floor is not flat)
 		if (bCam)
@@ -466,6 +476,7 @@ void ALDSAtmosphereDirector::Apply(const FLDSAtmoState& S, float Dt)
 		P.ColorGamma = FVector4(S.Gamma, S.Gamma, S.Gamma, 1.f);
 		P.ColorGain = FVector4(S.Gain.R, S.Gain.G, S.Gain.B, 1.f);
 		P.SceneColorTint = S.Tint;
+		P.ColorOffset = FVector4(S.Lift.R, S.Lift.G, S.Lift.B, 0.f);
 		P.VignetteIntensity = S.Vignette;
 		P.BloomIntensity = S.Bloom * (1.f + Fl * 3.f);
 		P.AutoExposureMinBrightness = S.ExposureMinEV;
@@ -477,6 +488,15 @@ void ALDSAtmosphereDirector::Apply(const FLDSAtmoState& S, float Dt)
 		if (StarDome->IsVisible() != bOn) StarDome->SetVisibility(bOn);
 		if (bOn && bCam) StarDome->SetWorldLocation(Cam);
 		if (StarMID) StarMID->SetScalarParameterValue("Alpha", S.Stars);
+	}
+	if (ASkyAtmosphere* A = SkyAtm.Get())
+	{
+		if (USkyAtmosphereComponent* K = A->GetComponent())
+		{
+			const float M = BaseMie * S.MieMul, R = BaseRayleigh * S.RayleighMul;
+			if (!FMath::IsNearlyEqual(K->MieScatteringScale, M, M * 0.002f)) K->SetMieScatteringScale(M);
+			if (!FMath::IsNearlyEqual(K->RayleighScatteringScale, R, R * 0.002f)) K->SetRayleighScatteringScale(R);
+		}
 	}
 	if (CloudMID)
 	{
@@ -531,8 +551,8 @@ bool ALDSAtmosphereDirector::SetField(FName Preset, const FString& Field, const 
 
 FString ALDSAtmosphereDirector::Describe() const
 {
-	return FString::Printf(TEXT("preset=%s%s blend=%.1f/%.1fs sunMul=%.2f moonMul=%.3f sky=%.2f fog=%.2f fog2=%.3f rain=%.2f wet=%.2f stars=%.2f lamps=%.2f lamps_found=%d auto=%d rainInst=%d rainVis=%d"),
-		*TargetName.ToString(), Elapsed < Duration ? TEXT(" (blending)") : TEXT(""), Elapsed, Duration, Cur.SunMul, Cur.MoonMul, Cur.SkyMul, Cur.FogDensityMul, Cur.Fog2Density, Cur.Rain, Wet, Cur.Stars, Cur.LampMul, Lamps.Num(), bAuto ? 1 : 0, RainMesh ? RainMesh->GetInstanceCount() : -1, RainMesh && RainMesh->IsVisible() ? 1 : 0);
+	return FString::Printf(TEXT("preset=%s%s blend=%.1f/%.1fs sunMul=%.2f moonMul=%.3f sky=%.2f fog=%.2f fog2=%.3f rain=%.2f wet=%.2f stars=%.2f lamps=%.2f lamps_found=%d cloudCov=%.2f auto=%d rainInst=%d rainVis=%d"),
+		*TargetName.ToString(), Elapsed < Duration ? TEXT(" (blending)") : TEXT(""), Elapsed, Duration, Cur.SunMul, Cur.MoonMul, Cur.SkyMul, Cur.FogDensityMul, Cur.Fog2Density, Cur.Rain, Wet, Cur.Stars, Cur.LampMul, Lamps.Num(), [this]{ float V = -99.f; if (CloudMID) CloudMID->GetScalarParameterValue(FName("Cloud_GlobalCoverage"), V); return V; }(), bAuto ? 1 : 0, RainMesh ? RainMesh->GetInstanceCount() : -1, RainMesh && RainMesh->IsVisible() ? 1 : 0);
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------

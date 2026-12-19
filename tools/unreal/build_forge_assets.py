@@ -61,7 +61,6 @@ def forge():
     mel.connect_material_property(ro, "", unreal.MaterialProperty.MP_ROUGHNESS)
     mel.connect_material_property(gm, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     m.set_editor_property("used_with_skeletal_mesh", True)
-    mel.recompile_material(m)
     assets.save_loaded_asset(m)
 
 
@@ -73,12 +72,14 @@ def glow():
     mul = X(m, unreal.MaterialExpressionMultiply, -400, 50)
     mel.connect_material_expressions(tint, "", mul, "A")
     mel.connect_material_expressions(inten, "", mul, "B")
+    # additive blending ignores opacity, so the opacity scales the emissive itself
+    mul2 = X(m, unreal.MaterialExpressionMultiply, -250, 120)
+    mel.connect_material_expressions(mul, "", mul2, "A")
+    mel.connect_material_expressions(op, "", mul2, "B")
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     m.set_editor_property("two_sided", True)
-    mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    mel.connect_material_property(op, "", unreal.MaterialProperty.MP_OPACITY)
-    mel.recompile_material(m)
+    mel.connect_material_property(mul2, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     assets.save_loaded_asset(m)
 
 

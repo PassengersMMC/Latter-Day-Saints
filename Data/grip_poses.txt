@@ -60,4 +60,6 @@ melee2 L thumb 25 0 0 25
 # Support-hand IK: <family> support <x> <y> <z> <pitch> <yaw> <roll> [weight]. The left hand goes to the fore-end, in the gun's frame:
 # x added to where the clip put the hand along the barrel, y right of and z above the bore line (cm). The hand starts with fingers pointing
 # right and the palm up; pitch/yaw/roll turn it in that frame. Absent family = the clip's own hand.
-rifle support 0 -4 -5 0 -25 0 1
+rifle support 5 -2 -3 0 -25 180 1
+shotgun support 5 -2 -3 0 -25 180 1
+heavy support 5 -2 -3 0 -25 180 1

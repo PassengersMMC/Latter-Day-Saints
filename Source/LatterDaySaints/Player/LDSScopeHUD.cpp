@@ -81,13 +81,13 @@ void ALDSScopeHUD::DrawHUD()
 	Fill(Centre.X - Radius, Centre.Y + Radius, Square, H - (Centre.Y + Radius));   // bottom
 
 	// Reticle: thin crosshair with a clear centre, thick outer posts, mil dots.
-	const FLinearColor Ink(0.f, 0.f, 0.f, 0.92f * Alpha);
+	const FLinearColor ReticleInk(0.f, 0.f, 0.f, 0.92f * Alpha);
 	const float Gap = Radius * 0.035f;
 	const float Thin = FMath::Max(1.f, H / 1080.f);
 	auto Line = [&](FVector2D A, FVector2D B, float Thickness)
 	{
 		FCanvasLineItem Item(A, B);
-		Item.SetColor(Ink);
+		Item.SetColor(ReticleInk);
 		Item.LineThickness = Thickness;
 		Item.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Item);

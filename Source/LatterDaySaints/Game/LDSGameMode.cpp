@@ -1,5 +1,6 @@
 #include "Game/LDSGameMode.h"
 
+#include "Campaign/LDSCampaignDirector.h"
 #include "Game/LDSPlayerState.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -27,10 +28,19 @@ void ALDSGameMode::StartPlay()
 	}
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	WaveDirector = GetWorld()->SpawnActor<ALDSWaveDirector>(ALDSWaveDirector::StaticClass(), FTransform::Identity, Params);
+	// ?mode=campaign: "The gold of Bentley Branch" (an ALDSWaveDirector subclass; see Campaign/LDSCampaignDirector.h).
+	const bool bCampaign = UGameplayStatics::ParseOption(OptionsString, TEXT("mode")).Equals(TEXT("campaign"), ESearchCase::IgnoreCase);
+	WaveDirector = GetWorld()->SpawnActor<ALDSWaveDirector>(bCampaign ? ALDSCampaignDirector::StaticClass() : ALDSWaveDirector::StaticClass(), FTransform::Identity, Params);
 	if (WaveDirector && !FApp::IsUnattended())
 	{
-		WaveDirector->StartMatch();
+		if (ALDSCampaignDirector* Campaign = Cast<ALDSCampaignDirector>(WaveDirector))
+		{
+			Campaign->StartCampaign();
+		}
+		else
+		{
+			WaveDirector->StartMatch();
+		}
 	}
 }
 

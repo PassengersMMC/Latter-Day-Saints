@@ -324,7 +324,9 @@ void FLDSViewModelAnimProxy::ApplySupportIK(FPoseContext& Output)
 	SetCompRotation(Pose, Fore, ForeDelta * ForeNow.GetRotation());
 
 	// hand orientation: fingers across to the right, palm up, then the data's pitch, yaw and roll in the gun's frame
-	const FQuat Offset = FRotator(SupportRot.X, SupportRot.Y, SupportRot.Z).Quaternion();
+	// pitch tilts the fingers up or down (about the gun's forward), yaw swings them forward or back (about up), roll turns the hand about its fingers
+	const FQuat Offset = FQuat(FVector::UpVector, FMath::DegreesToRadians(SupportRot.Y)) * FQuat(FVector::ForwardVector, FMath::DegreesToRadians(SupportRot.X))
+		* FQuat(FVector::RightVector, FMath::DegreesToRadians(SupportRot.Z));
 	const FVector FingerDir = GunFrame.RotateVector(Offset.RotateVector(FVector(0.f, 1.f, 0.f)));
 	const FVector PalmDir = GunFrame.RotateVector(Offset.RotateVector(FVector(0.f, 0.f, 1.f)));
 	const FQuat Desired = FRotationMatrix::MakeFromXZ(FingerDir, PalmDir).ToQuat();

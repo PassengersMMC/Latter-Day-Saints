@@ -3,10 +3,10 @@
   "$E/UnrealEditor.exe" "$W\\LatterDaySaints.uproject" "-ExecCmds=py <abs>\\tools\\unreal\\build_fx_assets.py" -nosplash -unattended -log=FxAssets.txt
 
 M_FX_Add    unlit additive sprite for instanced particles. Per-instance custom data: 0-2 colour, 3 alpha, 4 hardness, 5 shape
-            (0 soft dot, 1 line (long axis = U), 2 four-point star, 3 ring). Fire, sparks, flashes, tracers, beams.
+            (0 soft dot, 1 line (long axis = U), 2 four-point star, 3 ring, 4.x lick of flame with seed x). Fire, sparks, flashes, tracers, beams.
 M_FX_Alpha  the same, unlit translucent (smoke, dust, blood, debris).
 M_FX_Lit    opaque lit. Params Color, Emissive, Roughness, Metallic; custom data 0-2 multiply Color (default 1). Rockets, bolts, casings.
-M_FX_Decal  deferred decal. Params Color, Opacity, Soft, Pow, Halo, Wobble, Seed. Bullet holes, scorch, blood.
+M_FX_Decal  deferred decal. Params Color, Opacity, Soft, Pow, Halo, Wobble, Seed, Roughness, NormalStrength (DBuffer colour+normal+roughness). Bullet holes, scorch, blood.
 """
 import math
 import unreal
@@ -136,12 +136,24 @@ def shape_masks(g, uv, hard, shape):
     spikes = g.pw(g.abs(g.cos(ang, math.pi)), g.c(10.0))
     star = g.sat(g.add(g.mul(g.pw(one_r, g.c(1.6)), g.c(0.9)), g.mul(spikes, g.pw(one_r, g.c(1.3)))))
     ring = g.pw(g.sat(g.inv(g.mul(g.abs(g.sub(r, g.c(0.8))), g.c(5.0)))), hard)
+    # shape 4.x = a lick of flame: a lumpy, tongue-edged blob; the fraction is a per-sprite seed
+    seed = g.un(unreal.MaterialExpressionFrac, shape)
+    s40, s90, s13 = g.mul(seed, g.c(40.0)), g.mul(seed, g.c(91.0)), g.mul(seed, g.c(13.0))
+    tau = 2.0 * math.pi
+    l1 = g.sin(g.add(g.mul(ang, g.c(5.0)), s40), tau)
+    l2 = g.sin(g.add(g.mul(ang, g.c(9.0)), s90), tau)
+    l3 = g.sin(g.add(g.mul(ang, g.c(3.0)), s13), tau)
+    edge = g.add(g.c(0.9), g.add(g.mul(l1, g.c(0.07)), g.add(g.mul(l2, g.c(0.04)), g.mul(l3, g.c(0.06)))))
+    rr = g.sat(g.inv(g.bin(unreal.MaterialExpressionDivide, r, edge)))
+    inner = g.add(g.c(0.8), g.mul(g.mul(g.sin(g.add(g.mul(px, g.c(3.1)), s40), tau), g.sin(g.add(g.mul(py, g.c(2.7)), s90), tau)), g.c(0.2)))
+    lick = g.mul(g.pw(rr, g.mul(hard, g.c(1.1))), inner)
+    wl = g.sat(g.mul(g.sub(shape, g.c(3.5)), g.c(4.0)))
     out = None
     for i, m in enumerate((dot, line, star, ring)):
         w = g.sat(g.inv(g.abs(g.sub(shape, g.c(float(i))))))
         t = g.mul(m, w)
         out = t if out is None else g.add(out, t)
-    return out
+    return g.add(out, g.mul(lick, wl))
 
 
 def sprite(name, additive):
@@ -193,16 +205,16 @@ def lit():
 
 
 def decal():
-    mat = new_mat("M_FX_Decal", unreal.MaterialShadingModel.MSM_UNLIT, unreal.BlendMode.BLEND_TRANSLUCENT, two_sided=False)
+    """Deferred DBuffer decal (colour + normal + roughness) with Substrate's legacy conversion: it darkens and dents the
+    surface under it instead of drawing an unlit layer over it. Opacity is a procedural wobbly blot."""
+    mat = new_mat("M_FX_Decal", unreal.MaterialShadingModel.MSM_DEFAULT_LIT, unreal.BlendMode.BLEND_TRANSLUCENT, two_sided=False)
     mat.set_editor_property("material_domain", unreal.MaterialDomain.MD_DEFERRED_DECAL)
-    try:
-        mat.set_editor_property("decal_blend_mode", unreal.DecalBlendMode.DBM_TRANSLUCENT)
-    except Exception as e:   # noqa
-        unreal.log_warning(f"[fxassets] decal blend mode: {e}")
+    # (5.9: the decal blend mode is derived from the connected pins; BaseColor + Normal + Roughness + Opacity = a DBuffer colour/normal/roughness decal)
     g = G(mat)
     col, opacity = g.vp("Color", (0.02, 0.02, 0.02, 1)), g.sp("Opacity", 1.0)
     soft, power, halo = g.sp("Soft", 3.0), g.sp("Pow", 0.8), g.sp("Halo", 0.35)
     wobble, seed = g.sp("Wobble", 0.1), g.sp("Seed", 0.0)
+    rough, nstr = g.sp("Roughness", 0.9), g.sp("NormalStrength", 0.0)
     uv = g.n(unreal.MaterialExpressionTextureCoordinate)
     ctr = g.n(unreal.MaterialExpressionConstant2Vector)
     ctr.set_editor_property("r", 0.5)
@@ -211,14 +223,22 @@ def decal():
     px, py = g.comp(pp, "r"), g.comp(pp, "g")
     r0 = g.mul(g.bin(unreal.MaterialExpressionDistance, uv, ctr), g.c(2.0))
     ang = g.bin(unreal.MaterialExpressionArctangent2, py, px, "Y", "X")
-    w1 = g.sin(g.add(g.mul(ang, g.c(5.0 / (2 * math.pi))), seed), 1.0)
-    w2 = g.sin(g.add(g.mul(ang, g.c(9.0 / (2 * math.pi))), g.mul(seed, g.c(2.3))), 1.0)
-    wob = g.mul(g.add(g.mul(w1, g.c(1.0)), g.mul(w2, g.c(0.6))), wobble)
+    tau = 2.0 * math.pi
+    w1 = g.sin(g.add(g.mul(ang, g.c(5.0)), seed), tau)
+    w2 = g.sin(g.add(g.mul(ang, g.c(9.0)), g.mul(seed, g.c(2.3))), tau)
+    w3 = g.sin(g.add(g.mul(ang, g.c(13.0)), g.mul(seed, g.c(4.1))), tau)
+    wob = g.mul(g.add(w1, g.add(g.mul(w2, g.c(0.6)), g.mul(w3, g.c(0.35)))), wobble)
     r = g.mul(r0, g.add(g.c(1.0), wob))
     core = g.pw(g.sat(g.mul(g.inv(r), soft)), power)
-    ring = g.mul(g.pw(g.sat(g.inv(r)), g.c(1.5)), halo)
-    a = g.mul(g.sat(g.mx(core, ring)), opacity)
-    mel.connect_material_property(col, "", P.MP_EMISSIVE_COLOR)
+    ringm = g.mul(g.pw(g.sat(g.inv(r)), g.c(1.5)), halo)
+    a = g.mul(g.sat(g.mx(core, ringm)), opacity)
+    # the dent: the surface tilts away from the middle inside the blot
+    dent = g.mul(g.mul(core, g.sat(g.inv(r))), nstr)
+    nxy = g.bin(unreal.MaterialExpressionAppendVector, g.mul(px, dent), g.mul(g.mul(py, dent), g.c(-1.0)), "A", "B")
+    nrm = g.bin(unreal.MaterialExpressionAppendVector, nxy, g.c(1.0), "A", "B")
+    mel.connect_material_property(col, "", P.MP_BASE_COLOR)
+    mel.connect_material_property(rough, "", P.MP_ROUGHNESS)
+    mel.connect_material_property(g.un(unreal.MaterialExpressionNormalize, nrm), "", P.MP_NORMAL)
     mel.connect_material_property(a, "", P.MP_OPACITY)
     mel.recompile_material(mat)
     assets.save_loaded_asset(mat)

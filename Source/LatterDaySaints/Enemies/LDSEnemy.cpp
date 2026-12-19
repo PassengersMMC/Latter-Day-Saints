@@ -14,6 +14,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "NavigationPath.h"
+#include "TimerManager.h"
+#include "World/LDSBreach.h"
 #include "NavigationSystem.h"
 #include "HAL/IConsoleManager.h"
 #include "Game/LDSPlayerState.h"
@@ -354,6 +356,141 @@ void ALDSEnemy::SteerAlong(const FVector& WantDir, float Now)
 	AddMovementInput(Dir, 1.f);
 }
 
+bool ALDSEnemy::UsesGate() const
+{
+	return EnemyType != ELDSEnemyType::Wisp && EnemyType != ELDSEnemyType::Bee && EnemyType != ELDSEnemyType::Rig;
+}
+
+namespace
+{
+	// The fort's rectangle: the bounds of its breaches, which sit on the perimeter (main.js: three to a side).
+	bool FortRect(const UWorld* World, FBox2D& Out)
+	{
+		TArray<ALDSBreach*> All;
+		ALDSBreach::GetAllBreaches(World, All);
+		if (All.Num() == 0)
+		{
+			return false;
+		}
+		Out = FBox2D(ForceInit);
+		for (const ALDSBreach* B : All)
+		{
+			Out += FVector2D(B->GetActorLocation());
+		}
+		return true;
+	}
+}
+
+bool ALDSEnemy::TickGate(APawn* Target, float Now)
+{
+	if (!UsesGate())
+	{
+		return false;
+	}
+	// Re-decide twice a second while not committed: outside the wire with the prey inside means "go through a gate"
+	// (also after the prey hops back in); prey outside too, or this one already inside, means chase normally.
+	if (Gate == EGate::Unchecked || (Gate == EGate::Done && Now >= NextGateCheck))
+	{
+		NextGateCheck = Now + 0.5f;
+		FBox2D Fort;
+		if (FortRect(GetWorld(), Fort))
+		{
+			Gate = EGate::Done;
+			if (!Fort.IsInside(FVector2D(GetActorLocation())) && Fort.IsInside(FVector2D(Target->GetActorLocation())))
+			{
+				if (ALDSBreach* Nearest = ALDSBreach::FindNearestBreach(GetWorld(), GetActorLocation()))
+				{
+					GateBreach = Nearest;
+					Gate = EGate::ToOutside;
+					BestGoalDist = 1e9f;
+				}
+			}
+		}
+		else
+		{
+			Gate = EGate::Done;
+		}
+	}
+	else if (Gate != EGate::Done && Now >= NextGateCheck)
+	{
+		NextGateCheck = Now + 0.5f;
+		FBox2D Fort;
+		if (FortRect(GetWorld(), Fort) && !Fort.IsInside(FVector2D(Target->GetActorLocation())) && !Fort.IsInside(FVector2D(GetActorLocation())))
+		{
+			Gate = EGate::Done;   // the prey left the wire: no gate for it
+		}
+	}
+	if (Gate == EGate::Done)
+	{
+		return false;
+	}
+	ALDSBreach* B = GateBreach.Get();
+	if (!B)
+	{
+		Gate = EGate::Done;
+		return false;
+	}
+	const FVector Here = GetActorLocation();
+	const bool bOutsideSide = FVector::DotProduct(Here - B->GetActorLocation(), B->GetOutward()) > 0.f;
+	if (Gate == EGate::ToOutside)
+	{
+		const FVector Goal = B->GetOutsidePoint();
+		CurrentGoalDist = FVector::Dist2D(Here, Goal);
+		if (CurrentGoalDist < 110.f)
+		{
+			Gate = EGate::Tearing;
+			NextTearAt = Now + 0.3f;
+			BestGoalDist = 1e9f;
+		}
+		else
+		{
+			SteerAlong(Goal - Here, Now);
+			return true;
+		}
+	}
+	if (Gate == EGate::Tearing)
+	{
+		SetActorRotation(FRotator(0.f, (-B->GetOutward()).Rotation().Yaw, 0.f));
+		bTriedMove = false;   // standing to tear is not being stuck
+		NoProgressTime = 0.f;
+		if (B->IsOpen())
+		{
+			Gate = EGate::ToInside;
+			BestGoalDist = 1e9f;
+		}
+		else
+		{
+			if (Now >= NextTearAt && !IsBusy(Now))
+			{
+				B->TearPlank();
+				NextTearAt = Now + 1.25f + FMath::FRand() * 0.5f;
+				PlaySfx(ELDSEnemyEvent::Attack);
+				PlayOnce(PickAttackAnim(), AttackPlayRate);
+			}
+			return true;
+		}
+	}
+	if (Gate == EGate::ToInside)
+	{
+		if (!B->IsOpen() && bOutsideSide)
+		{
+			Gate = EGate::Tearing;   // someone nailed it up again
+			return true;
+		}
+		const FVector Goal = B->GetInsidePoint();
+		CurrentGoalDist = FVector::Dist2D(Here, Goal);
+		if (CurrentGoalDist < 110.f || FVector::DotProduct(Here - B->GetActorLocation(), B->GetOutward()) < -150.f)
+		{
+			Gate = EGate::Done;
+			BestGoalDist = 1e9f;
+			return false;
+		}
+		SteerAlong(Goal - Here, Now);
+		return true;
+	}
+	return false;
+}
+
 void ALDSEnemy::Think(APawn* Target, float Dist, float Now, float DeltaSeconds)
 {
 	const bool bBusy = IsBusy(Now);
@@ -487,9 +624,38 @@ void ALDSEnemy::Tick(float DeltaSeconds)
 		bTriedMove = false;
 		StuckFrom = GetActorLocation();
 	}
+	CurrentGoalDist = Dist;
 	if (HasAuthority() && !bRising)
 	{
-		Think(Target, Dist, Now, DeltaSeconds);
+		if (!TickGate(Target, Now))
+		{
+			Think(Target, Dist, Now, DeltaSeconds);
+		}
+		// No progress toward the goal for 8 s (pinned against a wall or the wire where it is still "moving").
+		if (bTriedMove)
+		{
+			if (CurrentGoalDist < BestGoalDist - 80.f)
+			{
+				BestGoalDist = CurrentGoalDist;
+				NoProgressTime = 0.f;
+				bLoggedNoProgress = false;
+			}
+			else
+			{
+				NoProgressTime += DeltaSeconds;
+				if (NoProgressTime >= 8.f)
+				{
+					SidestepUntil = Now + 2.f;
+					SidestepSign = FMath::RandBool() ? 1.f : -1.f;
+					NoProgressTime = 4.f;   // try again soon if the sidestep didn't help
+					if (!bLoggedNoProgress)
+					{
+						bLoggedNoProgress = true;
+						UE_LOG(LogTemp, Warning, TEXT("[enemy] %s no progress for 8 s at %s (goal %.0f cm, gate %d)"), *GetName(), *GetActorLocation().ToString(), CurrentGoalDist, (int32)Gate);
+					}
+				}
+			}
+		}
 	}
 
 	if (AnimState == EAnimState::Rise && !bBusy)
@@ -561,4 +727,62 @@ void ALDSEnemy::HandleDeath(AActor* Victim, AActor* Killer, float Damage)
 	SetLifeSpan(8.f);
 	OnEnemyDied.Broadcast(this);
 	OnEnemyKilled.Broadcast(this, Killer);
+}
+
+bool ULDSNavRebuild::ShouldCreateSubsystem(UObject* Outer) const
+{
+	const UWorld* World = Cast<UWorld>(Outer);
+	return World && World->IsGameWorld() && World->GetNetMode() != NM_Client;
+}
+
+void ULDSNavRebuild::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	LevelAddedHandle = FWorldDelegates::LevelAddedToWorld.AddUObject(this, &ULDSNavRebuild::OnLevelAdded);
+}
+
+void ULDSNavRebuild::Deinitialize()
+{
+	FWorldDelegates::LevelAddedToWorld.Remove(LevelAddedHandle);
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(Timer);
+	}
+	Super::Deinitialize();
+}
+
+void ULDSNavRebuild::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	bWatching = true;
+	Schedule(1.5f);
+}
+
+void ULDSNavRebuild::OnLevelAdded(ULevel* Level, UWorld* InWorld)
+{
+	if (bWatching && InWorld == GetWorld())
+	{
+		Schedule(1.5f);   // several levels arrive together: one rebuild after the last
+	}
+}
+
+void ULDSNavRebuild::Schedule(float Delay)
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimer(Timer, this, &ULDSNavRebuild::Rebuild, Delay, false);
+	}
+}
+
+void ULDSNavRebuild::Rebuild()
+{
+	UWorld* World = GetWorld();
+	UNavigationSystemV1* Nav = World ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(World) : nullptr;
+	if (!Nav)
+	{
+		return;
+	}
+	LastBuildStart = FPlatformTime::Seconds();
+	Nav->Build();
+	UE_LOG(LogTemp, Display, TEXT("[nav] rebuild requested at %.1f s (Build() returned in %.0f ms)"), World->GetTimeSeconds(), (FPlatformTime::Seconds() - LastBuildStart) * 1000.0);
 }

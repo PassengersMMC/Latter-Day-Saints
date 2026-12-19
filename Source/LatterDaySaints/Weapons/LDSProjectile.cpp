@@ -18,14 +18,15 @@
 #include "Weapons/LDSWeaponFX.h"
 #include "Weapons/LDSWeaponTypes.h"
 
-namespace
+namespace LDSProjPriv
 {
 	TAutoConsoleVariable<int32> CVarNadeImpact(TEXT("lds.nade.Impact"), 0,
 		TEXT("1: grenades explode on first touch like the browser game. 0: they bounce and go off 0.6 s after the first bounce."));
 	TAutoConsoleVariable<float> CVarSelfDamage(TEXT("lds.rocket.SelfDamage"), 0.5f, TEXT("Fraction of its own blast the shooter takes (the browser game: 0.5)."));
-	float Rf() { return FMath::FRand(); }
-	float Rnd(float K) { return FMath::FRandRange(-K, K); }
+	float PRf() { return FMath::FRand(); }
+	float PRnd(float K) { return FMath::FRandRange(-K, K); }
 }
+using namespace LDSProjPriv;
 
 ALDSProjectile::ALDSProjectile()
 {
@@ -213,6 +214,8 @@ void ALDSProjectile::BuildVisuals()
 		Glow->SetLightColor(FLinearColor(1.f, 0.55f, 0.2f));
 		Glow->SetAttenuationRadius(Kind == ELDSProjectileKind::Rocket ? 700.f : 500.f);
 		Glow->SetCastShadows(false);
+		Glow->SetVolumetricScatteringIntensity(0.f);
+		Glow->SetAffectTranslucentLighting(false);
 		Glow->SetupAttachment(RootComponent);
 		Glow->SetRelativeLocation(FVector(-30.f, 0, 0));
 		Glow->RegisterComponent();
@@ -245,7 +248,7 @@ void ALDSProjectile::Trail(float Dt)
 			Fx->Emit(F);
 			FLDSEmit S;
 			S.bAdd = false; S.Pos = P + Back * 45.f + Velocity * (-TrailAcc);
-			S.Vel = Back * 100.f + FVector(Rnd(30), Rnd(30), 25.f + Rnd(30)); S.Life = 1.1f; S.Size0 = 14.f; S.Size1 = 75.f;
+			S.Vel = Back * 100.f + FVector(PRnd(30), PRnd(30), 25.f + PRnd(30)); S.Life = 1.1f; S.Size0 = 14.f; S.Size1 = 75.f;
 			S.Color0 = FLinearColor(0.55f, 0.52f, 0.48f); S.Color1 = FLinearColor(0.16f, 0.15f, 0.14f); S.Alpha = 0.5f; S.Gravity = -30.f; S.Hardness = 0.9f;
 			Fx->Emit(S);
 		}
@@ -257,7 +260,7 @@ void ALDSProjectile::Trail(float Dt)
 		{
 			TrailAcc = 0.f;
 			FLDSEmit S;
-			S.bAdd = false; S.Pos = P; S.Vel = FVector(Rnd(10), Rnd(10), 15.f); S.Life = 0.6f; S.Size0 = 5.f; S.Size1 = 25.f;
+			S.bAdd = false; S.Pos = P; S.Vel = FVector(PRnd(10), PRnd(10), 15.f); S.Life = 0.6f; S.Size0 = 5.f; S.Size1 = 25.f;
 			S.Color0 = FLinearColor(0.5f, 0.48f, 0.44f); S.Color1 = FLinearColor(0.15f, 0.14f, 0.13f); S.Alpha = 0.3f; S.Gravity = -20.f;
 			Fx->Emit(S);
 		}
@@ -272,11 +275,11 @@ void ALDSProjectile::Trail(float Dt)
 		{
 			TrailAcc = 0.f;
 			FLDSEmit F;
-			F.Pos = P; F.Vel = FVector(Rnd(40), Rnd(40), Rnd(40)); F.Life = 0.35f; F.Size0 = 16.f; F.Size1 = 3.f;
+			F.Pos = P; F.Vel = FVector(PRnd(40), PRnd(40), PRnd(40)); F.Life = 0.35f; F.Size0 = 16.f; F.Size1 = 3.f;
 			F.Color0 = FLinearColor(3.f, 1.8f, 0.7f); F.Color1 = FLinearColor(1.2f, 0.2f, 0.02f); F.Hardness = 1.2f;
 			Fx->Emit(F);
 			FLDSEmit S;
-			S.bAdd = false; S.Pos = P; S.Vel = FVector(Rnd(20), Rnd(20), 20.f); S.Life = 1.4f; S.Size0 = 8.f; S.Size1 = 50.f;
+			S.bAdd = false; S.Pos = P; S.Vel = FVector(PRnd(20), PRnd(20), 20.f); S.Life = 1.4f; S.Size0 = 8.f; S.Size1 = 50.f;
 			S.Color0 = FLinearColor(0.7f, 0.68f, 0.64f); S.Color1 = FLinearColor(0.3f, 0.29f, 0.28f); S.Alpha = 0.3f; S.Gravity = -30.f;
 			Fx->Emit(S);
 		}

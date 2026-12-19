@@ -35,6 +35,7 @@ namespace LDSFXShape
 	constexpr float Line = 1.f;
 	constexpr float Star = 2.f;
 	constexpr float Ring = 3.f;
+	constexpr float Lick = 4.f;   // a lumpy tongue of flame; add a 0..1 fraction for a different seed (see LickShape())
 }
 
 /** One sprite particle. Units are centimetres and seconds. Gravity is cm/s^2 and positive falls; the browser's m/s^2 x 100. */
@@ -54,6 +55,7 @@ struct FLDSEmit
 	float Hardness = 1.5f;   // falloff exponent of the sprite
 	float Shape = LDSFXShape::Dot;
 	float Spin = 0.f;        // rad/s
+	float Turb = 0.f;        // random swirl acceleration, cm/s^2 (flames and smoke)
 	float Length = 0.f;      // >0: a streak this long along the velocity
 	FVector Normal = FVector::ZeroVector;   // non-zero: lie flat on this normal instead of facing the camera
 	bool bAdd = true;
@@ -122,6 +124,7 @@ private:
 	FLDSFlashStyle Style;
 	float Scale = 1.f;
 	float Age = 0.f;
+	float LightDuration = 0.055f;
 	float Roll = 0.f;
 	float PlumeRoll = 0.f;
 	bool bActive = false;
@@ -194,6 +197,7 @@ private:
 		float Age = 0.f;
 		bool bAlive = false;
 		float Roll = 0.f;
+		float Phase = 0.f;
 	};
 	struct FLayer
 	{

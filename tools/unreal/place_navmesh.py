@@ -10,7 +10,8 @@ MAP = "/Game/Maps/L_Valley"
 # label: (centre X, Y, Z cm, half extents X, Y, Z cm). The woods field (the browser's x +-33, z +-41 m round (4, 2) m,
 # with room to rise outside it) and the town (164 x 148 m round X = +420 m).
 VOLUMES = {
-    "Nav_Woods": (400.0, 200.0, -1000.0, 3600.0, 4400.0, 3000.0),
+    # Covers the whole fort (wire at X +-5000, Y +-5600 round the origin, hills up to Z +4400) and 8 m beyond, where the dead rise.
+    "Nav_Woods": (0.0, 0.0, 1000.0, 6000.0, 6800.0, 5200.0),
     "Nav_Town": (42000.0, 0.0, -2800.0, 6800.0, 6400.0, 2500.0),
 }
 

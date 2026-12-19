@@ -7,6 +7,7 @@ Each sub-level is built by its own script and holds world-space actors:
   L_Valley_Town   Chapmanville, 420 m down the valley         tools/unreal/build_town_level.py
   L_Valley_Cover  grass, ferns, weeds, bushes, rocks, river   tools/unreal/build_cover_level.py
   L_Valley_Gameplay  doors, wall guns, drink machines, the serpent's egg, the muster bell   tools/unreal/build_gameplay_level.py
+  L_Valley_Campaign  the Bentley Branch survey: dig spots, tape, the false wall   tools/unreal/build_campaign_level.py
   L_Valley_Hills  wooded hillsides: trees (far proxies beyond 120 m) and boulders   tools/unreal/build_hills_level.py
 create_valley_map.py calls attach() too, so rebuilding the landscape keeps them. Safe to re-run.
 """
@@ -15,7 +16,7 @@ import unreal
 MAP = "/Game/Maps/L_Valley"
 SUBLEVELS = ["/Game/Maps/Valley/L_Valley_Woods", "/Game/Maps/Valley/L_Valley_Town", "/Game/Maps/Valley/L_Valley_Cover",
              "/Game/Maps/Valley/L_Valley_Hills", "/Game/Maps/Valley/L_Valley_Gameplay",
-             "/Game/Maps/Valley/L_Valley_Fort"]
+             "/Game/Maps/Valley/L_Valley_Fort", "/Game/Maps/Valley/L_Valley_Campaign"]
 
 
 def attach(world):

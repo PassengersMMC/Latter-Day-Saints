@@ -14,12 +14,12 @@
 
 namespace
 {
-	const TCHAR* Cube = TEXT("/Engine/BasicShapes/Cube.Cube");
-	const TCHAR* Cylinder = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
-	const TCHAR* Cone = TEXT("/Engine/BasicShapes/Cone.Cone");
-	const FLinearColor Stone(0.20f, 0.185f, 0.16f);
-	const FLinearColor Soot(0.012f, 0.011f, 0.010f);
-	const FLinearColor Steel(0.09f, 0.09f, 0.10f);
+	const TCHAR* ForgeShapeCube = TEXT("/Engine/BasicShapes/Cube.Cube");
+	const TCHAR* ForgeShapeCylinder = TEXT("/Engine/BasicShapes/Cylinder.Cylinder");
+	const TCHAR* ForgeShapeCone = TEXT("/Engine/BasicShapes/Cone.Cone");
+	const FLinearColor ForgeStone(0.20f, 0.185f, 0.16f);
+	const FLinearColor ForgeSoot(0.012f, 0.011f, 0.010f);
+	const FLinearColor ForgeSteel(0.09f, 0.09f, 0.10f);
 }
 
 UStaticMeshComponent* ALDSForge::Block(const TCHAR* Name, const TCHAR* Shape, const FVector& Loc, const FVector& Scale, const FLinearColor& Colour, float Rough, const FRotator& Rot)
@@ -38,31 +38,31 @@ ALDSForge::ALDSForge()
 	InteractOffset = FVector(60.f, 0.f, 90.f);
 	InteractRadius = 230.f;
 	// The browser's metres (x right, y up, z front) become UE cm (Y right, Z up, X front); basic shapes are 100 cm across.
-	Block(TEXT("Foot"), Cube, FVector(0, 0, 10), FVector(1.0f, 1.4f, 0.2f), Stone, 0.9f);
-	Block(TEXT("PierL"), Cube, FVector(0, -50, 50), FVector(0.86f, 0.30f, 0.62f), Stone, 0.9f);
-	Block(TEXT("PierR"), Cube, FVector(0, 50, 50), FVector(0.86f, 0.30f, 0.62f), Stone, 0.9f);
-	Block(TEXT("Back"), Cube, FVector(-23, 0, 50), FVector(0.40f, 0.72f, 0.62f), Stone, 0.9f);
-	Block(TEXT("Mantel"), Cube, FVector(0, 0, 88), FVector(0.94f, 1.36f, 0.16f), Stone, 0.9f);
-	Block(TEXT("Soot"), Cube, FVector(-2, 0, 46), FVector(0.04f, 0.70f, 0.50f), Soot, 1.f);
-	Block(TEXT("Hearth"), Cube, FVector(20, 0, 21.5f), FVector(0.44f, 0.70f, 0.04f), Soot, 1.f);
-	Block(TEXT("Hood"), Cube, FVector(-2, 0, 120), FVector(0.6f, 0.9f, 0.5f), Steel, 0.45f);
-	Block(TEXT("Flue"), Cylinder, FVector(-2, 0, 170), FVector(0.28f, 0.28f, 0.5f), Steel, 0.45f);
+	Block(TEXT("Foot"), ForgeShapeCube, FVector(0, 0, 10), FVector(1.0f, 1.4f, 0.2f), ForgeStone, 0.9f);
+	Block(TEXT("PierL"), ForgeShapeCube, FVector(0, -50, 50), FVector(0.86f, 0.30f, 0.62f), ForgeStone, 0.9f);
+	Block(TEXT("PierR"), ForgeShapeCube, FVector(0, 50, 50), FVector(0.86f, 0.30f, 0.62f), ForgeStone, 0.9f);
+	Block(TEXT("Back"), ForgeShapeCube, FVector(-23, 0, 50), FVector(0.40f, 0.72f, 0.62f), ForgeStone, 0.9f);
+	Block(TEXT("Mantel"), ForgeShapeCube, FVector(0, 0, 88), FVector(0.94f, 1.36f, 0.16f), ForgeStone, 0.9f);
+	Block(TEXT("Soot"), ForgeShapeCube, FVector(-2, 0, 46), FVector(0.04f, 0.70f, 0.50f), ForgeSoot, 1.f);
+	Block(TEXT("Hearth"), ForgeShapeCube, FVector(20, 0, 21.5f), FVector(0.44f, 0.70f, 0.04f), ForgeSoot, 1.f);
+	Block(TEXT("Hood"), ForgeShapeCube, FVector(-2, 0, 120), FVector(0.6f, 0.9f, 0.5f), ForgeSteel, 0.45f);
+	Block(TEXT("Flue"), ForgeShapeCylinder, FVector(-2, 0, 170), FVector(0.28f, 0.28f, 0.5f), ForgeSteel, 0.45f);
 	// anvil with horn
-	Block(TEXT("AnvilFoot"), Cube, FVector(10, 98, 6), FVector(0.26f, 0.30f, 0.12f), Steel, 0.5f);
-	Block(TEXT("AnvilWaist"), Cube, FVector(10, 98, 25), FVector(0.14f, 0.16f, 0.26f), Steel, 0.5f);
-	Block(TEXT("AnvilFace"), Cube, FVector(10, 98, 43), FVector(0.18f, 0.44f, 0.10f), FLinearColor(0.35f, 0.35f, 0.37f), 0.25f);
-	Block(TEXT("AnvilHorn"), Cone, FVector(10, 130, 43), FVector(0.14f, 0.14f, 0.24f), FLinearColor(0.35f, 0.35f, 0.37f), 0.25f, FRotator(0.f, 0.f, -90.f));
+	Block(TEXT("AnvilFoot"), ForgeShapeCube, FVector(10, 98, 6), FVector(0.26f, 0.30f, 0.12f), ForgeSteel, 0.5f);
+	Block(TEXT("AnvilWaist"), ForgeShapeCube, FVector(10, 98, 25), FVector(0.14f, 0.16f, 0.26f), ForgeSteel, 0.5f);
+	Block(TEXT("AnvilFace"), ForgeShapeCube, FVector(10, 98, 43), FVector(0.18f, 0.44f, 0.10f), FLinearColor(0.35f, 0.35f, 0.37f), 0.25f);
+	Block(TEXT("AnvilHorn"), ForgeShapeCone, FVector(10, 130, 43), FVector(0.14f, 0.14f, 0.24f), FLinearColor(0.35f, 0.35f, 0.37f), 0.25f, FRotator(0.f, 0.f, -90.f));
 	// coals
 	for (int32 i = 0; i < 14; ++i)
 	{
-		UStaticMeshComponent* C = AddMesh(*FString::Printf(TEXT("Coal%d"), i), Cube, FVector(24 + (i % 2) * 10, -26 + (i % 7) * 8.5f + (i > 6 ? 4 : 0), 25 + (i > 6 ? 7 : 0)),
+		UStaticMeshComponent* C = AddMesh(*FString::Printf(TEXT("Coal%d"), i), ForgeShapeCube, FVector(24 + (i % 2) * 10, -26 + (i % 7) * 8.5f + (i > 6 ? 4 : 0), 25 + (i > 6 ? 7 : 0)),
 			FRotator(i * 20.f, i * 33.f, 0.f), FVector(0.09f + (i % 3) * 0.03f));
 		C->SetCollisionProfileName(TEXT("NoCollision"));
 		Coals.Add(C);
 	}
-	Ashlar = AddMesh(TEXT("Ashlar"), Cube, FVector(30, 0, 150), FRotator::ZeroRotator, FVector(0.34f));
+	Ashlar = AddMesh(TEXT("Ashlar"), ForgeShapeCube, FVector(30, 0, 150), FRotator::ZeroRotator, FVector(0.34f));
 	Ashlar->SetCollisionProfileName(TEXT("NoCollision"));
-	Shaft = AddMesh(TEXT("Shaft"), Cylinder, FVector(30, 0, 1500), FRotator::ZeroRotator, FVector(0.6f, 0.6f, 30.f));
+	Shaft = AddMesh(TEXT("Shaft"), ForgeShapeCylinder, FVector(30, 0, 1500), FRotator::ZeroRotator, FVector(0.6f, 0.6f, 30.f));
 	Shaft->SetCollisionProfileName(TEXT("NoCollision"));
 	Shaft->SetCastShadow(false);
 	Fire = AddLight(TEXT("Fire"), FVector(40, 0, 140), FLinearColor(1.f, 0.60f, 0.24f), 8.f, 600.f);
@@ -82,7 +82,7 @@ void ALDSForge::BeginPlay()
 	{
 		Ashlar->SetMaterial(0, M);
 	}
-	if (UMaterialInstanceDynamic* M = ULDSForgeLibrary::MakeGlow(this, FLinearColor(1.f, 0.69f, 0.38f), 1.f, 0.10f))
+	if (UMaterialInstanceDynamic* M = ULDSForgeLibrary::MakeGlow(this, FLinearColor(1.f, 0.69f, 0.38f), 3.f, 0.07f))
 	{
 		Shaft->SetMaterial(0, M);
 	}

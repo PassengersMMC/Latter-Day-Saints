@@ -22,6 +22,7 @@ MAP = os.environ.get("LDS_PT_MAP", "/Game/Maps/L_Valley")
 WEAPONS = [w for w in os.environ.get("LDS_PT_WEAPONS",
            "carbine,pistol,smg,pump,lmg,lever,revolver,rail,crossbow,sawn,flame,rocket,nade,minigun,plasma,sword").split(",") if w]
 STUCK_SECONDS, STUCK_MOVE_CM, STUCK_MIN_DIST = 10.0, 60.0, 1500.0
+PROGRESS_SECONDS, PROGRESS_CM = 8.0, 100.0   # no closing of the distance to the player by PROGRESS_CM in this long = pinned
 FALL_Z, BOUNDS = -9000.0, (-25000.0, 75000.0, -15000.0, 15000.0)   # xmin, xmax, ymin, ymax
 HOPS = [("woods", (260, -1350, 3000)), ("meadow", (8000, 1500, 3000)), ("town", (37800, 1200, -2830)),
         ("east", (30000, -2000, 3000)), ("woods2", (-2000, 3000, 3000))]
@@ -262,8 +263,15 @@ def tick2(dt):
         ep = e.get_actor_location()
         rec = S["enemies"].get(key)
         if rec is None:
-            S["enemies"][key] = {"spawn": v3(ep), "ref": ep, "ref_t": t}
+            S["enemies"][key] = {"spawn": v3(ep), "ref": ep, "ref_t": t, "best": (ep - p).length(), "best_t": t, "pos8": ep}
             continue
+        dnow = (ep - p).length()
+        if dnow < rec["best"] - PROGRESS_CM:
+            rec["best"], rec["best_t"], rec["pos8"] = dnow, t, ep
+        elif t - rec["best_t"] > PROGRESS_SECONDS and dnow > STUCK_MIN_DIST and (ep - rec["pos8"]).length() < 1200.0 and key not in S["stuck"]:
+            S["stuck"][key] = {"name": key, "spawn": rec["spawn"], "stuck_at": v3(ep), "t": round(t, 1), "dist_to_player_cm": round(dnow),
+                               "class": e.get_class().get_name(), "why": "no progress toward the player for 8 s"}
+            ev("stuck_enemy", name=key, spawn=rec["spawn"], at=v3(ep))
         if (ep - rec["ref"]).length() > STUCK_MOVE_CM:
             rec["ref"], rec["ref_t"] = ep, t
         elif t - rec["ref_t"] > STUCK_SECONDS and (ep - p).length() > STUCK_MIN_DIST and key not in S["stuck"]:

@@ -8,53 +8,53 @@
 
 #define LOCTEXT_NAMESPACE "LDSMenu"
 
-static TAutoConsoleVariable<float> CVarFov(TEXT("lds.Fov"), 90.f, TEXT("Player field of view in degrees (70..110)."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarSens(TEXT("lds.input.Sensitivity"), 1.f, TEXT("Mouse and stick look sensitivity multiplier (0.2..3)."), ECVF_Default);
-static TAutoConsoleVariable<int32> CVarInvert(TEXT("lds.input.InvertY"), 0, TEXT("1 inverts vertical look."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarMaster(TEXT("lds.audio.Master"), 1.f, TEXT("Master volume."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarSfx(TEXT("lds.audio.SFX"), 1.f, TEXT("Effects volume."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarMusic(TEXT("lds.audio.Music"), 1.f, TEXT("Music volume."), ECVF_Default);
-
 namespace
 {
-	const TCHAR* Section = TEXT("LDSMenu");
-	bool bLoaded = false;
+static TAutoConsoleVariable<float> LDSMenuCVarFov(TEXT("lds.Fov"), 90.f, TEXT("Player field of view in degrees (70..110)."), ECVF_Default);
+static TAutoConsoleVariable<float> LDSMenuCVarSens(TEXT("lds.input.Sensitivity"), 1.f, TEXT("Mouse and stick look sensitivity multiplier (0.2..3)."), ECVF_Default);
+static TAutoConsoleVariable<int32> LDSMenuCVarInvert(TEXT("lds.input.InvertY"), 0, TEXT("1 inverts vertical look."), ECVF_Default);
+static TAutoConsoleVariable<float> LDSMenuCVarMaster(TEXT("lds.audio.Master"), 1.f, TEXT("Master volume."), ECVF_Default);
+static TAutoConsoleVariable<float> LDSMenuCVarSfx(TEXT("lds.audio.SFX"), 1.f, TEXT("Effects volume."), ECVF_Default);
+static TAutoConsoleVariable<float> LDSMenuCVarMusic(TEXT("lds.audio.Music"), 1.f, TEXT("Music volume."), ECVF_Default);
 
-	TAutoConsoleVariable<float>& BusVar(ELDSAudioBus Bus)
+	const TCHAR* LDSMenuSection = TEXT("LDSMenu");
+	bool bLDSMenuLoaded = false;
+
+	TAutoConsoleVariable<float>& LDSMenuBusVar(ELDSAudioBus Bus)
 	{
 		switch (Bus)
 		{
-		case ELDSAudioBus::SFX: return CVarSfx;
-		case ELDSAudioBus::Music: return CVarMusic;
-		default: return CVarMaster;
+		case ELDSAudioBus::SFX: return LDSMenuCVarSfx;
+		case ELDSAudioBus::Music: return LDSMenuCVarMusic;
+		default: return LDSMenuCVarMaster;
 		}
 	}
-	UGameUserSettings* GUS() { return GEngine ? GEngine->GetGameUserSettings() : nullptr; }
+	UGameUserSettings* LDSMenuGUS() { return GEngine ? GEngine->GetGameUserSettings() : nullptr; }
 }
 
 void FLDSMenuSettings::Load()
 {
-	if (bLoaded || !GConfig) return;
-	bLoaded = true;
+	if (bLDSMenuLoaded || !GConfig) return;
+	bLDSMenuLoaded = true;
 	float F = 0.f;
 	int32 I = 0;
-	if (GConfig->GetFloat(Section, TEXT("Fov"), F, GGameUserSettingsIni)) CVarFov->Set(FMath::Clamp(F, 70.f, 110.f), ECVF_SetByGameSetting);
-	if (GConfig->GetFloat(Section, TEXT("Sensitivity"), F, GGameUserSettingsIni)) CVarSens->Set(FMath::Clamp(F, 0.2f, 3.f), ECVF_SetByGameSetting);
-	if (GConfig->GetInt(Section, TEXT("InvertY"), I, GGameUserSettingsIni)) CVarInvert->Set(I ? 1 : 0, ECVF_SetByGameSetting);
-	if (GConfig->GetFloat(Section, TEXT("Master"), F, GGameUserSettingsIni)) CVarMaster->Set(FMath::Clamp(F, 0.f, 1.5f), ECVF_SetByGameSetting);
-	if (GConfig->GetFloat(Section, TEXT("SFX"), F, GGameUserSettingsIni)) CVarSfx->Set(FMath::Clamp(F, 0.f, 1.5f), ECVF_SetByGameSetting);
-	if (GConfig->GetFloat(Section, TEXT("Music"), F, GGameUserSettingsIni)) CVarMusic->Set(FMath::Clamp(F, 0.f, 1.5f), ECVF_SetByGameSetting);
+	if (GConfig->GetFloat(LDSMenuSection, TEXT("Fov"), F, GGameUserSettingsIni)) LDSMenuCVarFov->Set(FMath::Clamp(F, 70.f, 110.f), ECVF_SetByGameSetting);
+	if (GConfig->GetFloat(LDSMenuSection, TEXT("Sensitivity"), F, GGameUserSettingsIni)) LDSMenuCVarSens->Set(FMath::Clamp(F, 0.2f, 3.f), ECVF_SetByGameSetting);
+	if (GConfig->GetInt(LDSMenuSection, TEXT("InvertY"), I, GGameUserSettingsIni)) LDSMenuCVarInvert->Set(I ? 1 : 0, ECVF_SetByGameSetting);
+	if (GConfig->GetFloat(LDSMenuSection, TEXT("Master"), F, GGameUserSettingsIni)) LDSMenuCVarMaster->Set(FMath::Clamp(F, 0.f, 1.5f), ECVF_SetByGameSetting);
+	if (GConfig->GetFloat(LDSMenuSection, TEXT("SFX"), F, GGameUserSettingsIni)) LDSMenuCVarSfx->Set(FMath::Clamp(F, 0.f, 1.5f), ECVF_SetByGameSetting);
+	if (GConfig->GetFloat(LDSMenuSection, TEXT("Music"), F, GGameUserSettingsIni)) LDSMenuCVarMusic->Set(FMath::Clamp(F, 0.f, 1.5f), ECVF_SetByGameSetting);
 }
 
 void FLDSMenuSettings::Save()
 {
 	if (!GConfig) return;
-	GConfig->SetFloat(Section, TEXT("Fov"), GetFov(), GGameUserSettingsIni);
-	GConfig->SetFloat(Section, TEXT("Sensitivity"), GetSensitivity(), GGameUserSettingsIni);
-	GConfig->SetInt(Section, TEXT("InvertY"), GetInvertY() ? 1 : 0, GGameUserSettingsIni);
-	GConfig->SetFloat(Section, TEXT("Master"), GetVolume(ELDSAudioBus::Master), GGameUserSettingsIni);
-	GConfig->SetFloat(Section, TEXT("SFX"), GetVolume(ELDSAudioBus::SFX), GGameUserSettingsIni);
-	GConfig->SetFloat(Section, TEXT("Music"), GetVolume(ELDSAudioBus::Music), GGameUserSettingsIni);
+	GConfig->SetFloat(LDSMenuSection, TEXT("Fov"), GetFov(), GGameUserSettingsIni);
+	GConfig->SetFloat(LDSMenuSection, TEXT("Sensitivity"), GetSensitivity(), GGameUserSettingsIni);
+	GConfig->SetInt(LDSMenuSection, TEXT("InvertY"), GetInvertY() ? 1 : 0, GGameUserSettingsIni);
+	GConfig->SetFloat(LDSMenuSection, TEXT("Master"), GetVolume(ELDSAudioBus::Master), GGameUserSettingsIni);
+	GConfig->SetFloat(LDSMenuSection, TEXT("SFX"), GetVolume(ELDSAudioBus::SFX), GGameUserSettingsIni);
+	GConfig->SetFloat(LDSMenuSection, TEXT("Music"), GetVolume(ELDSAudioBus::Music), GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
 
@@ -65,17 +65,17 @@ void FLDSMenuSettings::ApplyAudio(const UObject* World)
 	ULDSSound::SetBusVolume(World, ELDSAudioBus::Music, GetVolume(ELDSAudioBus::Music), 0.f);
 }
 
-float FLDSMenuSettings::GetFov() { return CVarFov.GetValueOnGameThread(); }
-float FLDSMenuSettings::GetSensitivity() { return CVarSens.GetValueOnGameThread(); }
-bool FLDSMenuSettings::GetInvertY() { return CVarInvert.GetValueOnGameThread() != 0; }
-float FLDSMenuSettings::GetVolume(ELDSAudioBus Bus) { return BusVar(Bus).GetValueOnGameThread(); }
+float FLDSMenuSettings::GetFov() { return LDSMenuCVarFov.GetValueOnGameThread(); }
+float FLDSMenuSettings::GetSensitivity() { return LDSMenuCVarSens.GetValueOnGameThread(); }
+bool FLDSMenuSettings::GetInvertY() { return LDSMenuCVarInvert.GetValueOnGameThread() != 0; }
+float FLDSMenuSettings::GetVolume(ELDSAudioBus Bus) { return LDSMenuBusVar(Bus).GetValueOnGameThread(); }
 
-void FLDSMenuSettings::SetFov(float D) { CVarFov->Set(FMath::Clamp(D, 70.f, 110.f), ECVF_SetByGameSetting); Save(); }
-void FLDSMenuSettings::SetSensitivity(float V) { CVarSens->Set(FMath::Clamp(V, 0.2f, 3.f), ECVF_SetByGameSetting); Save(); }
-void FLDSMenuSettings::SetInvertY(bool b) { CVarInvert->Set(b ? 1 : 0, ECVF_SetByGameSetting); Save(); }
+void FLDSMenuSettings::SetFov(float D) { LDSMenuCVarFov->Set(FMath::Clamp(D, 70.f, 110.f), ECVF_SetByGameSetting); Save(); }
+void FLDSMenuSettings::SetSensitivity(float V) { LDSMenuCVarSens->Set(FMath::Clamp(V, 0.2f, 3.f), ECVF_SetByGameSetting); Save(); }
+void FLDSMenuSettings::SetInvertY(bool b) { LDSMenuCVarInvert->Set(b ? 1 : 0, ECVF_SetByGameSetting); Save(); }
 void FLDSMenuSettings::SetVolume(const UObject* World, ELDSAudioBus Bus, float V)
 {
-	BusVar(Bus)->Set(FMath::Clamp(V, 0.f, 1.5f), ECVF_SetByGameSetting);
+	LDSMenuBusVar(Bus)->Set(FMath::Clamp(V, 0.f, 1.5f), ECVF_SetByGameSetting);
 	ULDSSound::SetBusVolume(World, Bus, GetVolume(Bus), 0.05f);
 	Save();
 }
@@ -88,13 +88,13 @@ const TArray<FText>& FLDSMenuSettings::PresetNames()
 
 int32 FLDSMenuSettings::GetPreset()
 {
-	UGameUserSettings* S = GUS();
+	UGameUserSettings* S = LDSMenuGUS();
 	return S ? S->GetOverallScalabilityLevel() : -1;
 }
 
 void FLDSMenuSettings::SetPreset(int32 Level)
 {
-	if (UGameUserSettings* S = GUS())
+	if (UGameUserSettings* S = LDSMenuGUS())
 	{
 		S->SetOverallScalabilityLevel(FMath::Clamp(Level, 0, 3));
 		ApplyGraphics();
@@ -115,7 +115,7 @@ const TArray<FIntPoint>& FLDSMenuSettings::Resolutions()
 				List.AddUnique(R);
 			}
 		}
-		if (UGameUserSettings* S = GUS())
+		if (UGameUserSettings* S = LDSMenuGUS())
 		{
 			List.AddUnique(S->GetScreenResolution());
 		}
@@ -126,7 +126,7 @@ const TArray<FIntPoint>& FLDSMenuSettings::Resolutions()
 
 int32 FLDSMenuSettings::GetResolutionIndex()
 {
-	UGameUserSettings* S = GUS();
+	UGameUserSettings* S = LDSMenuGUS();
 	const TArray<FIntPoint>& L = Resolutions();
 	const int32 Found = S ? L.IndexOfByKey(S->GetScreenResolution()) : INDEX_NONE;
 	return Found == INDEX_NONE ? FMath::Max(0, L.Num() - 1) : Found;
@@ -135,7 +135,7 @@ int32 FLDSMenuSettings::GetResolutionIndex()
 void FLDSMenuSettings::SetResolutionIndex(int32 Index)
 {
 	const TArray<FIntPoint>& L = Resolutions();
-	if (UGameUserSettings* S = GUS(); S && L.IsValidIndex(Index))
+	if (UGameUserSettings* S = LDSMenuGUS(); S && L.IsValidIndex(Index))
 	{
 		S->SetScreenResolution(L[Index]);
 		ApplyGraphics();
@@ -144,7 +144,7 @@ void FLDSMenuSettings::SetResolutionIndex(int32 Index)
 
 int32 FLDSMenuSettings::GetWindowMode()
 {
-	UGameUserSettings* S = GUS();
+	UGameUserSettings* S = LDSMenuGUS();
 	if (!S) return 1;
 	switch (S->GetFullscreenMode())
 	{
@@ -156,7 +156,7 @@ int32 FLDSMenuSettings::GetWindowMode()
 
 void FLDSMenuSettings::SetWindowMode(int32 Mode)
 {
-	if (UGameUserSettings* S = GUS())
+	if (UGameUserSettings* S = LDSMenuGUS())
 	{
 		S->SetFullscreenMode(Mode == 0 ? EWindowMode::Windowed : Mode == 2 ? EWindowMode::Fullscreen : EWindowMode::WindowedFullscreen);
 		ApplyGraphics();
@@ -165,7 +165,7 @@ void FLDSMenuSettings::SetWindowMode(int32 Mode)
 
 float FLDSMenuSettings::GetScreenPercent()
 {
-	UGameUserSettings* S = GUS();
+	UGameUserSettings* S = LDSMenuGUS();
 	if (!S) return 100.f;
 	float Norm, Val, Min, Max;
 	S->GetResolutionScaleInformationEx(Norm, Val, Min, Max);
@@ -174,7 +174,7 @@ float FLDSMenuSettings::GetScreenPercent()
 
 void FLDSMenuSettings::SetScreenPercent(float Percent)
 {
-	if (UGameUserSettings* S = GUS())
+	if (UGameUserSettings* S = LDSMenuGUS())
 	{
 		S->SetResolutionScaleValueEx(FMath::Clamp(Percent, 50.f, 100.f));
 		ApplyGraphics();
@@ -183,7 +183,7 @@ void FLDSMenuSettings::SetScreenPercent(float Percent)
 
 void FLDSMenuSettings::ApplyGraphics()
 {
-	UGameUserSettings* S = GUS();
+	UGameUserSettings* S = LDSMenuGUS();
 	if (!S) return;
 	if (GIsEditor)
 	{

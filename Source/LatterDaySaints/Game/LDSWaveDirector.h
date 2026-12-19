@@ -81,7 +81,8 @@ protected:
 private:
 	bool TrySpawn();
 	/** A point on the floor where the next enemy may rise, or false. Town zones if the first player is in Chapmanville. */
-	bool FindSpawnPoint(FVector& Out) const;
+	/** bOutsideWire: ground enemies rise outside the fort's wire by a breach (they tear their way in); flyers and the Rig use the ring inside. */
+	bool FindSpawnPoint(FVector& Out, bool bOutsideWire = true) const;
 	bool IsReachable(const FVector& From, const FVector& To) const;
 	void CullStuck(float Now);
 	bool FindTownSpot(const TArray<FVector>& Players, FVector& Out) const;

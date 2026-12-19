@@ -26,7 +26,7 @@ def fresh(name, cls, factory):
 # ---------------------------------------------------------------- MPC
 mpc = fresh("MPC_Atmosphere", unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
 sc = []
-for n, v in (("Rain", 0.0), ("Wetness", 0.0), ("Storm", 0.0), ("Gust", 0.5), ("RainBright", 1.0), ("Night", 0.0)):
+for n, v in (("Rain", 0.0), ("Wetness", 0.0), ("Storm", 0.0), ("Gust", 0.5), ("RainBright", 1.0), ("Night", 0.0), ("Mist", 0.0)):
     p = unreal.CollectionScalarParameter()
     p.set_editor_property("parameter_name", n)
     p.set_editor_property("default_value", v)
@@ -121,8 +121,8 @@ float3 toCam = Cam - pos;
 float3 up = normalize(-vel);
 float3 right = cross(up, normalize(toCam) + float3(0.0001, 0.0002, 0));
 right = normalize(right);
-float len = 55 + 40 * frac(Seed.w * 17.3);
-float wid = 1.6;
+float len = (32 + 38 * frac(Seed.w * 17.3)) * lerp(0.35, 1, saturate(length(rel) / 800));
+float wid = 1.3;
 pos += right * (UV.x - 0.5) * wid + up * (UV.y - 0.5) * len;
 float3 outp = lerp(Cam, pos, vis);
 return outp - WP;
@@ -195,3 +195,4 @@ mel.connect_material_property(s, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 mel.recompile_material(m)
 assets.save_loaded_asset(m)
 unreal.log("[atmos] M_Stars ok")
+

@@ -4,11 +4,13 @@
 #include "AbilitySystemInterface.h"
 #include "GameFramework/Character.h"
 #include "GameplayTagContainer.h"
+#include "Subsystems/WorldSubsystem.h"
 #include "Enemies/LDSEnemyTypes.h"
 #include "Audio/LDSSound.h"
 #include "LDSEnemy.generated.h"
 
 class UAbilitySystemComponent;
+class ALDSBreach;
 class UAnimSequenceBase;
 class ULDSAttributeSet;
 class USkeletalMeshComponent;
@@ -180,4 +182,56 @@ private:
 	FVector PathDirection(const FVector& Goal, float Now);
 	bool bTriedMove = false;
 	bool bAlerted = false;
+
+	// The fort's gate (main.js gateStep ~6406): a ground, melee enemy that starts outside the wire makes for the nearest
+	// breach, walks to its outside point, tears a plank every 1.25-1.75 s until it is open, then walks to the inside point
+	// and chases normally. Flyers, the wisp and the Rig skip it; so does an enemy that starts inside, or whose prey is outside.
+	enum class EGate : uint8 { Unchecked, ToOutside, Tearing, ToInside, Done };
+	EGate Gate = EGate::Unchecked;
+	TWeakObjectPtr<ALDSBreach> GateBreach;
+	float NextTearAt = 0.f;
+	float NextGateCheck = 0.f;
+	float GateSince = 0.f;
+	/** True while the gate logic owns movement this tick (Think is skipped). */
+	bool TickGate(APawn* Target, float Now);
+	bool UsesGate() const;
+
+	// No progress toward the goal (target, or gate point) for 8 s: sidestep and log once.
+	float BestGoalDist = 1e9f;
+	float NoProgressTime = 0.f;
+	bool bLoggedNoProgress = false;
+public:
+	/** Seconds without closing 80 cm on its goal while trying to move. */
+	float GetNoProgressTime() const { return NoProgressTime; }
+	bool IsGateBound() const { return Gate == EGate::ToOutside || Gate == EGate::Tearing || Gate == EGate::ToInside; }
+protected:
+	float CurrentGoalDist = 0.f;
+};
+
+/**
+ * The navmesh that RuntimeGeneration=Dynamic builds at world start has no ground in it: the landscape and the streamed
+ * sub-levels (woods, cover, town, fort) aren't registered with navigation yet, and nothing marks their tiles dirty when
+ * they arrive. (Found with pie_nav.py: project_point_to_navigation fails everywhere in the woods until `RebuildNavigation`,
+ * and succeeds everywhere after it.) So rebuild once after play begins and again, debounced, whenever a level is added.
+ */
+UCLASS()
+class LATTERDAYSAINTS_API ULDSNavRebuild : public UWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
+
+private:
+	void OnLevelAdded(ULevel* Level, UWorld* InWorld);
+	void Schedule(float Delay);
+	void Rebuild();
+
+	FTimerHandle Timer;
+	FDelegateHandle LevelAddedHandle;
+	double LastBuildStart = 0.0;
+	bool bWatching = false;
 };

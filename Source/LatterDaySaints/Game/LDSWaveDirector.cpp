@@ -9,6 +9,7 @@
 #include "EngineUtils.h"
 #include "Fonts/SlateFontInfo.h"
 #include "Game/LDSPlayerState.h"
+#include "World/LDSBreach.h"
 #include "World/LDSShopComponent.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
@@ -660,7 +661,7 @@ bool ALDSWaveDirector::FindTownSpot(const TArray<FVector>& Players, FVector& Out
 	return false;
 }
 
-bool ALDSWaveDirector::FindSpawnPoint(FVector& Out) const
+bool ALDSWaveDirector::FindSpawnPoint(FVector& Out, bool bOutsideWire) const
 {
 	TArray<FVector> Players;
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
@@ -685,12 +686,34 @@ bool ALDSWaveDirector::FindSpawnPoint(FVector& Out) const
 	const bool bInWoods = FVector::Dist2D(Players[0], WoodsCentre) < WoodsRadius;
 	const FVector Centre = bInWoods ? WoodsCentre : Players[0];
 
+	// With the fort up, the dead come up OUTSIDE the wire, 4-10 m out and up to 4.5 m along, near one of the four breaches
+	// nearest the player (main.js mobSpawn ~7484). ALDSEnemy then walks them through the gate.
+	TArray<ALDSBreach*> Breaches;
+	if (bInWoods && bOutsideWire)
+	{
+		ALDSBreach::GetAllBreaches(GetWorld(), Breaches);
+		Breaches.Sort([&](const ALDSBreach& A, const ALDSBreach& B)
+		{
+			return FVector::DistSquared2D(A.GetActorLocation(), Players[0]) < FVector::DistSquared2D(B.GetActorLocation(), Players[0]);
+		});
+		if (Breaches.Num() > 4)
+		{
+			Breaches.SetNum(4);
+		}
+	}
 	for (int32 Try = 0; Try < 12; ++Try)
 	{
 		const float A = FMath::FRand() * UE_TWO_PI;
 		const float R = 2000.f + FMath::FRand() * 1000.f;
 		FVector P = Centre + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, 0.f);
-		if (bInWoods)
+		const bool bAtBreach = Breaches.Num() > 0;
+		if (bAtBreach)
+		{
+			const ALDSBreach* B = Breaches[FMath::RandRange(0, Breaches.Num() - 1)];
+			const FVector Out = B->GetOutward();
+			P = B->GetActorLocation() + Out * FMath::FRandRange(400.f, 1000.f) + FVector(-Out.Y, Out.X, 0.f) * FMath::FRandRange(-450.f, 450.f);
+		}
+		else if (bInWoods)
 		{
 			P.X = FMath::Clamp(P.X, WoodsCentre.X - WoodsHalfExtent.X, WoodsCentre.X + WoodsHalfExtent.X);
 			P.Y = FMath::Clamp(P.Y, WoodsCentre.Y - WoodsHalfExtent.Y, WoodsCentre.Y + WoodsHalfExtent.Y);
@@ -709,7 +732,7 @@ bool ALDSWaveDirector::FindSpawnPoint(FVector& Out) const
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(LDSWaveSpawn), false);
 		const FVector From(P.X, P.Y, Players[0].Z + 6000.f), To(P.X, P.Y, Players[0].Z - 8000.f);
 		if (!GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_WorldStatic, Params) || Hit.ImpactNormal.Z < 0.7f
-			|| !IsReachable(Hit.ImpactPoint, NearestPlayerTo(Players, Hit.ImpactPoint)))
+			|| (!bAtBreach && !IsReachable(Hit.ImpactPoint, NearestPlayerTo(Players, Hit.ImpactPoint))))
 		{
 			continue;
 		}
@@ -741,7 +764,7 @@ bool ALDSWaveDirector::TrySpawn()
 			Where = Hit.ImpactPoint;
 		}
 	}
-	else if (!FindSpawnPoint(Where))
+	else if (!FindSpawnPoint(Where, Type != ELDSEnemyType::Wisp && Type != ELDSEnemyType::Bee && Type != ELDSEnemyType::Rig))
 	{
 		return false;
 	}

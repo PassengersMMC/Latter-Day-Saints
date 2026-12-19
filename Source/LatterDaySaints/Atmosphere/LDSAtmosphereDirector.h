@@ -9,6 +9,7 @@ class ADirectionalLight;
 class ASkyLight;
 class AExponentialHeightFog;
 class AVolumetricCloud;
+class ASkyAtmosphere;
 class APostProcessVolume;
 class AWindDirectionalSource;
 class AAtmosphericFog;
@@ -50,10 +51,12 @@ struct FLDSAtmoState
 	float Saturation = 1.f, Contrast = 1.f, Gamma = 1.f, Bloom = 1.f, Vignette = 0.4f;
 	FLinearColor Gain = FLinearColor::White;
 	FLinearColor Tint = FLinearColor::White;          // scene colour tint
+	FLinearColor Lift = FLinearColor::Black;          // additive floor for the blacks (readable woods at night)
 	float ExposureMinEV = -0.5f, ExposureBias = 0.f;
 	// World
 	float Stars = 0.f;
 	float Rain = 0.f, Wind = 0.f, Storm = 0.f;       // Storm drives lightning and the wet-down
+	float MieMul = 1.f, RayleighMul = 1.f;          // sky atmosphere scattering: a big Mie scale whitens the sky into overcast
 	float CloudDark = 0.f;                            // 0..1: the cloud material's StormClouds switch (dark, heavy clouds)
 	float CloudCoverAdd = 0.f, CloudDensityMul = 1.f; // on top of the level's cloud coverage and density
 	float LampMul = 1.f;                              // town lamps and windows
@@ -63,7 +66,7 @@ struct FLDSAtmoState
 
 /**
  * Time of day, weather and the red mist. Finds the level's sun, sky light, fog, clouds and post process volume, and blends
- * between named presets over a few seconds. See docs/atmosphere.md. Spawned by ULDSAtmosphereSubsystem into any game world
+ * between named presets over a few seconds. Spawned by ULDSAtmosphereSubsystem into any game world
  * that has a DirectionalLight and a SkyAtmosphere.
  *
  * Console: LDSAtmos <preset> [seconds] | auto | list | flash | status.  Presets: Afternoon Golden Dusk Night Dawn Storm RedMist RedMistNight.
@@ -113,7 +116,6 @@ private:
 	void UpdateLightning(float Dt);
 	void UpdateRain(const FLDSAtmoState& S, const FVector& Cam, float Dt);
 	void ScanLamps();
-	void UpdateMistSheets(const FLDSAtmoState& S, const FVector& Cam);
 	bool GetCamera(FVector& Loc, FVector& Floor) const;
 	static FLDSAtmoState Lerp(const FLDSAtmoState& A, const FLDSAtmoState& B, float T);
 
@@ -122,6 +124,8 @@ private:
 	TWeakObjectPtr<ASkyLight> Sky;
 	TWeakObjectPtr<AExponentialHeightFog> Fog;
 	TWeakObjectPtr<AVolumetricCloud> Clouds;
+	TWeakObjectPtr<ASkyAtmosphere> SkyAtm;
+	float BaseMie = 0.004f, BaseRayleigh = 0.03f;
 	TWeakObjectPtr<APostProcessVolume> LevelPPV;
 	UPROPERTY(Transient) TObjectPtr<ADirectionalLight> Moon;
 	UPROPERTY(Transient) TObjectPtr<APostProcessVolume> Grade;
@@ -130,8 +134,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> StarDome;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> StarMID;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> CloudMID;
-	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> MistMesh;
-	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> MistMID;
 	UPROPERTY(Transient) TObjectPtr<UMaterialParameterCollection> MPC;
 	float BaseCloudCover = 0.5f, BaseCloudDensity = 1.f;
 

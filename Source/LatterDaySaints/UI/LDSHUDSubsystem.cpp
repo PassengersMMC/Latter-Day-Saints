@@ -5,6 +5,7 @@
 #include "Abilities/LDSAttributeSet.h"
 #include "Audio/LDSSound.h"
 #include "Enemies/LDSEnemy.h"
+#include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/Texture2D.h"
@@ -168,12 +169,16 @@ void ULDSHUDSubsystem::RemoveWidget()
 {
 	if (Widget.IsValid())
 	{
-		if (UWorld* World = WidgetWorld.Get())
+		// The viewport outlives the world: after level travel the old world is gone, but the widget is still on screen.
+		UGameViewportClient* VC = GetLocalPlayer() ? GetLocalPlayer()->ViewportClient.Get() : nullptr;
+		if (!VC)
 		{
-			if (UGameViewportClient* VC = World->GetGameViewport())
-			{
-				VC->RemoveViewportWidgetContent(Widget.ToSharedRef());
-			}
+			UWorld* World = WidgetWorld.Get();
+			VC = World ? World->GetGameViewport() : (GEngine ? GEngine->GameViewport.Get() : nullptr);
+		}
+		if (VC)
+		{
+			VC->RemoveViewportWidgetContent(Widget.ToSharedRef());
 		}
 		Widget.Reset();
 	}

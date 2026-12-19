@@ -86,7 +86,7 @@ def tick2(dt):
                 cmd(world, pc, c)
             cmd(world, pc, "LDSAtmos Afternoon 0")
             cmd(world, pc, "LDSAtmos status")
-        if t == 150:
+        if t == 450:   # let the sub-levels stream in first, or the pawn falls through the woods
             go(pc, pawn, view)
             S["phase"], S["t"] = "arrive", 0
         return
