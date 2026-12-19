@@ -2,14 +2,17 @@
 
 #include "Animation/AnimSequence.h"
 #include "Camera/CameraComponent.h"
+#include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/SkeletalMeshSocket.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
 #include "Player/LDSCharacter.h"
 #include "Player/LDSScopeHUD.h"
+#include "Weapons/LDSGripPose.h"
 #include "Weapons/LDSViewModelAnimInstance.h"
 #include "Weapons/LDSWeaponComponent.h"
 
@@ -25,12 +28,34 @@ namespace
 	TAutoConsoleVariable<float> CVarHipScale(TEXT("lds.vm.HipScale"), 1.f, TEXT("Multiplies the weapon's VmHipScale: view model size at the hip (1 = as authored)."));
 	TAutoConsoleVariable<float> CVarAdsX(TEXT("lds.vm.AdsX"), 0.f, TEXT("Added to the weapon's VmAdsX: view model push forward along the aim axis while aiming (cm)."));
 	TAutoConsoleVariable<float> CVarThumbScale(TEXT("lds.vm.ThumbScale"), 0.8f, TEXT("Size of the thumbs (1 = as authored; they are long)."));
-	TAutoConsoleVariable<float> CVarThumbX(TEXT("lds.vm.ThumbRotX"), 30.f, TEXT("Curl added to every thumb bone: local roll (deg)."));
+	TAutoConsoleVariable<float> CVarThumbX(TEXT("lds.vm.ThumbRotX"), 0.f, TEXT("Curl added to every thumb bone: local roll (deg)."));
 	TAutoConsoleVariable<float> CVarThumbY(TEXT("lds.vm.ThumbRotY"), 0.f, TEXT("Curl added to every thumb bone: local pitch (deg)."));
 	TAutoConsoleVariable<float> CVarThumbZ(TEXT("lds.vm.ThumbRotZ"), 0.f, TEXT("Curl added to every thumb bone: local yaw (deg)."));
+	TAutoConsoleVariable<float> CVarGripWeight(TEXT("lds.vm.Grip.Weight"), 1.f, TEXT("Procedural finger grip over the clips: 0 = the clips' fingers, 1 = the grip pose."));
+	TAutoConsoleVariable<FString> CVarGripForce(TEXT("lds.vm.Grip.Force"), TEXT(""), TEXT("Use this grip family for every weapon (rifle, pistol, shotgun, heavy, melee1, melee2, none); empty = per weapon."));
+	TAutoConsoleVariable<float> CVarGripSign(TEXT("lds.vm.Grip.Sign"), 1.f, TEXT("1 or -1: flips which way the fingers curl (the palm side)."));
+	TAutoConsoleVariable<float> CVarGripCurl(TEXT("lds.vm.Grip.Curl"), 0.f, TEXT("Degrees of extra curl on every wrapped finger."));
+	TAutoConsoleVariable<float> CVarGripSpread(TEXT("lds.vm.Grip.Spread"), 0.f, TEXT("Degrees added to every finger's spread."));
+	TAutoConsoleVariable<float> CVarGripOppose(TEXT("lds.vm.Grip.Oppose"), 0.f, TEXT("Degrees added to the thumb's opposition."));
+	TAutoConsoleVariable<float> CVarGripAbduct(TEXT("lds.vm.Grip.Abduct"), 0.f, TEXT("Degrees added to the thumb's abduction."));
+	TAutoConsoleVariable<float> CVarGripTwist(TEXT("lds.vm.Grip.Twist"), 0.f, TEXT("Degrees added to the thumb's twist."));
+	TAutoConsoleVariable<float> CVarGripThumbCurl(TEXT("lds.vm.Grip.ThumbCurl"), 0.f, TEXT("Degrees added to the thumb's curl."));
 	TAutoConsoleVariable<float> CVarArmBulk(TEXT("lds.vm.ArmBulk"), 1.2f, TEXT("Upper arm and forearm thickness (1 = as authored)."));
 	TAutoConsoleVariable<float> CVarHandBulk(TEXT("lds.vm.HandBulk"), 1.05f, TEXT("Hand size (1 = as authored)."));
 	TAutoConsoleVariable<float> CVarFov(TEXT("lds.vm.Fov"), 100.f, TEXT("Horizontal field of view the view model is drawn with (deg)."));
+	TAutoConsoleVariable<int32> CVarDump(TEXT("lds.vm.Dump"), 0, TEXT("Set to 1: log every view-model bone position in camera space, once."));
+	TAutoConsoleVariable<float> CVarSupWeight(TEXT("lds.vm.Sup.Weight"), 1.f, TEXT("Support-hand IK strength: 0 = the clips' hand, 1 = on the fore-end."));
+	TAutoConsoleVariable<float> CVarSupX(TEXT("lds.vm.Sup.X"), 0.f, TEXT("Added to the support hand target: along the barrel (cm)."));
+	TAutoConsoleVariable<float> CVarSupY(TEXT("lds.vm.Sup.Y"), 0.f, TEXT("Added to the support hand target: right of the bore line (cm)."));
+	TAutoConsoleVariable<float> CVarSupZ(TEXT("lds.vm.Sup.Z"), 0.f, TEXT("Added to the support hand target: above the bore line (cm)."));
+	TAutoConsoleVariable<float> CVarSupPitch(TEXT("lds.vm.Sup.Pitch"), 0.f, TEXT("Added to the support hand rotation: pitch (deg)."));
+	TAutoConsoleVariable<float> CVarSupYaw(TEXT("lds.vm.Sup.Yaw"), 0.f, TEXT("Added to the support hand rotation: yaw (deg)."));
+	TAutoConsoleVariable<float> CVarSupRoll(TEXT("lds.vm.Sup.Roll"), 0.f, TEXT("Added to the support hand rotation: roll (deg)."));
+	TAutoConsoleVariable<float> CVarSupPalm(TEXT("lds.vm.Sup.PalmSign"), 1.f, TEXT("1 or -1: which side of the hand bone is the palm."));
+	TAutoConsoleVariable<float> CVarOrbitDist(TEXT("lds.vm.Orbit.Dist"), 0.f, TEXT("Debug: > 0 turns the view model about a pivot and puts the pivot this far in front of the camera (cm)."));
+	TAutoConsoleVariable<float> CVarOrbitYaw(TEXT("lds.vm.Orbit.Yaw"), 0.f, TEXT("Debug: orbit yaw (deg)."));
+	TAutoConsoleVariable<float> CVarOrbitPitch(TEXT("lds.vm.Orbit.Pitch"), 0.f, TEXT("Debug: orbit pitch (deg)."));
+	TAutoConsoleVariable<FString> CVarOrbitPivot(TEXT("lds.vm.Orbit.Pivot"), TEXT("32 6 -14"), TEXT("Debug: orbit pivot in camera space (cm), 'x y z'."));
 	constexpr float AdsBlendTime = 0.139f;   // the browser game's ads crossfade
 
 	// Every clip name the Blender view models use (docs/agents/vmbrief.md in the browser game).
@@ -170,6 +195,10 @@ void ULDSViewModelComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		if (ULDSViewModelAnimInstance* Anim = GetAnim())
 		{
 			Anim->PlayOnce(Clip(TEXT("draw")));   // once, when the new weapon comes up
+			if (Clip(TEXT("draw")))
+			{
+				OpenUntil = GetWorld()->GetTimeSeconds() + Clip(TEXT("draw"))->GetPlayLength();
+			}
 		}
 	}
 
@@ -200,6 +229,36 @@ void ULDSViewModelComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 
 	UpdateBasePose();
 	UpdateFraming(DeltaTime);
+	UpdateGrip(DeltaTime);
+
+	if (CVarDump.GetValueOnGameThread() != 0)
+	{
+		CVarDump->Set(0);
+		const FTransform CameraToWorld = GetAttachParent() ? GetAttachParent()->GetComponentTransform() : GetComponentTransform();
+		for (USkeletalMeshComponent* Mesh : { GunMesh.Get(), ArmsMesh.Get() })
+		{
+			if (!Mesh)
+			{
+				continue;
+			}
+			UE_LOG(LogTemp, Log, TEXT("VMDUMP mesh %s weapon %s bounds-extent %s sockets %d"), *Mesh->GetName(), *CurrentWeaponKey.ToString(),
+				*Mesh->Bounds.BoxExtent.ToString(), Mesh->GetSkeletalMeshAsset() ? Mesh->GetSkeletalMeshAsset()->GetActiveSocketList().Num() : 0);
+			for (int32 i = 0; i < Mesh->GetNumBones(); ++i)
+			{
+				const FVector P = CameraToWorld.InverseTransformPosition(Mesh->GetBoneTransform(i).GetLocation());
+				const FVector Axis = CameraToWorld.InverseTransformVector(Mesh->GetBoneTransform(i).GetScaledAxis(EAxis::X));
+				UE_LOG(LogTemp, Log, TEXT("VMDUMP %s bone %s %.2f %.2f %.2f scaleX %.2f"), *Mesh->GetName(), *Mesh->GetBoneName(i).ToString(), P.X, P.Y, P.Z, Axis.Size());
+			}
+			if (const USkeletalMesh* Asset = Mesh->GetSkeletalMeshAsset())
+			{
+				for (const USkeletalMeshSocket* Socket : Asset->GetActiveSocketList())
+				{
+					const FVector P = CameraToWorld.InverseTransformPosition(Mesh->GetSocketTransform(Socket->SocketName).GetLocation());
+					UE_LOG(LogTemp, Log, TEXT("VMDUMP %s socket %s (bone %s) %.2f %.2f %.2f"), *Mesh->GetName(), *Socket->SocketName.ToString(), *Socket->BoneName.ToString(), P.X, P.Y, P.Z);
+				}
+			}
+		}
+	}
 }
 
 void ULDSViewModelComponent::UpdateFraming(float DeltaTime)
@@ -216,7 +275,22 @@ void ULDSViewModelComponent::UpdateFraming(float DeltaTime)
 	const FVector HipOffset = FVector(Row.VmHipX + CVarHipX.GetValueOnGameThread(), Row.VmHipY + CVarHipY.GetValueOnGameThread(),
 		Row.VmHipZ + CVarHipZ.GetValueOnGameThread()) * Hip
 		+ FVector(Row.VmAdsX + CVarAdsX.GetValueOnGameThread(), 0.f, 0.f) * (1.f - Hip);
-	SetRelativeLocationAndRotation(HipOffset, (HipRotation.Quaternion() * FRotator(0.f, 90.f, 0.f).Quaternion()).Rotator());
+	FVector Location = HipOffset;
+	FQuat Rotation = HipRotation.Quaternion() * FRotator(0.f, 90.f, 0.f).Quaternion();
+	if (CVarOrbitDist.GetValueOnGameThread() > 0.f)
+	{
+		FVector Pivot(32.f, 6.f, -14.f);
+		TArray<FString> P;
+		CVarOrbitPivot.GetValueOnGameThread().ParseIntoArrayWS(P);
+		if (P.Num() >= 3)
+		{
+			Pivot = FVector(FCString::Atof(*P[0]), FCString::Atof(*P[1]), FCString::Atof(*P[2]));
+		}
+		const FQuat Turn = FRotator(CVarOrbitPitch.GetValueOnGameThread(), CVarOrbitYaw.GetValueOnGameThread(), 0.f).Quaternion();
+		Location = FVector(CVarOrbitDist.GetValueOnGameThread(), 0.f, 0.f) + Turn.RotateVector(Location - Pivot);
+		Rotation = Turn * Rotation;
+	}
+	SetRelativeLocationAndRotation(Location, Rotation.Rotator());
 	// Heavy weapons are drawn smaller at the hip so they don't fill the screen; scaled about the camera, so the
 	// sights still sit on the camera axis when aiming (the scale fades back to 1 with the hip pose).
 	SetRelativeScale3D(FVector(Row.VmHipScale * CVarHipScale.GetValueOnGameThread() * Hip + (1.f - Hip)));
@@ -232,6 +306,59 @@ void ULDSViewModelComponent::UpdateFraming(float DeltaTime)
 	{
 		Camera->FirstPersonFieldOfView = CVarFov.GetValueOnGameThread();
 	}
+}
+
+void ULDSViewModelComponent::UpdateGrip(float DeltaTime)
+{
+	ULDSViewModelAnimInstance* Anim = GetAnim();
+	if (!Anim)
+	{
+		return;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (!GripTable.IsValid() || Now >= GripCheckAt)
+	{
+		GripCheckAt = Now + 0.5;
+		if (!GripTable.IsValid() || IFileManager::Get().GetTimeStamp(*FLDSGripTable::FilePath()) != GripStamp)
+		{
+			GripTable = FLDSGripTable::Load(GripStamp);
+		}
+	}
+
+	const FLDSWeaponRow& Row = Weapons->GetCurrentRow();
+	FString Force = CVarGripForce.GetValueOnGameThread();
+	FName Family = Force.IsEmpty() ? Row.GripFamily : FName(*Force);
+	if (Family == TEXT("none"))
+	{
+		Family = NAME_None;
+	}
+	// open the fingers while a clip needs them (reload, inspect, draw), close them back over about a tenth of a second
+	const bool bOpen = Weapons->IsReloading() || Now < OpenUntil;
+	GripWeight = FMath::FInterpTo(GripWeight, bOpen ? 0.f : 1.f, DeltaTime, 10.f);
+
+	Anim->GripTable = GripTable;
+	Anim->GripFamily = Family;
+	Anim->GripWeight = GripWeight * CVarGripWeight.GetValueOnGameThread();
+	Anim->GripSign = CVarGripSign.GetValueOnGameThread() < 0.f ? -1.f : 1.f;
+	Anim->GripCurlAdd = CVarGripCurl.GetValueOnGameThread();
+	Anim->GripSpreadAdd = CVarGripSpread.GetValueOnGameThread();
+	Anim->GripThumbAdd = FVector4(CVarGripOppose.GetValueOnGameThread(), CVarGripAbduct.GetValueOnGameThread(),
+		CVarGripTwist.GetValueOnGameThread(), CVarGripThumbCurl.GetValueOnGameThread());
+	Anim->GripBias = Row.GripBias;
+
+	// support-hand IK: only for firearms whose family has a "support" line; off while a clip needs the hand (reload, inspect, draw)
+	const FLDSFamilyGrip* FamilyGrip = GripTable.IsValid() ? GripTable->Families.Find(Family) : nullptr;
+	const bool bSupport = FamilyGrip && FamilyGrip->Support.bActive && !Row.IsMelee();
+	SupportWeight = FMath::FInterpTo(SupportWeight, bSupport && !bOpen ? 1.f : 0.f, DeltaTime, 8.f);
+	Anim->SupportWeight = SupportWeight * CVarSupWeight.GetValueOnGameThread() * (bSupport ? FamilyGrip->Support.Weight : 0.f);
+	if (bSupport)
+	{
+		const FLDSSupportPose& S = FamilyGrip->Support;
+		Anim->SupportPos = S.Pos + FVector(Row.SupX + CVarSupX.GetValueOnGameThread(), Row.SupY + CVarSupY.GetValueOnGameThread(), Row.SupZ + CVarSupZ.GetValueOnGameThread());
+		Anim->SupportRot = S.Rot + FVector(Row.SupPitch + CVarSupPitch.GetValueOnGameThread(), Row.SupYaw + CVarSupYaw.GetValueOnGameThread(), Row.SupRoll + CVarSupRoll.GetValueOnGameThread());
+	}
+	Anim->SupportPalmSign = CVarSupPalm.GetValueOnGameThread() < 0.f ? -1.f : 1.f;
+	Anim->GripThumbBias = Row.GripThumbBias;
 }
 
 void ULDSViewModelComponent::UpdateBasePose()
@@ -313,6 +440,10 @@ void ULDSViewModelComponent::Inspect()
 	if (ULDSViewModelAnimInstance* Anim = GetAnim(); Anim && !Weapons->IsReloading())
 	{
 		Anim->PlayOnce(Clip(TEXT("inspect")));
+		if (Clip(TEXT("inspect")))
+		{
+			OpenUntil = GetWorld()->GetTimeSeconds() + Clip(TEXT("inspect"))->GetPlayLength();
+		}
 	}
 }
 

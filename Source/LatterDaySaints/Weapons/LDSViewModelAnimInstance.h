@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "Weapons/LDSGripPose.h"
 #include "LDSViewModelAnimInstance.generated.h"
 
 class UAnimSequence;
@@ -40,12 +41,51 @@ struct FLDSViewModelAnimProxy : public FAnimInstanceProxy
 	virtual bool Evaluate(FPoseContext& Output) override;
 	void ApplyArmBulk(FPoseContext& Output) const;
 	void ApplyThumb(FPoseContext& Output) const;
+	void ApplyGrip(FPoseContext& Output);
+	void BuildGripAxes(const FBoneContainer& Bones);
+	void ApplySupportIK(FPoseContext& Output);
+
+	// Support-hand IK (left hand to the fore-end, in the gun's frame). Weight 0 leaves the clip alone.
+	float SupportWeight = 0.f;
+	FVector SupportPos = FVector::ZeroVector;   // X added to the clip hand's place along the barrel; Y right and Z up from the bore line
+	FVector SupportRot = FVector::ZeroVector;   // pitch, yaw, roll
+	float SupportPalmSign = 1.f;
+	FVector SupportLog = FVector::ZeroVector;
+	FQuat SupportHandFrame = FQuat::Identity;   // the hand bone's own frame: X along the fingers, Z out of the palm (or its back, by PalmSign)
+	FVector SupportFingers = FVector::ZeroVector;
+	FVector SupportNormal = FVector::ZeroVector;
+	bool bSupportBuilt = false;
 
 	TArray<FLDSViewModelSample> Samples;
 	float ArmBulk = 1.f;
 	float HandBulk = 1.f;
 	float ThumbScale = 1.f;
 	FVector ThumbRot = FVector::ZeroVector;
+
+	// Procedural grip layer (see LDSGripPose.h).
+	TSharedPtr<const FLDSGripTable> GripTable;
+	FName GripFamily;
+	float GripWeight = 0.f;     // 0 = the clip's fingers, 1 = the grip pose
+	float GripSign = 1.f;       // flips the curl direction
+	float GripCurlAdd = 0.f;
+	float GripSpreadAdd = 0.f;
+	FVector4 GripThumbAdd = FVector4(0, 0, 0, 0);   // oppose, abduct, twist, curl
+	float GripBias = 0.f;       // per-weapon extra curl on the wrapped fingers
+	float GripThumbBias = 0.f;  // per-weapon extra thumb curl
+
+	// Per hand and finger (index, middle, ring, pinky, thumb) and joint: the pose bone, its reference local rotation
+	// and the axes (in the bone's own frame) it curls about and spreads about, measured from the reference pose.
+	struct FGripBone
+	{
+		int32 MeshIndex = INDEX_NONE;
+		FQuat RefLocal = FQuat::Identity;
+		FVector CurlAxis = FVector::ZeroVector;
+		FVector SpreadAxis = FVector::ZeroVector;
+		FVector LengthAxis = FVector::ZeroVector;   // along the bone, in its own frame
+		float SpreadSign = 1.f;
+	};
+	FGripBone GripBones[2][5][3];
+	bool bGripAxesBuilt = false;
 };
 
 /**
@@ -90,6 +130,23 @@ public:
 	 */
 	float ThumbScale = 1.f;
 	FVector ThumbRot = FVector::ZeroVector;
+
+	/** Grip layer inputs, set by the view model component every frame. */
+	TSharedPtr<const FLDSGripTable> GripTable;
+	FName GripFamily;
+	float GripWeight = 0.f;
+	float GripSign = 1.f;
+	float GripCurlAdd = 0.f;
+	float GripSpreadAdd = 0.f;
+	FVector4 GripThumbAdd = FVector4(0, 0, 0, 0);
+	float GripBias = 0.f;
+	float GripThumbBias = 0.f;
+
+	/** Support-hand IK inputs, set by the view model component every frame (see FLDSViewModelAnimProxy). */
+	float SupportWeight = 0.f;
+	FVector SupportPos = FVector::ZeroVector;
+	FVector SupportRot = FVector::ZeroVector;
+	float SupportPalmSign = 1.f;
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;

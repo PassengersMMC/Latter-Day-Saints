@@ -1,6 +1,8 @@
 #include "Player/LDSCharacter.h"
 
 #include "AbilitySystemComponent.h"
+#include "Abilities/LDSAttributeSet.h"
+#include "Audio/LDSSound.h"
 #include "Game/LDSPlayerState.h"
 #include "Weapons/LDSViewModelComponent.h"
 #include "Weapons/LDSWeaponComponent.h"
@@ -367,4 +369,75 @@ void ALDSCharacter::Tick(float DeltaSeconds)
 	CurrentEyeHeight = FMath::FInterpTo(CurrentEyeHeight, TargetEye, DeltaSeconds, 12.f);
 	const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	FirstPersonCamera->SetRelativeLocation(FVector(0.f, 0.f, CurrentEyeHeight - HalfHeight));
+
+	if (IsLocallyControlled())
+	{
+		UpdateFootsteps(DeltaSeconds);
+		UpdateHurtSounds();
+	}
+}
+
+void ALDSCharacter::UpdateFootsteps(float DeltaSeconds)
+{
+	const UCharacterMovementComponent* MoveComp = GetCharacterMovement();
+	const float Speed = GetVelocity().Size2D();
+	if (!MoveComp->IsMovingOnGround() || Speed < 50.f)
+	{
+		StepBob = FMath::Min(StepBob, 60.f);   // the next step lands a little sooner after stopping
+		return;
+	}
+	StepBob += Speed * DeltaSeconds;
+	const float Stride = bSprinting ? 170.f : 120.f;   // cm between footfalls
+	if (StepBob < Stride)
+	{
+		return;
+	}
+	StepBob = 0.f;
+
+	// wood on porches and inside buildings, dirt otherwise: look at what the feet are on
+	ELDSSurface Surface = ELDSSurface::Dirt;
+	FHitResult Hit;
+	const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(LDSFootstep), false, this);
+	Params.bReturnPhysicalMaterial = true;
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Feet + FVector(0, 0, 20.f), Feet - FVector(0, 0, 40.f), ECC_Visibility, Params))
+	{
+		const AActor* Floor = Hit.GetActor();
+		const FString FloorName = Floor ? Floor->GetName().ToLower() : FString();
+		if (Floor && (Floor->ActorHasTag(TEXT("Wood")) || FloorName.Contains(TEXT("floor")) || FloorName.Contains(TEXT("porch"))
+			|| FloorName.Contains(TEXT("plank")) || FloorName.Contains(TEXT("wood"))))
+		{
+			Surface = ELDSSurface::Wood;
+		}
+	}
+	ULDSSound::PlayFootstep(this, Surface, Feet, bSprinting);
+}
+
+void ALDSCharacter::UpdateHurtSounds()
+{
+	const UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	const ULDSAttributeSet* Attributes = ASC ? ASC->GetSet<ULDSAttributeSet>() : nullptr;
+	if (!Attributes)
+	{
+		return;
+	}
+	const float Health = Attributes->GetHealth();
+	const float Max = FMath::Max(1.f, Attributes->GetMaxHealth());
+	if (Attributes->IsDead())
+	{
+		if (!bDeathPlayed)
+		{
+			bDeathPlayed = true;
+			ULDSSound::PlayUI(this, TEXT("death"));
+		}
+	}
+	else
+	{
+		bDeathPlayed = false;
+		if (LastHealth >= 0.f && Health < LastHealth - 0.5f)
+		{
+			ULDSSound::PlayUI(this, Health / Max < 0.25f ? TEXT("hurt_low") : TEXT("hurt"));
+		}
+	}
+	LastHealth = Health;
 }

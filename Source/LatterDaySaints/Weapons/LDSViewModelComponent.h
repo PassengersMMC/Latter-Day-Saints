@@ -9,6 +9,7 @@ class USkeletalMeshComponent;
 class ULDSViewModelAnimInstance;
 class ULDSWeaponComponent;
 struct FLDSWeaponRow;
+struct FLDSGripTable;
 
 /**
  * The local player's first-person weapon: the browser game's Blender view models (gun + gloved arms, one skeleton,
@@ -59,6 +60,7 @@ private:
 	UAnimSequence* Clip(FName Name) const;
 	void UpdateBasePose();
 	void UpdateFraming(float DeltaTime);
+	void UpdateGrip(float DeltaTime);
 
 	UFUNCTION()
 	void HandleFired(FName WeaponKey, bool bEmptied);
@@ -76,6 +78,12 @@ private:
 
 	ULDSViewModelAnimInstance* GetAnim() const;
 
+	TSharedPtr<const FLDSGripTable> GripTable;
+	FDateTime GripStamp;
+	double GripCheckAt = 0.0;
+	double OpenUntil = 0.0;   // fingers relax (clip pose) until then: draw, inspect
+	float GripWeight = 0.f;
+	float SupportWeight = 0.f;   // support-hand IK blend
 	float AdsAlpha = 0.f;   // 0 at the hip, 1 aimed
 	float ScopeAlpha = 0.f; // 0 normal view, 1 looking through a scope
 	FName CurrentViewModel;

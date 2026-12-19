@@ -1,6 +1,11 @@
 #include "Game/LDSGameMode.h"
 
 #include "Game/LDSPlayerState.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "Interaction/LDSInteractComponent.h"
+#include "World/LDSDoor.h"
+#include "World/LDSShopComponent.h"
 #include "Game/LDSWaveDirector.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
@@ -51,4 +56,68 @@ void ALDSGameMode::LDSWaves(const FString& Action)
 	{
 		WaveDirector->KillAll();
 	}
+}
+
+void ALDSGameMode::RestartPlayer(AController* NewPlayer)
+{
+	Super::RestartPlayer(NewPlayer);
+	if (!NewPlayer)
+	{
+		return;
+	}
+	if (APlayerState* PS = NewPlayer->PlayerState)
+	{
+		if (!PS->FindComponentByClass<ULDSShopComponent>())
+		{
+			ULDSShopComponent* Shop = NewObject<ULDSShopComponent>(PS, TEXT("ShopComponent"));
+			Shop->RegisterComponent();
+		}
+	}
+	if (APawn* Pawn = NewPlayer->GetPawn())
+	{
+		if (!Pawn->FindComponentByClass<ULDSInteractComponent>())
+		{
+			ULDSInteractComponent* Interact = NewObject<ULDSInteractComponent>(Pawn, TEXT("InteractComponent"));
+			Interact->RegisterComponent();
+		}
+	}
+}
+
+void ALDSGameMode::LDSPoints(int32 Amount)
+{
+#if !UE_BUILD_SHIPPING
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (ALDSPlayerState* PS = (*It)->GetPlayerState<ALDSPlayerState>())
+		{
+			PS->AddPoints(Amount);
+		}
+	}
+#endif
+}
+
+void ALDSGameMode::LDSUse()
+{
+#if !UE_BUILD_SHIPPING
+	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	{
+		if (APawn* Pawn = PC->GetPawn())
+		{
+			if (ULDSInteractComponent* C = Pawn->FindComponentByClass<ULDSInteractComponent>())
+			{
+				C->Use();
+			}
+		}
+	}
+#endif
+}
+
+void ALDSGameMode::LDSOpenDoors()
+{
+#if !UE_BUILD_SHIPPING
+	for (TActorIterator<ALDSDoor> It(GetWorld()); It; ++It)
+	{
+		It->Open();
+	}
+#endif
 }

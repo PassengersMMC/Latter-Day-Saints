@@ -19,6 +19,7 @@ public class LatterDaySaints : ModuleRules
 			"GameplayTasks",
 			"Landscape",
 			"AIModule",
+			"NavigationSystem",
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]

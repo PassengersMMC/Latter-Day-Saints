@@ -6,6 +6,7 @@
 
 class UProjectileMovementComponent;
 class USphereComponent;
+class UStaticMeshComponent;
 
 /** Soul-fire bolt thrown by wisps and the Rig. Server applies damage (and a short burn) on contact. */
 UCLASS()
@@ -21,6 +22,9 @@ public:
 protected:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<USphereComponent> Collision;
+
+	UPROPERTY(VisibleAnywhere)
+	TObjectPtr<UStaticMeshComponent> Glow;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UProjectileMovementComponent> Movement;

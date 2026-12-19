@@ -10,7 +10,7 @@ comp.set_skeletal_mesh_asset(mesh)
 names = [str(n) for n in comp.get_all_socket_names()]
 unreal.log(f"[probe] {len(names)} bones: {names}")
 for n in names:
-    if "hand" in n or "thumb" in n or "forearm" in n:
+    if any(k in n for k in ("hand","thumb","index","middle","ring","pinky")) and n.endswith("_L"):
         t = comp.get_socket_transform(n, unreal.RelativeTransformSpace.RTS_COMPONENT)
         r = t.rotation.rotator()
         unreal.log(f"[probe]   {n}: loc ({t.translation.x:.2f}, {t.translation.y:.2f}, {t.translation.z:.2f}) rot ({r.pitch:.0f},{r.yaw:.0f},{r.roll:.0f})")

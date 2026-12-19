@@ -89,6 +89,21 @@ struct LATTERDAYSAINTS_API FLDSWeaponRow : public FTableRowBase
 	// don't fill the screen. The sight stays on the aim point; only its size changes.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) float VmAdsX = 0.f;
 
+	// Procedural finger grip (Data/grip_poses.txt): the family (rifle, pistol, shotgun, heavy, melee1, melee2; empty =
+	// the clips' own fingers) and per-weapon fitting offsets in degrees: extra curl on the wrapped fingers and on the thumb.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName GripFamily;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float GripBias = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float GripThumbBias = 0.f;
+
+	// Support-hand IK (left hand to the fore-end): offsets added to the family's "support" line in Data/grip_poses.txt.
+	// Position in the gun's frame (cm: along the barrel, right, up); rotation in degrees (pitch, yaw, roll).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float SupX = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float SupY = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float SupZ = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float SupPitch = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float SupYaw = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float SupRoll = 0.f;
+
 	bool IsMelee() const { return Kind == TEXT("melee"); }
 	bool IsProjectile() const { return Kind == TEXT("rocket") || Kind == TEXT("nade"); }
 };

@@ -4,6 +4,8 @@
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimationPoseData.h"
 #include "AnimationRuntime.h"
+#include "Animation/Skeleton.h"
+#include "ReferenceSkeleton.h"
 
 namespace
 {
@@ -171,6 +173,19 @@ void FLDSViewModelAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Delt
 	HandBulk = Instance->HandBulk;
 	ThumbScale = Instance->ThumbScale;
 	ThumbRot = Instance->ThumbRot;
+	GripTable = Instance->GripTable;
+	GripFamily = Instance->GripFamily;
+	GripWeight = Instance->GripWeight;
+	GripSign = Instance->GripSign;
+	GripCurlAdd = Instance->GripCurlAdd;
+	GripSpreadAdd = Instance->GripSpreadAdd;
+	GripThumbAdd = Instance->GripThumbAdd;
+	GripBias = Instance->GripBias;
+	GripThumbBias = Instance->GripThumbBias;
+	SupportWeight = Instance->SupportWeight;
+	SupportPos = Instance->SupportPos;
+	SupportRot = Instance->SupportRot;
+	SupportPalmSign = Instance->SupportPalmSign;
 	for (const FLDSViewModelLayer& Layer : Instance->GetLayers())
 	{
 		if (Layer.Sequence && Layer.Weight > 1e-3f)
@@ -207,9 +222,115 @@ bool FLDSViewModelAnimProxy::Evaluate(FPoseContext& Output)
 	{
 		Output.ResetToRefPose();
 	}
+	ApplySupportIK(Output);
 	ApplyArmBulk(Output);
 	ApplyThumb(Output);
+	ApplyGrip(Output);
 	return true;
+}
+
+
+// ------------------------------------------------------------------------------------------ support-hand IK
+
+namespace
+{
+	FTransform CompOf(const FCompactPose& Pose, FCompactPoseBoneIndex Bone)
+	{
+		FTransform T = Pose[Bone];
+		for (FCompactPoseBoneIndex P = Pose.GetParentBoneIndex(Bone); P.IsValid(); P = Pose.GetParentBoneIndex(P))
+		{
+			T = T * Pose[P];
+		}
+		return T;
+	}
+
+	// Set a bone's component-space rotation by writing its local rotation (the parent's component rotation is taken as is).
+	void SetCompRotation(FCompactPose& Pose, FCompactPoseBoneIndex Bone, const FQuat& CompRotation)
+	{
+		const FCompactPoseBoneIndex Parent = Pose.GetParentBoneIndex(Bone);
+		const FQuat ParentRot = Parent.IsValid() ? CompOf(Pose, Parent).GetRotation() : FQuat::Identity;
+		Pose[Bone].SetRotation((ParentRot.Inverse() * CompRotation).GetNormalized());
+	}
+}
+
+void FLDSViewModelAnimProxy::ApplySupportIK(FPoseContext& Output)
+{
+	if (SupportWeight <= 0.001f)
+	{
+		return;
+	}
+	FCompactPose& Pose = Output.Pose;
+	const FBoneContainer& Bones = Pose.GetBoneContainer();
+	auto Find = [&Bones](const TCHAR* Name)
+	{
+		const int32 Index = Bones.GetPoseBoneIndexForBoneName(FName(Name));
+		return Index == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Index));
+	};
+	const FCompactPoseBoneIndex Upper = Find(TEXT("upperarm_L")), Fore = Find(TEXT("forearm_L")), Hand = Find(TEXT("hand_L"));
+	const FCompactPoseBoneIndex Weapon = Find(TEXT("weapon")), Muzzle = Find(TEXT("muzzle"));
+	if (!Upper.IsValid() || !Fore.IsValid() || !Hand.IsValid() || !Weapon.IsValid() || !Muzzle.IsValid())
+	{
+		return;
+	}
+
+	if (!bSupportBuilt)
+	{
+		bSupportBuilt = true;
+		const FReferenceSkeleton& Ref = Bones.GetReferenceSkeleton();
+		auto Comp = [&Ref](const TCHAR* Name) { return FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, Ref.FindBoneIndex(FName(Name))); };
+		const FTransform HandRef = Comp(TEXT("hand_L"));
+		const FVector Across = (Comp(TEXT("index_01_L")).GetLocation() - Comp(TEXT("pinky_01_L")).GetLocation()).GetSafeNormal();
+		const FVector Forward = (Comp(TEXT("middle_02_L")).GetLocation() - Comp(TEXT("middle_01_L")).GetLocation()).GetSafeNormal();
+		const FVector Normal = FVector::CrossProduct(Across, Forward).GetSafeNormal();
+		// into the hand bone's own frame
+		SupportFingers = HandRef.GetRotation().UnrotateVector(Forward);
+		SupportNormal = HandRef.GetRotation().UnrotateVector(Normal);
+	}
+
+	const FTransform WeaponC = CompOf(Pose, Weapon);
+	const FTransform MuzzleC = CompOf(Pose, Muzzle);
+	const FVector Fwd = (MuzzleC.GetLocation() - WeaponC.GetLocation()).GetSafeNormal();
+	const FQuat GunFrame = FRotationMatrix::MakeFromXZ(Fwd, FVector::UpVector).ToQuat();
+	const FVector Right = GunFrame.GetAxisY();
+	const FVector Up = GunFrame.GetAxisZ();
+
+	const FTransform UpperC = CompOf(Pose, Upper);
+	const FTransform ForeC = CompOf(Pose, Fore);
+	const FTransform HandC = CompOf(Pose, Hand);
+	const FVector R = UpperC.GetLocation(), J = ForeC.GetLocation(), E = HandC.GetLocation();
+
+	const float Along = FVector::DotProduct(E - WeaponC.GetLocation(), Fwd) + SupportPos.X;
+	const FVector Goal = WeaponC.GetLocation() + Fwd * Along + Right * SupportPos.Y + Up * SupportPos.Z;
+	const FVector Target = FMath::Lerp(E, Goal, SupportWeight);
+
+	// two-bone solve, keeping the clip's elbow side
+	const float L1 = (J - R).Size(), L2 = (E - J).Size();
+	FVector ToTarget = Target - R;
+	const float Dist = FMath::Clamp(static_cast<float>(ToTarget.Size()), FMath::Abs(L1 - L2) + 0.5f, L1 + L2 - 0.05f);
+	ToTarget = ToTarget.GetSafeNormal();
+	const float A = (L1 * L1 - L2 * L2 + Dist * Dist) / (2.f * Dist);
+	const float H = FMath::Sqrt(FMath::Max(L1 * L1 - A * A, 0.f));
+	FVector Pole = (J - R) - ToTarget * FVector::DotProduct(J - R, ToTarget);
+	Pole = Pole.GetSafeNormal();
+	const FVector NewJ = R + ToTarget * A + Pole * H;
+
+	const FQuat UpperDelta = FQuat::FindBetweenNormals((J - R).GetSafeNormal(), (NewJ - R).GetSafeNormal());
+	SetCompRotation(Pose, Upper, UpperDelta * UpperC.GetRotation());
+	// the forearm (with its twist bone and the hand) moved with the upper arm: aim it at the target from the new elbow
+	const FTransform ForeNow = CompOf(Pose, Fore);
+	const FVector HandNow = CompOf(Pose, Hand).GetLocation();
+	const FVector EndPoint = R + ToTarget * Dist;
+	const FQuat ForeDelta = FQuat::FindBetweenNormals((HandNow - ForeNow.GetLocation()).GetSafeNormal(), (EndPoint - ForeNow.GetLocation()).GetSafeNormal());
+	SetCompRotation(Pose, Fore, ForeDelta * ForeNow.GetRotation());
+
+	// hand orientation: fingers across to the right, palm up, then the data's pitch, yaw and roll in the gun's frame
+	const FQuat Offset = FRotator(SupportRot.X, SupportRot.Y, SupportRot.Z).Quaternion();
+	const FVector FingerDir = GunFrame.RotateVector(Offset.RotateVector(FVector(0.f, 1.f, 0.f)));
+	const FVector PalmDir = GunFrame.RotateVector(Offset.RotateVector(FVector(0.f, 0.f, 1.f)));
+	const FQuat Desired = FRotationMatrix::MakeFromXZ(FingerDir, PalmDir).ToQuat();
+	const FQuat BoneFrame = FRotationMatrix::MakeFromXZ(SupportFingers, SupportNormal * SupportPalmSign).ToQuat();
+	const FQuat HandTarget = Desired * BoneFrame.Inverse();
+	SetCompRotation(Pose, Hand, FQuat::Slerp(CompOf(Pose, Hand).GetRotation(), HandTarget, SupportWeight).GetNormalized());
 }
 
 void FLDSViewModelAnimProxy::ApplyArmBulk(FPoseContext& Output) const
@@ -276,5 +397,145 @@ void FLDSViewModelAnimProxy::ApplyThumb(FPoseContext& Output) const
 			}
 			Output.Pose[Bone].SetRotation((Output.Pose[Bone].GetRotation() * Curl).GetNormalized());
 		}
+	}
+}
+
+// ------------------------------------------------------------------------------------------ procedural grip
+
+namespace
+{
+	const TCHAR* FingerNames[5] = { TEXT("index"), TEXT("middle"), TEXT("ring"), TEXT("pinky"), TEXT("thumb") };
+}
+
+void FLDSViewModelAnimProxy::BuildGripAxes(const FBoneContainer& Bones)
+{
+	bGripAxesBuilt = true;
+	const FReferenceSkeleton& Ref = Bones.GetReferenceSkeleton();
+	auto Index = [&Ref](const FString& Name) { return Ref.FindBoneIndex(FName(*Name)); };
+	auto Comp = [&Ref](int32 Bone) { return FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref, Bone); };
+
+	for (int32 Hand = 0; Hand < 2; ++Hand)
+	{
+		const TCHAR* Side = Hand == 0 ? TEXT("L") : TEXT("R");
+		const int32 IndexKnuckle = Index(FString::Printf(TEXT("index_01_%s"), Side));
+		const int32 PinkyKnuckle = Index(FString::Printf(TEXT("pinky_01_%s"), Side));
+		const int32 MiddleKnuckle = Index(FString::Printf(TEXT("middle_01_%s"), Side));
+		const int32 MiddleNext = Index(FString::Printf(TEXT("middle_02_%s"), Side));
+		if (IndexKnuckle == INDEX_NONE || PinkyKnuckle == INDEX_NONE || MiddleKnuckle == INDEX_NONE || MiddleNext == INDEX_NONE)
+		{
+			continue;
+		}
+		// Palm frame: across the knuckles (pinky to index) and along the fingers; the palm normal is their cross
+		// product. The right rig is the left mirrored, so its cross product points the other way: GripSign handles that.
+		const FVector Across = (Comp(IndexKnuckle).GetLocation() - Comp(PinkyKnuckle).GetLocation()).GetSafeNormal();
+		const FVector Forward = (Comp(MiddleNext).GetLocation() - Comp(MiddleKnuckle).GetLocation()).GetSafeNormal();
+		const FVector Normal = FVector::CrossProduct(Across, Forward).GetSafeNormal();
+		const FVector MiddleCentre = Comp(MiddleKnuckle).GetLocation();
+
+		for (int32 Finger = 0; Finger < 5; ++Finger)
+		{
+			int32 Chain[4];
+			for (int32 J = 0; J < 3; ++J)
+			{
+				Chain[J] = Index(FString::Printf(TEXT("%s_0%d_%s"), FingerNames[Finger], J + 1, Side));
+			}
+			Chain[3] = INDEX_NONE;
+			for (int32 J = 0; J < 3; ++J)
+			{
+				FGripBone& Out = GripBones[Hand][Finger][J];
+				Out.MeshIndex = Chain[J];
+				if (Chain[J] == INDEX_NONE)
+				{
+					continue;
+				}
+				const FTransform BoneComp = Comp(Chain[J]);
+				const FVector From = BoneComp.GetLocation();
+				const FVector Dir = J < 2 && Chain[J + 1] != INDEX_NONE
+					? (Comp(Chain[J + 1]).GetLocation() - From).GetSafeNormal()
+					: (From - Comp(Chain[J - 1]).GetLocation()).GetSafeNormal();
+				// rotating about cross(normal, dir) moves a finger's tip toward -normal
+				const FVector CurlComp = FVector::CrossProduct(Normal, Dir).GetSafeNormal();
+				const FQuat Inverse = BoneComp.GetRotation().Inverse();
+				Out.RefLocal = Ref.GetRefBonePose()[Chain[J]].GetRotation();
+				Out.CurlAxis = Inverse.RotateVector(CurlComp);
+				Out.SpreadAxis = Inverse.RotateVector(Normal);
+				Out.LengthAxis = Inverse.RotateVector(Dir);
+				// spreading pushes a finger away from the middle finger, along the knuckle line
+				Out.SpreadSign = FVector::DotProduct(From - MiddleCentre, Across) >= 0.f ? 1.f : -1.f;
+			}
+		}
+	}
+}
+
+void FLDSViewModelAnimProxy::ApplyGrip(FPoseContext& Output)
+{
+	if (!GripTable.IsValid() || GripFamily.IsNone() || GripWeight <= 0.001f)
+	{
+		return;
+	}
+	const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+	if (!bGripAxesBuilt)
+	{
+		BuildGripAxes(Bones);
+	}
+
+	for (int32 Hand = 0; Hand < 2; ++Hand)
+	{
+		const FLDSHandGrip* Grip = GripTable->Find(GripFamily, Hand == 1);
+		if (!Grip)
+		{
+			continue;
+		}
+		const float Alpha = FMath::Clamp(GripWeight * Grip->Weight, 0.f, 1.f);
+		const float Direction = GripSign * (Hand == 0 ? 1.f : -1.f);   // right hand: the axes come out mirrored
+
+		auto Bend = [&](int32 Finger, int32 Joint, float CurlDegrees, float SpreadDegrees, float TwistDegrees)
+		{
+			const FGripBone& B = GripBones[Hand][Finger][Joint];
+			if (B.MeshIndex == INDEX_NONE)
+			{
+				return;
+			}
+			const FCompactPoseBoneIndex Compact = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(B.MeshIndex));
+			FQuat Target = B.RefLocal;
+			if (SpreadDegrees != 0.f)
+			{
+				Target = Target * FQuat(B.SpreadAxis, FMath::DegreesToRadians(SpreadDegrees * B.SpreadSign * Direction));
+			}
+			if (TwistDegrees != 0.f)
+			{
+				Target = Target * FQuat(B.LengthAxis, FMath::DegreesToRadians(TwistDegrees * Direction));
+			}
+			Target = Target * FQuat(B.CurlAxis, FMath::DegreesToRadians(CurlDegrees * Direction));
+			FTransform& Pose = Output.Pose[Compact];
+			Pose.SetRotation(FQuat::Slerp(Pose.GetRotation(), Target, Alpha).GetNormalized());
+		};
+
+		for (int32 Finger = 0; Finger < 4; ++Finger)
+		{
+			const FLDSFingerPose& P = Grip->Fingers[Finger];
+			// the per-weapon bias and live offset only add to fingers that actually wrap (an extended finger stays)
+			const float Wrap = FMath::Clamp(P.Knuckle / 40.f, 0.f, 1.f);
+			const float Extra = (GripBias + GripCurlAdd) * Wrap;
+			Bend(Finger, 0, P.Knuckle + Extra, P.Spread + GripSpreadAdd, 0.f);
+			Bend(Finger, 1, P.Middle + Extra * 1.3f, 0.f, 0.f);
+			Bend(Finger, 2, P.Tip + Extra * 0.6f, 0.f, 0.f);
+		}
+		const FLDSThumbPose& T = Grip->Thumb;
+		// thumb_01: opposition across the palm, abduction in the palm plane, twist about its length
+		const FGripBone& T1 = GripBones[Hand][4][0];
+		if (T1.MeshIndex != INDEX_NONE)
+		{
+			const FCompactPoseBoneIndex Compact = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(T1.MeshIndex));
+			FQuat Target = T1.RefLocal
+				* FQuat(T1.SpreadAxis, FMath::DegreesToRadians((T.Abduct + GripThumbAdd.Y) * Direction))
+				* FQuat(T1.LengthAxis, FMath::DegreesToRadians((T.Twist + GripThumbAdd.Z) * Direction))
+				* FQuat(T1.CurlAxis, FMath::DegreesToRadians((T.Oppose + GripThumbAdd.X) * Direction));
+			FTransform& Pose = Output.Pose[Compact];
+			Pose.SetRotation(FQuat::Slerp(Pose.GetRotation(), Target, Alpha).GetNormalized());
+		}
+		const float ThumbCurl = T.Curl + GripThumbAdd.W + GripThumbBias;
+		Bend(4, 1, ThumbCurl, 0.f, 0.f);
+		Bend(4, 2, ThumbCurl * 0.8f, 0.f, 0.f);
 	}
 }

@@ -1,0 +1,63 @@
+# Procedural finger grips: <family> <L|R> index|middle|ring|pinky <knuckle> <middle> <tip> <spread> | thumb <oppose> <abduct> <twist> <curl> | weight <0..1>
+# Degrees, + curls toward the palm. Re-read while the game runs. Families: rifle pistol shotgun heavy melee1 melee2 (see GripFamily in weapons.csv).
+# Targets: wrapped fingers knuckle 45-60, middle 70-90, tip 30-45; the firing hand's index lies along the frame; thumbs lie along the gun, not up in the air.
+# pistol: deliberately absent. The pistol view models' hand rigs did not take the procedural curl (fingers splayed), so pistols keep their authored finger poses.
+rifle R weight 1
+rifle R index 20 25 10 0
+rifle R middle 55 80 40 0
+rifle R ring 58 82 42 2
+rifle R pinky 60 84 45 4
+rifle R thumb 20 0 0 20
+rifle L weight 1
+rifle L index 55 80 40 0
+rifle L middle 55 80 40 0
+rifle L ring 58 82 42 2
+rifle L pinky 60 84 45 4
+rifle L thumb 16 0 0 18
+shotgun R weight 1
+shotgun R index 20 25 10 0
+shotgun R middle 55 80 40 0
+shotgun R ring 58 82 42 2
+shotgun R pinky 60 84 45 4
+shotgun R thumb 20 0 0 20
+shotgun L weight 1
+shotgun L index 58 82 42 0
+shotgun L middle 55 80 40 0
+shotgun L ring 58 82 42 2
+shotgun L pinky 60 84 45 4
+shotgun L thumb 10 0 0 12
+heavy R weight 1
+heavy R index 20 25 10 0
+heavy R middle 55 80 40 0
+heavy R ring 58 82 42 2
+heavy R pinky 60 84 45 4
+heavy R thumb 20 0 0 20
+heavy L weight 1
+heavy L index 58 82 42 0
+heavy L middle 55 80 40 0
+heavy L ring 58 82 42 2
+heavy L pinky 60 84 45 4
+heavy L thumb 12 0 0 12
+melee1 R weight 1
+melee1 R index 65 85 50 0
+melee1 R middle 65 85 50 0
+melee1 R ring 68 88 52 2
+melee1 R pinky 70 90 55 4
+melee1 R thumb 25 0 0 25
+melee2 R weight 1
+melee2 R index 65 85 50 0
+melee2 R middle 65 85 50 0
+melee2 R ring 68 88 52 2
+melee2 R pinky 70 90 55 4
+melee2 R thumb 25 0 0 25
+melee2 L weight 1
+melee2 L index 65 85 50 0
+melee2 L middle 65 85 50 0
+melee2 L ring 68 88 52 2
+melee2 L pinky 70 90 55 4
+melee2 L thumb 25 0 0 25
+
+# Support-hand IK: <family> support <x> <y> <z> <pitch> <yaw> <roll> [weight]. The left hand goes to the fore-end, in the gun's frame:
+# x added to where the clip put the hand along the barrel, y right of and z above the bore line (cm). The hand starts with fingers pointing
+# right and the palm up; pitch/yaw/roll turn it in that frame. Absent family = the clip's own hand.
+rifle support 0 -4 -5 0 -25 0 1

@@ -2,23 +2,32 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "GameplayTagContainer.h"
 #include "Weapons/LDSWeaponTypes.h"
 #include "LDSWeaponComponent.generated.h"
 
 class UDataTable;
+class ULDSMuzzleFlash;
+class ULDSShopComponent;
+class UPhysicalMaterial;
 
 // bEmptied: this shot spent the magazine's last round (pistols lock their slide open).
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FLDSWeaponFired, FName, WeaponKey, bool, bEmptied);
 // Duration is the reload time actually used; bEmpty picks the empty-magazine reload.
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FLDSReloadStarted, bool, bEmpty, float, Duration);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FLDSWeaponHit, AActor*, Target, float, Damage);
+// Every landed hit with its details: the hit zone tag, whether this hit killed, and where it landed.
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_FiveParams(FLDSWeaponHitDetailed, AActor*, Target, float, Damage, FGameplayTag, Zone, bool, bKilled, FVector, Location);
+// Where a shot landed, for effects and the HUD: location, surface normal, physical material, UPhysicalMaterial (may be null) and the actor.
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_FourParams(FLDSWeaponImpact, FVector, Location, FVector, Normal, UObject*, PhysMaterial, AActor*, HitActor);
 
 /**
  * The player's three-slot kit (main, side arm, blade) and the firing rules of the browser game:
  * hitscan pellets with per-component noise spread, melee in a 60-degree cone, magazine and reload.
  * The client predicts cooldown and ammo for responsiveness; the server re-traces with the same
  * random seed and is the only one that applies damage.
- * Rockets and grenades (projectiles) are not implemented yet and fall back to a hitscan trace.
+ * Rockets, grenades, crossbow bolts and flares are real projectiles (ALDSProjectile); every other weapon is hitscan.
+ * Effects (muzzle flash, tracers, impacts, casings) come from ULDSWeaponFX and are only spawned for the local shooter.
  */
 UCLASS(ClassGroup = (LDS), meta = (BlueprintSpawnableComponent))
 class LATTERDAYSAINTS_API ULDSWeaponComponent : public UActorComponent
@@ -57,6 +66,21 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon")
 	float GetCooldownRemaining() const { return Cooldown; }
 
+	/** True if this key is in any slot right now (the live record; follows `LDSWeapon give`). */
+	UFUNCTION(BlueprintPure, Category = "Weapon")
+	bool HasWeapon(FName Key) const;
+
+	/** Rounds the current weapon holds: the table's magazine x Kola x forge. */
+	UFUNCTION(BlueprintPure, Category = "Weapon")
+	int32 GetMagazineSize() const;
+
+	/** Spare rounds for the current weapon. The browser game has unlimited reserves, so this is -1 (unlimited). */
+	UFUNCTION(BlueprintPure, Category = "Weapon")
+	int32 GetReserveAmmo() const { return -1; }
+
+	/** Server: report a landed hit from something this weapon fired (projectiles): broadcasts OnHit and awards points. */
+	void ReportHit(AActor* Target, float Damage, FGameplayTag Zone, bool bKilled, const FVector& Location);
+
 	// Server: replace the weapon in a slot (wall buy, serpent's egg).
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Weapon")
 	void GiveWeapon(FName Key);
@@ -65,6 +89,8 @@ public:
 	UPROPERTY(BlueprintAssignable) FLDSWeaponFired OnFired;
 	UPROPERTY(BlueprintAssignable) FLDSReloadStarted OnReloadStarted;
 	UPROPERTY(BlueprintAssignable) FLDSWeaponHit OnHit;
+	UPROPERTY(BlueprintAssignable) FLDSWeaponHitDetailed OnHitDetailed;
+	UPROPERTY(BlueprintAssignable) FLDSWeaponImpact OnImpact;
 
 protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
@@ -98,9 +124,20 @@ private:
 
 	bool CanFire() const;
 	void FireOnce();
-	void TraceShot(const FLDSWeaponRow& Row, const FVector& Origin, const FVector& Aim, int32 Seed, float MoveFactor, bool bApplyDamage);
+	void TraceShot(const FLDSWeaponRow& Row, const FVector& Origin, const FVector& Aim, int32 Seed, float MoveFactor, bool bApplyDamage, bool bCosmetic);
+	bool SpawnProjectile(const FLDSWeaponRow& Row, const FVector& Origin, const FVector& Aim);
+	void PlayLocalFireFx(const FLDSWeaponRow& Row, FName Key, const FVector& Origin, const FVector& Aim);
+	void EjectCasingNow(const FLDSWeaponRow& Row, FName Key);
+	ULDSMuzzleFlash* GetFlash();
+	float MoveFactorNow() const;
+	ULDSShopComponent* GetShop() const;
+	int32 MagazineFor(const FLDSWeaponRow& Row, FName Key) const;
+	float DamageMultiplierFor(const FLDSWeaponRow& Row, FName Key) const;
+	float ReloadTimeFor(const FLDSWeaponRow& Row) const;
 	void MeleeSwing(const FLDSWeaponRow& Row, const FVector& Origin, const FVector& Aim, bool bApplyDamage);
 	void FinishReload();
+	void PlayReloadSounds(const FLDSWeaponRow& Row);
+	void SetFireLoop(FName LoopName);
 	float ComputeSpread(const FLDSWeaponRow& Row, float MoveFactor) const;
 	void GetView(FVector& Origin, FVector& Aim) const;
 	void ApplyFov(float DeltaTime);
@@ -115,4 +152,12 @@ private:
 	float ReloadTimeLeft = 0.f;
 	float BaseFov = 90.f;
 	float LastServerFireTime = -1.f;
+	bool bDryPlayed = false;
+
+	UPROPERTY(Transient)
+	TObjectPtr<ULDSMuzzleFlash> Flash;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UAudioComponent> FireLoop;   // minigun and flamethrower: one looping sound while the trigger is held
+	FName FireLoopName;
 };

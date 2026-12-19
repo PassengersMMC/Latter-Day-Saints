@@ -60,6 +60,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Rig")
 	bool IsFrenzied() const;
 
+	/** Server: start this attack now, outside the cycle (used by the test console command). */
+	void TriggerAttack(ELDSRigAttack Attack);
+
 	UPROPERTY(BlueprintAssignable) FLDSRigAttackStarted OnAttackStarted;
 	UPROPERTY(BlueprintAssignable) FLDSRigStrikeMarked OnStrikeMarked;
 
@@ -94,7 +97,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Rig|Fireballs") int32 FireballsPerVolleyFrenzied = 5;
 	UPROPERTY(EditAnywhere, Category = "Rig|Fireballs") float FireballSpreadDegrees = 9.f;
 	UPROPERTY(EditAnywhere, Category = "Rig|Fireballs") float FireballInterval = 0.18f;
-	UPROPERTY(EditAnywhere, Category = "Rig|Fireballs") FName FireballSocket = TEXT("eye_l");
+	UPROPERTY(EditAnywhere, Category = "Rig|Fireballs") FName FireballSocket = TEXT("eye_l");   // a socket, or a scene component of this name (the _l/_r pair alternates)
 
 	// The Rig only damages players.
 	UPROPERTY(EditAnywhere, Category = "Rig") float TargetSearchRadius = 8000.f;

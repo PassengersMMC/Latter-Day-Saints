@@ -33,7 +33,7 @@ Each work package is sized for one agent and owns a set of files. Packages in th
   - town rise zones (`TW_RISE`) when players are in Chapmanville
   - lulls of 100 s, then 75 s
   - the muster bell to call the next wave early
-- **P1b. Player state and interaction** (new `Interaction/*`, added to the pawn by the game mode)
+- **P1b. Player state and interaction** ✅ done (new `Interaction/*`, added to the pawn by the game mode)
   - the F-to-interact component and its prompts
   - downed, death and revive between waves
   - three weapon slots: main, side arm, blade
@@ -50,7 +50,7 @@ Each work package is sized for one agent and owns a set of files. Packages in th
   - The Craftsman: 220 HP, tape-measure lash, grabs and throws
   - Ruffian: 520 HP, maul ground-crack
   - Captain and colonel: officer bosses
-- **P2b. Flyers** (`Enemies/*Flyer*`)
+- **P2b. Flyers** ✅ done (`Enemies/*Flyer*`)
   - Wisp: 44 HP, ranged and strafing
   - Bee: 16 HP, flying swarm
   - Neither has a model; build them from the browser's procedural description as Niagara or mesh effects.
@@ -61,14 +61,14 @@ Each work package is sized for one agent and owns a set of files. Packages in th
   - boss health bar
 
 ### Phase P3: the world's interactables and economy
-- **P3a. Buyables** (`World/*`, placed into a new `L_Valley_Gameplay` sub-level)
+- **P3a. Buyables** ✅ done (`World/*`, placed into a new `L_Valley_Gameplay` sub-level)
   - 8 doors
   - 9 chalk wall-buys
   - the 6 perk drinks
   - the serpent's egg mystery box (950)
   - crates
   - All read from `SourceArt/Town/chapmanville_data.json`.
-- **P3b. The fortified field in the woods**
+- **P3b. The fortified field in the woods** ✅ done
   - wire, the 12 breaches, planks that are torn off and nailed back (10 points each)
   - graves, obelisks, and the two pairs of pillar portals between the woods and the town
 - **P3c. The forge, relics and drops**
@@ -89,7 +89,7 @@ Each work package is sized for one agent and owns a set of files. Packages in th
 
 ### Phase P6: modes and menus
 - **P6a.** Main menu, mode select and pause menu, plus settings: scalability presets, sensitivity, FOV, key rebinding.
-- **P6b. Campaign: "The gold of Bentley Branch".**
+- **P6b. Campaign: "The gold of Bentley Branch".** (in progress)
   - 4 chapters and 20 waves, with bosses at waves 5 and 20
   - story captions, and the Euclid's-47th clue dig
   - the ending choice
@@ -101,7 +101,7 @@ Each work package is sized for one agent and owns a set of files. Packages in th
 - **P7b.** PvP: Duel and Gun game (an 11-weapon ladder ending on the knife).
 - Steam and EOS are deferred (owner, 2026-12-18).
 
-### Phase P8: progression
+### Phase P8: progression ✅ done
 - XP through the 33 degrees, 14 achievements and a local leaderboard, all saved to disk.
 
 ### Phase P9: atmosphere

@@ -3,7 +3,11 @@
 #include "Abilities/LDSGameplayTags.h"
 #include "Combat/LDSCombatLibrary.h"
 #include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "GameFramework/ProjectileMovementComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "UObject/ConstructorHelpers.h"
 
 ALDSFireball::ALDSFireball()
 {
@@ -17,6 +21,17 @@ ALDSFireball::ALDSFireball()
 	Collision->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
 	Collision->SetGenerateOverlapEvents(true);
 	RootComponent = Collision;
+
+	// A hot ball you can see coming (it had no visual before).
+	Glow = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Glow"));
+	Glow->SetupAttachment(Collision);
+	Glow->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Glow->SetCastShadow(false);
+	Glow->SetRelativeScale3D(FVector(0.6f));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Ball(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Hot(TEXT("/Game/Enemies/Rig/M_RigGlow.M_RigGlow"));
+	if (Ball.Succeeded()) { Glow->SetStaticMesh(Ball.Object); }
+	if (Hot.Succeeded()) { Glow->SetMaterial(0, Hot.Object); }
 
 	Movement = CreateDefaultSubobject<UProjectileMovementComponent>(TEXT("Movement"));
 	Movement->ProjectileGravityScale = 0.f;

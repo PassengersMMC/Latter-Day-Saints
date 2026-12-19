@@ -2,18 +2,24 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Enemies/LDSEnemyTypes.h"
 #include "LDSWaveDirector.generated.h"
 
 class ALDSEnemy;
 class SLDSWaveOverlay;
 
 /**
- * Survival mode, after the browser game's wave loop (main.js ~7905 and waveList):
- * - wave n sends round(3 + 1.75 n) of the dead, trickled in one every 0.7 s while fewer than
- *   5 + min(7, n) are up (and never more than 22 at once);
- * - they rise 20-30 m from the players, out of sight distance of nobody closer than 11 m;
- * - a lull between waves; points per hit come from the weapon, the bounty per kill from the enemy.
- * Only the shambler is ported so far, so every wave is shamblers.
+ * Survival mode, after the browser game's wave loop (main.js ~7905, waveList, mobSpawn):
+ * - wave n sends round(3 + 1.75 n) of the dead: from wave 3 brutes (The Craftsman), from wave 2 wisps, shamblers
+ *   for the rest; every 5th wave a pack of hounds (min(12, 3 + 2n/5)) and min(3, n/5) ruffians; every 10th the Rig;
+ *   plus bees every wave. Wisps and bees aren't built yet: a wisp's place goes to a shambler (so the count holds)
+ *   and the bees are left out, until classes LDSWisp and LDSBee turn up (see LDSEnemyTypes.cpp).
+ * - they're trickled in one every 0.7 s while fewer than 5 + min(7, n) are up (never more than 22 at once),
+ *   the last of the list first, as the browser pops it;
+ * - they rise 20-30 m from the players in the woods, and in Chapmanville out of the town's rise zones (TW_RISE: the
+ *   churchyard, the fields, the river mud, the pasture), 13-48 m from the nearest player;
+ * - a lull of 100 s before wave 1 and 75 s after each wave; CallNextWave() (the muster bell) shortens it to 2.5 s;
+ * - points per hit come from the weapon, the bounty per kill from the enemy.
  * If every player falls, the match resets after a few seconds.
  * Server authoritative; Wave/Remaining/lull replicate for the on-screen overlay.
  */
@@ -32,21 +38,31 @@ public:
 	void StartMatch();
 	/** Server. Ends the lull now. */
 	void SkipLull();
+	/**
+	 * Server. The muster bell: during a lull, the next wave comes in 2.5 s (never later than it would have).
+	 * Returns false if there's no lull to cut short (not running, a wave under way, or the players have fallen).
+	 */
+	bool CallNextWave();
 	/** Server. Kills every enemy, for testing. */
 	void KillAll();
 	/** Server. Stops spawning and removes every enemy. */
 	void StopMatch();
 
-	int32 GetWave() const { return Wave; }
-	int32 GetRemaining() const { return Remaining; }
-	bool IsLull() const { return bLull; }
-	bool IsRunning() const { return bRunning; }
-	float GetLullLeft() const;
-	bool IsWiped() const { return bWiped; }
+	UFUNCTION(BlueprintPure, Category = "Waves") int32 GetWave() const { return Wave; }
+	UFUNCTION(BlueprintPure, Category = "Waves") int32 GetRemaining() const { return Remaining; }
+	UFUNCTION(BlueprintPure, Category = "Waves") bool IsLull() const { return bLull; }
+	UFUNCTION(BlueprintPure, Category = "Waves") bool IsRunning() const { return bRunning; }
+	UFUNCTION(BlueprintPure, Category = "Waves") float GetLullLeft() const;
+	UFUNCTION(BlueprintPure, Category = "Waves") bool IsWiped() const { return bWiped; }
+	/** How many of the wave are still to come (not yet risen). */
+	int32 GetQueued() const { return Queue.Num(); }
 
-	UPROPERTY(EditAnywhere, Category = "Waves") TSubclassOf<ALDSEnemy> EnemyClass;
-	UPROPERTY(EditAnywhere, Category = "Waves") float FirstLull = 12.f;
-	UPROPERTY(EditAnywhere, Category = "Waves") float Lull = 25.f;
+	/** The mix for wave n, in the order they're drawn: they are spawned from the back. Types with no class yet are dropped or replaced. */
+	TArray<ELDSEnemyType> BuildWaveList(int32 WaveNumber) const;
+
+	UPROPERTY(EditAnywhere, Category = "Waves") float FirstLull = 100.f;   // before wave 1
+	UPROPERTY(EditAnywhere, Category = "Waves") float Lull = 75.f;         // after each wave
+	UPROPERTY(EditAnywhere, Category = "Waves") float BellDelay = 2.5f;
 	UPROPERTY(EditAnywhere, Category = "Waves") float TrickleInterval = 0.7f;
 	UPROPERTY(EditAnywhere, Category = "Waves") int32 MaxAlive = 22;
 	UPROPERTY(EditAnywhere, Category = "Waves") float RestartDelay = 6.f;
@@ -54,6 +70,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Waves") FVector WoodsCentre = FVector(400.f, 200.f, 0.f);
 	UPROPERTY(EditAnywhere, Category = "Waves") FVector2D WoodsHalfExtent = FVector2D(3300.f, 4100.f);
 	UPROPERTY(EditAnywhere, Category = "Waves") float WoodsRadius = 6000.f;
+	// Chapmanville: the town's origin (cm; x >= TownMinX is "in town", as the browser's townAt(x) > 200 m).
+	UPROPERTY(EditAnywhere, Category = "Waves") FVector2D TownOrigin = FVector2D(42000.f, 0.f);
+	UPROPERTY(EditAnywhere, Category = "Waves") float TownMinX = 20000.f;
 
 protected:
 	virtual void BeginPlay() override;
@@ -61,7 +80,11 @@ protected:
 
 private:
 	bool TrySpawn();
+	/** A point on the floor where the next enemy may rise, or false. Town zones if the first player is in Chapmanville. */
 	bool FindSpawnPoint(FVector& Out) const;
+	bool IsReachable(const FVector& From, const FVector& To) const;
+	void CullStuck(float Now);
+	bool FindTownSpot(const TArray<FVector>& Players, FVector& Out) const;
 	void OnEnemyDied(ALDSEnemy* Enemy);
 	void BeginWave();
 	void CheckPlayers();
@@ -77,7 +100,12 @@ private:
 	UPROPERTY(Replicated) float LullEndsAt = 0.f;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<ALDSEnemy>> Alive;
-	int32 Queued = 0;
+	struct FTrack { FVector Pos = FVector::ZeroVector; float Since = 0.f; };
+	TMap<TWeakObjectPtr<ALDSEnemy>, FTrack> Tracks;
+	float NextCull = 0.f;
+	TArray<ELDSEnemyType> Queue;   // the wave still to come; the back spawns first
+	FVector PackSpot = FVector::ZeroVector;
+	float PackUntil = 0.f;
 	float NextTrickle = 0.f;
 	float RestartAt = 0.f;
 

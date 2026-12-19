@@ -15,6 +15,20 @@ public:
 	ALDSGameMode();
 
 	virtual void StartPlay() override;
+	// Gives each pawn its ULDSInteractComponent and each player state its ULDSShopComponent.
+	virtual void RestartPlayer(AController* NewPlayer) override;
+
+	/** Console: LDSPoints <n> adds n points to every player (negative takes them away). Cheat, does nothing in shipping builds. */
+	UFUNCTION(Exec)
+	void LDSPoints(int32 Amount);
+
+	/** Console: LDSUse presses F for the first local player, for scripted checks. */
+	UFUNCTION(Exec)
+	void LDSUse();
+
+	/** Console: LDSOpenDoors opens every door for free (testing). */
+	UFUNCTION(Exec)
+	void LDSOpenDoors();
 
 	/**
 	 * Console: LDSWaves start | stop | skip | kill.

@@ -1,0 +1,34 @@
+degree,name,motto,body,body_name,xp_needed
+1,"Entered Apprentice","Beginning. The rough ashlar.",0,"Blue Lodge",0
+2,"Fellowcraft","Learning. The winding stairs.",0,"Blue Lodge",350
+3,"Master Mason","Fidelity. The sprig of acacia.",0,"Blue Lodge",1177
+4,"Secret Master","Duty, reflection and silence.",1,"Lodge of Perfection",2393
+5,"Perfect Master","Honesty and respect for the departed.",1,"Lodge of Perfection",3960
+6,"Intimate Secretary","Zeal, faithfulness and trust.",1,"Lodge of Perfection",5851
+7,"Provost and Judge","Justice without partiality.",1,"Lodge of Perfection",8051
+8,"Intendant of the Building","Charity and care for others.",1,"Lodge of Perfection",10544
+9,"Elu of the Nine","Courage against ignorance.",1,"Lodge of Perfection",13319
+10,"Elu of the Fifteen","Tolerance and freedom.",1,"Lodge of Perfection",16368
+11,"Elu of the Twelve","Honest dealing and good citizenship.",1,"Lodge of Perfection",19682
+12,"Master Architect","Wisdom gained by contemplation.",1,"Lodge of Perfection",23254
+13,"Royal Arch of Solomon","Perseverance. The hidden vault.",1,"Lodge of Perfection",27079
+14,"Perfect Elu","Completion of the first temple.",1,"Lodge of Perfection",31151
+15,"Knight of the East","Fidelity to conviction. Rebuilding.",2,"Chapter of Rose Croix",35464
+16,"Prince of Jerusalem","Truth and fair judgement.",2,"Chapter of Rose Croix",40015
+17,"Knight of the East and West","The search for truth.",2,"Chapter of Rose Croix",44800
+18,"Knight Rose Croix","Faith, hope and charity.",2,"Chapter of Rose Croix",49814
+19,"Grand Pontiff","Building for those who come after.",3,"Council of Kadosh",55055
+20,"Master of the Symbolic Lodge","Leading by example.",3,"Council of Kadosh",60518
+21,"Noachite, or Prussian Knight","Humility. Justice without pride.",3,"Council of Kadosh",66202
+22,"Knight of the Royal Axe","The dignity of labour.",3,"Council of Kadosh",72103
+23,"Chief of the Tabernacle","Devotion and service.",3,"Council of Kadosh",78218
+24,"Prince of the Tabernacle","A common faith under many symbols.",3,"Council of Kadosh",84546
+25,"Knight of the Brazen Serpent","Healing and renewal.",3,"Council of Kadosh",91083
+26,"Prince of Mercy","Compassion and forgiveness.",3,"Council of Kadosh",97828
+27,"Knight Commander of the Temple","Protection of the weak.",3,"Council of Kadosh",104778
+28,"Knight of the Sun","Reason, nature and truth.",3,"Council of Kadosh",111932
+29,"Scottish Knight of Saint Andrew","Equality and toleration.",3,"Council of Kadosh",119287
+30,"Knight Kadosh","Steadfastness against tyranny.",3,"Council of Kadosh",126842
+31,"Inspector Inquisitor","Judge yourself before others.",4,"Consistory",134595
+32,"Master of the Royal Secret","Balance of spirit and action.",4,"Consistory",142545
+33,"Inspector General","Service to humanity.",5,"Supreme Council",150689

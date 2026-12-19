@@ -58,6 +58,17 @@ void ULDSRigAttackComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	TickVolley(DeltaTime);
 }
 
+void ULDSRigAttackComponent::TriggerAttack(ELDSRigAttack Attack)
+{
+	switch (Attack)
+	{
+	case ELDSRigAttack::Shockwave: StartShockwave(); break;
+	case ELDSRigAttack::Strike:    StartStrikes();   break;
+	case ELDSRigAttack::Fireballs: StartVolley();    break;
+	}
+	OnAttackStarted.Broadcast(Attack);
+}
+
 void ULDSRigAttackComponent::StartAttack()
 {
 	static const ELDSRigAttack Cycle[] = { ELDSRigAttack::Shockwave, ELDSRigAttack::Strike, ELDSRigAttack::Fireballs };
@@ -253,11 +264,26 @@ void ULDSRigAttackComponent::TickVolley(float DeltaTime)
 	}
 
 	FVector From = GetOwner()->GetActorLocation() + FVector(0.f, 0.f, 160.f);
-	if (const USkeletalMeshComponent* Mesh = GetOwner()->FindComponentByClass<USkeletalMeshComponent>())
+	FString EyeName = FireballSocket.ToString();
+	if ((VolleyLeft & 1) && EyeName.EndsWith(TEXT("_l")))
 	{
-		if (Mesh->DoesSocketExist(FireballSocket))
+		EyeName = EyeName.LeftChop(2) + TEXT("_r");   // alternate eyes
+	}
+	if (const USkeletalMeshComponent* Mesh = GetOwner()->FindComponentByClass<USkeletalMeshComponent>();
+		Mesh && Mesh->DoesSocketExist(FName(*EyeName)))
+	{
+		From = Mesh->GetSocketLocation(FName(*EyeName));
+	}
+	else
+	{
+		TInlineComponentArray<USceneComponent*> Parts(GetOwner());
+		for (const USceneComponent* Part : Parts)
 		{
-			From = Mesh->GetSocketLocation(FireballSocket);
+			if (Part->GetName() == EyeName)
+			{
+				From = Part->GetComponentLocation();
+				break;
+			}
 		}
 	}
 	// Lead the target a little so strafing in a straight line doesn't dodge every bolt.

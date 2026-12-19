@@ -1,5 +1,9 @@
 #include "Weapons/LDSWeaponComponent.h"
 
+#include "Audio/LDSSound.h"
+#include "TimerManager.h"
+#include "Components/AudioComponent.h"
+
 #include "Abilities/LDSGameplayTags.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "Camera/CameraComponent.h"
@@ -11,6 +15,13 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
+#include "Abilities/LDSAttributeSet.h"
+#include "AbilitySystemComponent.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
+#include "Weapons/LDSProjectile.h"
+#include "World/LDSShopComponent.h"
+#include "Weapons/LDSViewModelComponent.h"
+#include "Weapons/LDSWeaponFX.h"
 
 namespace
 {
@@ -61,7 +72,7 @@ void ULDSWeaponComponent::BeginPlay()
 			FLDSCarriedWeapon Weapon;
 			Weapon.Key = Key;
 			const FLDSWeaponRow* Row = FindRow(Key);
-			Weapon.Ammo = Row ? Row->Magazine : 0;
+			Weapon.Ammo = Row ? MagazineFor(*Row, Key) : 0;
 			Kit.Add(Weapon);
 		}
 		CurrentIndex = 0;
@@ -79,6 +90,56 @@ void ULDSWeaponComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 const FLDSWeaponRow* ULDSWeaponComponent::FindRow(FName Key) const
 {
 	return LoadedTable ? LoadedTable->FindRow<FLDSWeaponRow>(Key, TEXT("LDSWeaponComponent"), false) : nullptr;
+}
+
+ULDSShopComponent* ULDSWeaponComponent::GetShop() const
+{
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	return Pawn && Pawn->GetPlayerState() ? ULDSShopComponent::Get(Pawn->GetPlayerState()) : nullptr;
+}
+
+int32 ULDSWeaponComponent::MagazineFor(const FLDSWeaponRow& Row, FName Key) const
+{
+	if (Row.Magazine <= 0)
+	{
+		return Row.Magazine;
+	}
+	const ULDSShopComponent* Shop = GetShop();
+	const float Mult = Shop ? Shop->GetMagazineMultiplier() * Shop->GetForgeMagazineMultiplier(Key) : 1.f;
+	return FMath::Max(1, FMath::RoundToInt(Row.Magazine * Mult));
+}
+
+float ULDSWeaponComponent::DamageMultiplierFor(const FLDSWeaponRow& Row, FName Key) const
+{
+	const ULDSShopComponent* Shop = GetShop();
+	if (!Shop)
+	{
+		return 1.f;
+	}
+	return Shop->GetDamageMultiplier() * Shop->GetForgeDamageMultiplier(Key) * (Row.IsMelee() ? Shop->GetMeleeDamageMultiplier() : 1.f);
+}
+
+float ULDSWeaponComponent::ReloadTimeFor(const FLDSWeaponRow& Row) const
+{
+	const ULDSShopComponent* Shop = GetShop();
+	return Row.ReloadEffective * (Shop ? Shop->GetReloadTimeMultiplier() : 1.f);
+}
+
+bool ULDSWeaponComponent::HasWeapon(FName Key) const
+{
+	for (const FLDSCarriedWeapon& W : Kit)
+	{
+		if (W.Key == Key)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+int32 ULDSWeaponComponent::GetMagazineSize() const
+{
+	return Kit.IsValidIndex(CurrentIndex) ? MagazineFor(GetCurrentRow(), Kit[CurrentIndex].Key) : 0;
 }
 
 const FLDSWeaponRow& ULDSWeaponComponent::GetCurrentRow() const
@@ -108,11 +169,13 @@ void ULDSWeaponComponent::StartFire()
 {
 	bTriggerHeld = true;
 	bFiredThisPress = false;
+	bDryPlayed = false;
 }
 
 void ULDSWeaponComponent::StopFire()
 {
 	bTriggerHeld = false;
+	SetFireLoop(NAME_None);
 }
 
 void ULDSWeaponComponent::StartAim()
@@ -135,21 +198,22 @@ void ULDSWeaponComponent::ServerSetAiming_Implementation(bool bNewAiming)
 void ULDSWeaponComponent::Reload()
 {
 	const FLDSWeaponRow& Row = GetCurrentRow();
-	if (Row.IsMelee() || IsReloading() || !Kit.IsValidIndex(CurrentIndex) || Kit[CurrentIndex].Ammo >= Row.Magazine)
+	if (Row.IsMelee() || IsReloading() || !Kit.IsValidIndex(CurrentIndex) || Kit[CurrentIndex].Ammo >= MagazineFor(Row, Kit[CurrentIndex].Key))
 	{
 		return;
 	}
-	ReloadTimeLeft = Row.ReloadEffective;
+	ReloadTimeLeft = ReloadTimeFor(Row);
 	OnReloadStarted.Broadcast(Kit[CurrentIndex].Ammo <= 0, ReloadTimeLeft);
+	PlayReloadSounds(Row);
 	ServerReload();
 }
 
 void ULDSWeaponComponent::ServerReload_Implementation()
 {
 	const FLDSWeaponRow& Row = GetCurrentRow();
-	if (!Row.IsMelee() && Kit.IsValidIndex(CurrentIndex) && Kit[CurrentIndex].Ammo < Row.Magazine)
+	if (!Row.IsMelee() && Kit.IsValidIndex(CurrentIndex) && Kit[CurrentIndex].Ammo < MagazineFor(Row, Kit[CurrentIndex].Key))
 	{
-		ReloadTimeLeft = Row.ReloadEffective;
+		ReloadTimeLeft = ReloadTimeFor(Row);
 	}
 }
 
@@ -158,7 +222,7 @@ void ULDSWeaponComponent::FinishReload()
 	ReloadTimeLeft = 0.f;
 	if (GetOwner()->HasAuthority() && Kit.IsValidIndex(CurrentIndex))
 	{
-		Kit[CurrentIndex].Ammo = GetCurrentRow().Magazine;
+		Kit[CurrentIndex].Ammo = MagazineFor(GetCurrentRow(), Kit[CurrentIndex].Key);
 	}
 }
 
@@ -205,7 +269,7 @@ void ULDSWeaponComponent::GiveWeapon(FName Key)
 		if (Existing && Existing->Slot == Row->Slot)
 		{
 			Kit[i].Key = Key;
-			Kit[i].Ammo = Row->Magazine;
+			Kit[i].Ammo = MagazineFor(*Row, Key);
 			Kit[i].ForgeLevel = 0;
 			CurrentIndex = i;
 			return;
@@ -243,6 +307,18 @@ void ULDSWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 			FireOnce();
 			bFiredThisPress = true;
 		}
+	}
+	else if (bTriggerHeld && Cooldown <= 0.f && !IsReloading() && Kit.IsValidIndex(CurrentIndex) && !GetCurrentRow().IsMelee()
+		&& Kit[CurrentIndex].Ammo <= 0 && !bDryPlayed)
+	{
+		bDryPlayed = true;
+		FVector Origin, Aim;
+		GetView(Origin, Aim);
+		ULDSSound::PlayWeaponEvent(this, ELDSWeaponEvent::DryFire, Origin + Aim * 40.f);
+	}
+	if (FireLoop && (!bTriggerHeld || IsReloading() || !CanFire()))
+	{
+		SetFireLoop(NAME_None);
 	}
 	ApplyFov(DeltaTime);
 }
@@ -295,7 +371,31 @@ void ULDSWeaponComponent::FireOnce()
 		Kit[CurrentIndex].Ammo = FMath::Max(0, Kit[CurrentIndex].Ammo - 1);
 	}
 	OnFired.Broadcast(Kit[CurrentIndex].Key, bEmptied);
+	if (!Row.IsMelee())
+	{
+		PlayLocalFireFx(Row, Kit[CurrentIndex].Key, Origin, Aim);
+		ELDSProjectileKind Unused;
+		if (!GetOwner()->HasAuthority() && !ALDSProjectile::KindForWeapon(Kit[CurrentIndex].Key, Row, Unused))
+		{
+			// the server resolves the shot; the shooter sees the same pellets at once from the same seed
+			TraceShot(Row, Origin, Aim, Seed, MoveFactorNow(), false, true);
+		}
+	}
 	ServerFire(Origin, Aim, Seed, bMoving);
+
+	const FVector Muzzle = Origin + Aim * 60.f;
+	if (Row.IsMelee())
+	{
+		ULDSSound::PlayWeaponEvent(this, Kit[CurrentIndex].Key == TEXT("maul") ? ELDSWeaponEvent::MeleeSwishHeavy : ELDSWeaponEvent::MeleeSwish, Muzzle);
+	}
+	else if (Row.Rate <= 0.05f && (Kit[CurrentIndex].Key == TEXT("minigun") || Kit[CurrentIndex].Key == TEXT("flame")))
+	{
+		SetFireLoop(Kit[CurrentIndex].Key == TEXT("minigun") ? TEXT("minigun_loop") : TEXT("flame_loop"));
+	}
+	else
+	{
+		ULDSSound::PlayGunshotById(this, Kit[CurrentIndex].Key, Muzzle);
+	}
 
 	if (!Row.IsMelee() && Kit[CurrentIndex].Ammo == 0)
 	{
@@ -335,12 +435,136 @@ void ULDSWeaponComponent::ServerFire_Implementation(FVector_NetQuantize Origin, 
 		return;
 	}
 	Kit[CurrentIndex].Ammo = FMath::Max(0, Kit[CurrentIndex].Ammo - 1);
+	if (SpawnProjectile(Row, Origin, Aim))
+	{
+		return;
+	}
 	const float MoveFactor = bMoving ? FMath::Min(1.f, GetOwner()->GetVelocity().Size2D() / MoveSpreadSpeed) : 0.f;
-	TraceShot(Row, Origin, Aim, Seed, MoveFactor, true);
+	const APawn* OwnerPawn = Cast<APawn>(GetOwner());
+	TraceShot(Row, Origin, Aim, Seed, MoveFactor, true, OwnerPawn && OwnerPawn->IsLocallyControlled());
+}
+
+float ULDSWeaponComponent::MoveFactorNow() const
+{
+	return GetOwner()->GetVelocity().Size2D() > 50.f ? FMath::Min(1.f, GetOwner()->GetVelocity().Size2D() / MoveSpreadSpeed) : 0.f;
+}
+
+bool ULDSWeaponComponent::SpawnProjectile(const FLDSWeaponRow& Row, const FVector& Origin, const FVector& Aim)
+{
+	ELDSProjectileKind Kind;
+	if (!Kit.IsValidIndex(CurrentIndex) || !ALDSProjectile::KindForWeapon(Kit[CurrentIndex].Key, Row, Kind))
+	{
+		return false;
+	}
+	// leave from a launcher's muzzle (low and to the right) but fly to where the crosshair points
+	const FVector Right = FVector::CrossProduct(Aim, FVector::UpVector).GetSafeNormal();
+	const FVector Up = FVector::CrossProduct(Right, Aim).GetSafeNormal();
+	const FVector Muzzle = Origin + Aim * 55.f + Right * 14.f - Up * 10.f;
+	FVector Dir = Aim;
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(LDSAimTrace), false, GetOwner());
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Origin, Origin + Aim * 12000.f, ECC_Visibility, Params) && Hit.Distance > 600.f)
+	{
+		Dir = (Hit.ImpactPoint - Muzzle).GetSafeNormal();
+	}
+	if (Kind == ELDSProjectileKind::Bolt || Kind == ELDSProjectileKind::Flare)
+	{
+		FRandomStream Stream(FMath::Rand());
+		const float S = Row.Spread;
+		Dir = (Dir + FVector(Stream.FRandRange(-S, S), Stream.FRandRange(-S, S), Stream.FRandRange(-S, S))).GetSafeNormal();
+	}
+	FLDSWeaponRow Scaled = Row;
+	Scaled.Damage *= DamageMultiplierFor(Row, Kit[CurrentIndex].Key);
+	return ALDSProjectile::Launch(GetWorld(), Kind, Muzzle, Dir, Cast<APawn>(GetOwner()), this, Scaled) != nullptr;
+}
+
+void ULDSWeaponComponent::ReportHit(AActor* Target, float Damage, FGameplayTag Zone, bool bKilled, const FVector& Location)
+{
+	OnHit.Broadcast(Target, Damage);
+	OnHitDetailed.Broadcast(Target, Damage, Zone, bKilled, Location);
+	if (ALDSPlayerState* PS = Cast<APawn>(GetOwner()) ? Cast<APawn>(GetOwner())->GetPlayerState<ALDSPlayerState>() : nullptr)
+	{
+		PS->AddPoints(FMath::RoundToInt(Damage * PointsPerDamage));
+	}
+}
+
+ULDSMuzzleFlash* ULDSWeaponComponent::GetFlash()
+{
+	if (!Flash && GetOwner())
+	{
+		Flash = NewObject<ULDSMuzzleFlash>(GetOwner(), TEXT("MuzzleFlash"));
+		Flash->RegisterComponent();
+	}
+	return Flash;
+}
+
+void ULDSWeaponComponent::PlayLocalFireFx(const FLDSWeaponRow& Row, FName Key, const FVector& Origin, const FVector& Aim)
+{
+	ULDSWeaponFX* Fx = ULDSWeaponFX::Get(this);
+	if (!Fx)
+	{
+		return;
+	}
+	ULDSMuzzleFlash* F = GetFlash();
+	const FVector Muzzle = F ? F->GetMuzzleWorld() : Origin + Aim * 60.f;
+	if (F && Row.Kind != TEXT("flame") && !Row.Quiet)
+	{
+		F->Fire(ULDSWeaponFX::StyleFor(Row, Key), bAiming ? 0.55f : 1.f);
+	}
+	Fx->MuzzleSmoke(Row, Key, Muzzle, Aim, true);
+	if (Row.Kind == TEXT("rocket") || Row.Kind == TEXT("nade"))
+	{
+		// the back-blast: smoke thrown out behind the launcher
+		for (int32 i = 0; i < 4; ++i)
+		{
+			FLDSEmit E;
+			E.bAdd = false; E.Pos = Origin - Aim * 80.f + FVector(0, 0, -15.f);
+			E.Vel = -Aim * (150.f + FMath::FRand() * 200.f) + FVector(FMath::FRandRange(-40.f, 40.f), FMath::FRandRange(-40.f, 40.f), 30.f);
+			E.Life = 0.9f; E.Size0 = 15.f; E.Size1 = 70.f; E.Color0 = FLinearColor(0.7f, 0.68f, 0.64f); E.Color1 = FLinearColor(0.25f, 0.24f, 0.23f);
+			E.Alpha = 0.5f; E.Gravity = -30.f;
+			Fx->Emit(E);
+		}
+	}
+	// brass: straight out of the port, or when the pump or bolt is worked
+	if (Row.Kind == TEXT("bullet") && !Row.Quiet && Key != TEXT("flint") && Key != TEXT("crossbow"))
+	{
+		const bool bCycled = Key == TEXT("pump") || Key == TEXT("lever") || Key == TEXT("bolt");
+		if (bCycled)
+		{
+			FTimerHandle H;
+			GetWorld()->GetTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(this, [this, Key]() { if (Kit.IsValidIndex(CurrentIndex)) { EjectCasingNow(GetCurrentRow(), Key); } }), 0.42f, false);
+		}
+		else
+		{
+			EjectCasingNow(Row, Key);
+		}
+	}
+}
+
+void ULDSWeaponComponent::EjectCasingNow(const FLDSWeaponRow& Row, FName Key)
+{
+	ULDSWeaponFX* Fx = ULDSWeaponFX::Get(this);
+	if (!Fx)
+	{
+		return;
+	}
+	FVector Origin, Aim;
+	GetView(Origin, Aim);
+	const FVector Right = FVector::CrossProduct(Aim, FVector::UpVector).GetSafeNormal();
+	FVector From = Origin + Aim * 40.f + Right * 12.f - FVector(0, 0, 10.f);
+	if (const ULDSViewModelComponent* VM = GetOwner()->FindComponentByClass<ULDSViewModelComponent>())
+	{
+		FTransform T;
+		if (VM->GetGunSocketTransform(TEXT("ejection"), T))
+		{
+			From = T.GetLocation();
+		}
+	}
+	Fx->EjectCasing(From, Right, Aim, GetOwner()->GetVelocity() * 0.5f, Row.Pellets > 1, Row.Pellets > 1 ? 1.f : Row.Slot == TEXT("s") ? 0.9f : 1.3f);
 }
 
 void ULDSWeaponComponent::TraceShot(const FLDSWeaponRow& Row, const FVector& Origin, const FVector& Aim, int32 Seed,
-	float MoveFactor, bool bApplyDamage)
+	float MoveFactor, bool bApplyDamage, bool bCosmetic)
 {
 	UWorld* World = GetWorld();
 	APawn* Shooter = Cast<APawn>(GetOwner());
@@ -356,6 +580,15 @@ void ULDSWeaponComponent::TraceShot(const FLDSWeaponRow& Row, const FVector& Ori
 		: Row.IsProjectile() ? LDSTags::Damage_Explosive
 		: LDSTags::Damage_Bullet;
 
+	const FName Key = Kit.IsValidIndex(CurrentIndex) ? Kit[CurrentIndex].Key : NAME_None;
+	ULDSWeaponFX* Fx = bCosmetic ? ULDSWeaponFX::Get(this) : nullptr;
+	ULDSMuzzleFlash* Muz = Fx ? GetFlash() : nullptr;
+	const FVector Muzzle = Muz ? Muz->GetMuzzleWorld() : Origin + Aim * 60.f;
+	const bool bFlame = Row.Kind == TEXT("flame");
+	const bool bEnergy = Row.Kind == TEXT("energy");
+	const FLinearColor Tint = Row.Tint.IsEmpty() ? FLinearColor(0.6f, 1.f, 0.7f) : FLinearColor::FromSRGBColor(FColor::FromHex(Row.Tint));
+	int32 FxBudget = 6;   // pellets that get a tracer and an impact
+
 	for (int32 Pellet = 0; Pellet < FMath::Max(1, Row.Pellets); ++Pellet)
 	{
 		FVector Dir = Aim + FVector(Stream.FRandRange(-Spread, Spread), Stream.FRandRange(-Spread, Spread),
@@ -363,28 +596,62 @@ void ULDSWeaponComponent::TraceShot(const FLDSWeaponRow& Row, const FVector& Ori
 		Dir.Normalize();
 
 		FHitResult Hit;
-		if (!World->LineTraceSingleByChannel(Hit, Origin, Origin + Dir * RangeCm, ECC_Visibility, Params))
+		const bool bHit = World->LineTraceSingleByChannel(Hit, Origin, Origin + Dir * RangeCm, ECC_Visibility, Params);
+		AActor* Target = bHit ? Hit.GetActor() : nullptr;
+		const bool bBody = Target && UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
+		const FGameplayTag Zone = bBody ? ULDSCombatLibrary::HitZoneFromBone(Hit.BoneName) : FGameplayTag();
+		const FVector End = bHit ? Hit.ImpactPoint : Origin + Dir * RangeCm;
+
+		if (Fx && (FxBudget > 0 || Pellet == 0))
+		{
+			--FxBudget;
+			if (bFlame)
+			{
+				if (Pellet == 0)
+				{
+					Fx->FlameStream(Muzzle, Dir, FVector::Dist(Muzzle, End), bBody, bHit && !bBody && Hit.ImpactNormal.Z > 0.6f, End, bHit ? FVector(Hit.ImpactNormal) : FVector::UpVector);
+				}
+			}
+			else
+			{
+				if (Key == TEXT("rail")) { Fx->RailBeam(Muzzle, End, Tint); }
+				else
+				{
+					Fx->ShotTracer(Row, Key, Muzzle, End, true);
+					if (Key == TEXT("ray")) { Fx->RayRings(Muzzle, End, Tint); }
+				}
+				if (bHit)
+				{
+					if (bEnergy)
+					{
+						Fx->Impact(ELDSImpactSurface::Energy, Hit.ImpactPoint, Hit.ImpactNormal, Dir, Tint);
+					}
+					else
+					{
+						Fx->Impact(ULDSWeaponFX::ClassifyHit(Hit, bBody && ULDSCombatLibrary::IsBlockedByArmour(Target, Zone)),
+							Hit.ImpactPoint, Hit.ImpactNormal, Dir, Tint);
+					}
+				}
+			}
+		}
+		if (bCosmetic && bHit)
+		{
+			OnImpact.Broadcast(Hit.ImpactPoint, Hit.ImpactNormal, Hit.PhysMaterial.Get(), Target);
+		}
+		if (!bApplyDamage || !bBody)
 		{
 			continue;
 		}
-		AActor* Target = Hit.GetActor();
-		if (!bApplyDamage || !Target || !UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target))
-		{
-			continue;
-		}
-		const FGameplayTag Zone = ULDSCombatLibrary::HitZoneFromBone(Hit.BoneName);
-		const float Damage = Row.Damage * ULDSCombatLibrary::HitZoneMultiplier(Zone, Row.HeadMultiplier);
+		const float Damage = Row.Damage * DamageMultiplierFor(Row, Key) * ULDSCombatLibrary::HitZoneMultiplier(Zone, Row.HeadMultiplier);
 		if (Row.BurnDps > 0.f)
 		{
 			ULDSCombatLibrary::ApplyBurn(Shooter, GetOwner(), Target, Row.BurnDps, Row.BurnDuration);
 		}
 		if (ULDSCombatLibrary::ApplyDamage(Shooter, GetOwner(), Target, Damage, DamageType, Zone))
 		{
-			OnHit.Broadcast(Target, Damage);
-			if (ALDSPlayerState* PS = Shooter ? Shooter->GetPlayerState<ALDSPlayerState>() : nullptr)
-			{
-				PS->AddPoints(FMath::RoundToInt(Damage * PointsPerDamage));
-			}
+			UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
+			const ULDSAttributeSet* Set = ASC ? ASC->GetSet<ULDSAttributeSet>() : nullptr;
+			ReportHit(Target, Damage, Zone, Set && Set->IsDead(), Hit.ImpactPoint);
 		}
 	}
 }
@@ -400,6 +667,7 @@ void ULDSWeaponComponent::MeleeSwing(const FLDSWeaponRow& Row, const FVector& Or
 	World->OverlapMultiByObjectType(Overlaps, Origin, FQuat::Identity,
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(ReachCm), Params);
 
+	const float MeleeDamage = Row.Damage * (Kit.IsValidIndex(CurrentIndex) ? DamageMultiplierFor(Row, Kit[CurrentIndex].Key) : 1.f);
 	const float CosHalf = FMath::Cos(FMath::DegreesToRadians(MeleeHalfAngleDeg));
 	TSet<AActor*> Struck;
 	for (const FOverlapResult& Overlap : Overlaps)
@@ -415,13 +683,19 @@ void ULDSWeaponComponent::MeleeSwing(const FLDSWeaponRow& Row, const FVector& Or
 			continue;
 		}
 		Struck.Add(Target);
-		if (bApplyDamage && ULDSCombatLibrary::ApplyDamage(Shooter, GetOwner(), Target, Row.Damage,
+		if (bApplyDamage && ULDSCombatLibrary::ApplyDamage(Shooter, GetOwner(), Target, MeleeDamage,
 			LDSTags::Damage_Melee, LDSTags::HitZone_Chest))
 		{
-			OnHit.Broadcast(Target, Row.Damage);
-			if (ALDSPlayerState* PS = Shooter ? Shooter->GetPlayerState<ALDSPlayerState>() : nullptr)
+			UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
+			const ULDSAttributeSet* Set = ASC ? ASC->GetSet<ULDSAttributeSet>() : nullptr;
+			ReportHit(Target, MeleeDamage, LDSTags::HitZone_Chest, Set && Set->IsDead(), Target->GetActorLocation());
+			ULDSSound::PlayWeaponEvent(this, Row.Damage >= 100.f ? ELDSWeaponEvent::MeleeHitHeavy : ELDSWeaponEvent::MeleeHit, Target->GetActorLocation());
+			if (Shooter && Shooter->IsLocallyControlled())
 			{
-				PS->AddPoints(FMath::RoundToInt(Row.Damage * PointsPerDamage));
+				if (ULDSWeaponFX* Fx = ULDSWeaponFX::Get(this))
+				{
+					Fx->Impact(ELDSImpactSurface::Flesh, Target->GetActorLocation() + FVector(0, 0, 40.f), -Aim, Aim, FLinearColor::White);
+				}
 			}
 		}
 	}
@@ -438,4 +712,63 @@ void ULDSWeaponComponent::ApplyFov(float DeltaTime)
 	const FLDSWeaponRow& Row = GetCurrentRow();
 	const float Target = BaseFov * (bAiming && !Row.IsMelee() ? Row.AdsZoom : 1.f);
 	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, Target, DeltaTime, 14.f));
+}
+
+void ULDSWeaponComponent::SetFireLoop(FName LoopName)
+{
+	if (LoopName == FireLoopName && (LoopName.IsNone() || FireLoop))
+	{
+		return;
+	}
+	if (FireLoop)
+	{
+		FireLoop->FadeOut(0.1f, 0.f);
+		FireLoop = nullptr;
+		if (FireLoopName == TEXT("flame_loop"))
+		{
+			ULDSSound::PlayNamedAtLocation(this, TEXT("flame_end"), GetOwner()->GetActorLocation(), ELDSAttenuation::GunNear);
+		}
+	}
+	FireLoopName = LoopName;
+	if (!LoopName.IsNone() && GetOwner()->GetRootComponent())
+	{
+		FireLoop = ULDSSound::StartLoopAttached(GetOwner()->GetRootComponent(), LoopName, ELDSAttenuation::GunFar);
+	}
+}
+
+void ULDSWeaponComponent::PlayReloadSounds(const FLDSWeaponRow& Row)
+{
+	const UWorld* World = GetWorld();
+	const AActor* Owner = GetOwner();
+	if (!World || !Owner || ReloadTimeLeft <= 0.f)
+	{
+		return;
+	}
+	const float Duration = ReloadTimeLeft;
+	const ELDSGunFamily Family = ULDSSound::FamilyFromWeaponId(Kit[CurrentIndex].Key);
+	const bool bShells = Family == ELDSGunFamily::Shotgun || Family == ELDSGunFamily::SawnOff;
+	auto Later = [this](float Delay, ELDSWeaponEvent Event)
+	{
+		FTimerHandle Handle;
+		GetWorld()->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this, Event]()
+		{
+			if (IsReloading())   // not if the weapon was swapped away
+			{
+				ULDSSound::PlayWeaponEvent(this, Event, GetOwner()->GetActorLocation() + FVector(0, 0, 150.f));
+			}
+		}), FMath::Max(Delay, 0.01f), false);
+	};
+	if (bShells)
+	{
+		const int32 Shells = FMath::Clamp(Row.Magazine, 2, 4);
+		for (int32 i = 0; i < Shells; ++i)
+		{
+			Later(Duration * (0.1f + 0.7f * i / Shells), ELDSWeaponEvent::ShellIn);
+		}
+		Later(Duration * 0.92f, ELDSWeaponEvent::Rack);
+		return;
+	}
+	ULDSSound::PlayWeaponEvent(this, ELDSWeaponEvent::MagOut, Owner->GetActorLocation() + FVector(0, 0, 150.f));
+	Later(Duration * 0.6f, ELDSWeaponEvent::MagIn);
+	Later(Duration * 0.92f, ELDSWeaponEvent::Rack);
 }

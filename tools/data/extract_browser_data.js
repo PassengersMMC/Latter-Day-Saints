@@ -157,15 +157,23 @@ const PORT = {
     side: { VmHipX: 0, VmHipY: -1, VmHipZ: 0.5, VmHipPitch: 0, VmHipYaw: -2, VmHipRoll: 0 },
     melee: { VmHipX: 0, VmHipY: 0, VmHipZ: 0, VmHipPitch: 0, VmHipYaw: 0, VmHipRoll: 0 },
     weapons: {
-      smg: { VmHipX: -5, VmHipY: 5, VmHipZ: -3.5 },   // the grease gun sits high and big: tuck it back, right and down
+      smg: { VmHipX: -5, VmHipY: 5, VmHipZ: -3.5, VmAdsX: 14 },   // ADS: push the stock end away from the eye   // the grease gun sits high and big: tuck it back, right and down
       crossbow: { VmHipY: 7, VmHipZ: -9 },   // tall reflex sight: sink it low and right so it stays out of the hip view
       maul: { VmHipY: 6, VmHipZ: -6 },   // slide the hold right and down, so the left sleeve stays off the bottom of the screen
       minigun: { VmHipY: 6, VmHipZ: -5, VmHipScale: 0.55 },   // heavy and huge: drawn at 55% at the hip, held low
       nade: { VmHipY: 5 },
       plasma: { VmHipY: 5, VmHipZ: -3 },
       sawn: { VmHipY: 5 },
-      rocket: { VmHipY: 5, VmHipZ: -1 },
+      rocket: { VmHipY: 5, VmHipZ: -1, VmAdsX: 22 },
     },
+  },
+  // Procedural finger grip family per weapon (Data/grip_poses.txt defines the poses; empty = the clips' own fingers).
+  gripFamily: {
+    pistol: 'pistol', revolver: 'pistol', mpistol: 'pistol', ray: 'pistol', flint: 'pistol',
+    smg: 'rifle', carbine: 'rifle', battle: 'rifle', lever: 'rifle', bolt: 'rifle', rail: 'rifle', lmg: 'rifle', autoshot: 'rifle',
+    pump: 'shotgun', sawn: 'shotgun',
+    minigun: 'heavy', rocket: 'heavy', nade: 'heavy', plasma: 'heavy', flame: 'heavy', crossbow: 'heavy',
+    claw: 'melee1', sword: 'melee1', trowel: 'melee1', maul: 'melee2',
   },
   enemyNotes: {
     rigRanged: 'The browser Rig had ranged=1 but its shockwave branch always ran first, so it never threw fireballs. The port cycles shockwave -> strike -> fireball volley (3 bolts, 5 when frenzied, 14 damage each like the wisp\'s, 9.5 m/s, plus a 1.5 s burn).',
@@ -255,14 +263,14 @@ write('weapons.json', {
   _portChanges: PORT.weaponNotes,
 });
 const ATT_SLOT_COLS = ['muzzle', 'barrel', 'under', 'optic', 'mag', 'stock', 'ammo', 'edge', 'hilt', 'metal'];
-writeCsv('weapons.csv', ['Name', 'DisplayName', 'Slot', 'Kind', 'WeaponClass', 'Damage', 'Pellets', 'Rate', 'Automatic', 'Magazine', 'Reload', 'ReloadEffective', 'Spread', 'Range', 'AdsZoom', 'HeadMultiplier', 'ScopedByDefault', 'MeleeReach', 'ProjectileSpeed', 'SplashRadius', 'ProjectileUpKick', 'ProjectileGravity', 'Quiet', 'Tint', 'ShotSample', 'ShotSamplePitch', 'ShotSampleGain', 'SynthPitch', 'SynthLength', 'SynthWeight', ...ATT_SLOT_COLS.map((s) => 'Att_' + s), 'BurnDuration', 'BurnDps', 'SlowDuration', 'SlowSpeedFactor', 'ViewModel', 'ViewModelMesh', 'VmHipX', 'VmHipY', 'VmHipZ', 'VmHipPitch', 'VmHipYaw', 'VmHipRoll', 'VmHipScale'],
+writeCsv('weapons.csv', ['Name', 'DisplayName', 'Slot', 'Kind', 'WeaponClass', 'Damage', 'Pellets', 'Rate', 'Automatic', 'Magazine', 'Reload', 'ReloadEffective', 'Spread', 'Range', 'AdsZoom', 'HeadMultiplier', 'ScopedByDefault', 'MeleeReach', 'ProjectileSpeed', 'SplashRadius', 'ProjectileUpKick', 'ProjectileGravity', 'Quiet', 'Tint', 'ShotSample', 'ShotSamplePitch', 'ShotSampleGain', 'SynthPitch', 'SynthLength', 'SynthWeight', ...ATT_SLOT_COLS.map((s) => 'Att_' + s), 'BurnDuration', 'BurnDps', 'SlowDuration', 'SlowSpeedFactor', 'ViewModel', 'ViewModelMesh', 'VmHipX', 'VmHipY', 'VmHipZ', 'VmHipPitch', 'VmHipYaw', 'VmHipRoll', 'VmHipScale', 'VmAdsX', 'GripFamily', 'GripBias', 'GripThumbBias'],
   Object.entries(weapons).map(([k, w]) => ({ Name: k, DisplayName: w.name, Slot: w.slot, Kind: w.kind, WeaponClass: w.class, Damage: w.damage, Pellets: w.pellets, Rate: w.rate, Automatic: w.automatic, Magazine: w.magazine ?? 0, Reload: w.reload ?? 0, ReloadEffective: w.reloadEffective ?? 0,
     Spread: w.spread ?? 0, Range: w.range ?? 0, AdsZoom: w.adsZoom ?? 0, HeadMultiplier: w.headMultiplier ?? 0, ScopedByDefault: !!w.scopedByDefault, MeleeReach: w.reach ?? 0, ProjectileSpeed: w.projectileSpeed ?? 0, SplashRadius: w.splashRadius ?? 0, ProjectileUpKick: w.projectileUpKick ?? 0, ProjectileGravity: w.projectileGravity ?? 0,
     Quiet: !!w.quiet, Tint: w.tint || '', ShotSample: w.shotSample?.sample || '', ShotSamplePitch: w.shotSample?.pitch ?? 0, ShotSampleGain: w.shotSample?.gain ?? 0, SynthPitch: w.synthSound?.pitch ?? 0, SynthLength: w.synthSound?.length ?? 0, SynthWeight: w.synthSound?.weight ?? 0,
     ...Object.fromEntries(ATT_SLOT_COLS.map((s) => ['Att_' + s, (w.attachments[s] || []).join(';')])),
     BurnDuration: 0, BurnDps: 0, SlowDuration: 0, SlowSpeedFactor: 1, ...PORT.weaponStatus[k],
     ViewModel: G('VM_FOR')[k] || '', ViewModelMesh: G('VM_FOR')[k] ? vmMesh(G('VM_FOR')[k]) : '',
-    VmHipScale: 1, ...PORT.viewModelHip[w.kind === 'melee' ? 'melee' : w.slot === 's' ? 'side' : 'long'], ...PORT.viewModelHip.weapons[k] })));
+    VmHipScale: 1, VmAdsX: 0, GripFamily: PORT.gripFamily[k] || '', GripBias: 0, GripThumbBias: 0, ...PORT.viewModelHip[w.kind === 'melee' ? 'melee' : w.slot === 's' ? 'side' : 'long'], ...PORT.viewModelHip.weapons[k] })));
 
 // ---------------------------------------------------------------- attachments
 const attachments = {}, slotLabel = Object.fromEntries([...G('ATT_GUN'), ...G('ATT_BLADE')]);

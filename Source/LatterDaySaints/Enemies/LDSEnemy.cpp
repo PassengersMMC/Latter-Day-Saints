@@ -1,5 +1,7 @@
 #include "Enemies/LDSEnemy.h"
 
+#include "Audio/LDSSound.h"
+
 #include "AbilitySystemComponent.h"
 #include "Abilities/LDSAttributeSet.h"
 #include "Abilities/LDSGameplayTags.h"
@@ -7,11 +9,12 @@
 #include "Animation/AnimSequenceBase.h"
 #include "Combat/LDSCombatLibrary.h"
 #include "Components/CapsuleComponent.h"
-#include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "NavigationPath.h"
+#include "NavigationSystem.h"
 #include "HAL/IConsoleManager.h"
 #include "Game/LDSPlayerState.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -20,26 +23,8 @@
 
 namespace
 {
-	// Tuning: 1 = stand still in the aim pose and never attack, 2 = the same in idle.
-	TAutoConsoleVariable<int32> CVarPose(TEXT("lds.enemy.Pose"), 0, TEXT("Zouave test pose: 0 off, 1 aim, 2 idle"));
-
-	const TCHAR* ZouaveDir = TEXT("/Game/Imported/BrowserGame/Characters/zouave/zouave/SkeletalMeshes/");
-
-	FSoftObjectPath ZouaveAsset(const TCHAR* Name)
-	{
-		const FString Path = FString(ZouaveDir) + Name + TEXT(".") + Name;
-		return FSoftObjectPath(Path);
-	}
-
-	bool IsAlivePlayer(const APawn* Pawn)
-	{
-		if (!Pawn || !Pawn->IsPlayerControlled())
-		{
-			return false;
-		}
-		const ALDSPlayerState* PS = Pawn->GetPlayerState<ALDSPlayerState>();
-		return !PS || !PS->GetAttributes() || !PS->GetAttributes()->IsDead();
-	}
+	// Tuning: stand still in a pose and never attack. 1 aim, 2 idle, 3 attack, 4 run, 5 walk.
+	TAutoConsoleVariable<int32> CVarPose(TEXT("lds.enemy.Pose"), 0, TEXT("Enemy test pose: 0 off, 1 aim, 2 idle, 3 attack, 4 run, 5 walk"));
 }
 
 ALDSEnemy::ALDSEnemy()
@@ -65,29 +50,6 @@ ALDSEnemy::ALDSEnemy()
 	Body->SetGenerateOverlapEvents(false);
 	Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 	Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-	static ConstructorHelpers::FObjectFinder<USkeletalMesh> BodyMesh(TEXT("/Game/Imported/BrowserGame/Characters/zouave/zouave/SkeletalMeshes/zouave.zouave"));
-	if (BodyMesh.Succeeded())
-	{
-		Body->SetSkeletalMesh(BodyMesh.Object);
-	}
-
-	Hat = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Fez"));
-	Hat->SetupAttachment(Body);
-	Hat->SetCollisionProfileName(TEXT("NoCollision"));
-	static ConstructorHelpers::FObjectFinder<USkeletalMesh> FezMesh(TEXT("/Game/Imported/BrowserGame/Characters/zouave/zouave/SkeletalMeshes/fez.fez"));
-	if (FezMesh.Succeeded())
-	{
-		Hat->SetSkeletalMesh(FezMesh.Object);
-	}
-
-	MuzzleFlash = CreateDefaultSubobject<UPointLightComponent>(TEXT("MuzzleFlash"));
-	MuzzleFlash->SetupAttachment(RootComponent);
-	MuzzleFlash->SetRelativeLocation(FVector(165.f, 10.f, 60.f));   // the musket's muzzle in the aim pose
-	MuzzleFlash->SetLightColor(FLinearColor(1.f, 0.62f, 0.3f));
-	MuzzleFlash->SetIntensityUnits(ELightUnits::Candelas);
-	MuzzleFlash->SetIntensity(0.f);
-	MuzzleFlash->SetAttenuationRadius(600.f);
-	MuzzleFlash->SetCastShadows(false);
 
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	Move->MaxWalkSpeed = BaseSpeed;
@@ -101,16 +63,47 @@ ALDSEnemy::ALDSEnemy()
 	AbilitySystem->SetIsReplicated(true);
 	AbilitySystem->SetReplicationMode(EGameplayEffectReplicationMode::Minimal);
 	Attributes = CreateDefaultSubobject<ULDSAttributeSet>(TEXT("Attributes"));
+}
 
-	AnimRise = TSoftObjectPtr<UAnimSequenceBase>(ZouaveAsset(TEXT("zouaverise")));
-	AnimIdle = TSoftObjectPtr<UAnimSequenceBase>(ZouaveAsset(TEXT("zouaveidle")));
-	AnimRun = TSoftObjectPtr<UAnimSequenceBase>(ZouaveAsset(TEXT("zouaverun")));
-	AnimAim = TSoftObjectPtr<UAnimSequenceBase>(ZouaveAsset(TEXT("zouaveaim")));
-	AnimFire = TSoftObjectPtr<UAnimSequenceBase>(ZouaveAsset(TEXT("zouavefire")));
-	AnimStab = TSoftObjectPtr<UAnimSequenceBase>(ZouaveAsset(TEXT("zouavestab")));
-	AnimHit = TSoftObjectPtr<UAnimSequenceBase>(ZouaveAsset(TEXT("zouavehit_front")));
-	AnimDeathA = TSoftObjectPtr<UAnimSequenceBase>(ZouaveAsset(TEXT("zouavedeath_forward")));
-	AnimDeathB = TSoftObjectPtr<UAnimSequenceBase>(ZouaveAsset(TEXT("zouavedeath_back")));
+void ALDSEnemy::ConfigureBody(const TCHAR* MeshPath, float Radius, float HalfHeight, float MeshScale)
+{
+	GetCapsuleComponent()->InitCapsuleSize(Radius, HalfHeight);
+	USkeletalMeshComponent* Body = GetMesh();
+	BodyBaseZ = -HalfHeight;
+	Body->SetRelativeLocation(FVector(0.f, 0.f, BodyBaseZ));
+	Body->SetRelativeScale3D(FVector(MeshScale));
+	ConstructorHelpers::FObjectFinder<USkeletalMesh> Finder(MeshPath);
+	if (Finder.Succeeded())
+	{
+		Body->SetSkeletalMesh(Finder.Object);
+	}
+}
+
+TSoftObjectPtr<UAnimSequenceBase> ALDSEnemy::AnimAsset(const TCHAR* Dir, const TCHAR* Name)
+{
+	return TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(FString(Dir) + Name + TEXT(".") + Name));
+}
+
+float ALDSEnemy::BodyHalfHeight() const
+{
+	return GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+}
+
+FText ALDSEnemy::GetDisplayName() const
+{
+	switch (EnemyType)
+	{
+	case ELDSEnemyType::Shambler: return NSLOCTEXT("LDSEnemy", "Zouave", "Zouave");
+	case ELDSEnemyType::Hound: return NSLOCTEXT("LDSEnemy", "Hound", "Hound");
+	case ELDSEnemyType::Wisp: return NSLOCTEXT("LDSEnemy", "Wisp", "Wisp");
+	case ELDSEnemyType::Brute: return NSLOCTEXT("LDSEnemy", "Craftsman", "The Craftsman");
+	case ELDSEnemyType::Ruffian: return NSLOCTEXT("LDSEnemy", "Ruffian", "Ruffian");
+	case ELDSEnemyType::Bee: return NSLOCTEXT("LDSEnemy", "Bee", "Bee");
+	case ELDSEnemyType::Rig: return NSLOCTEXT("LDSEnemy", "Rig", "The Rig");
+	case ELDSEnemyType::Captain: return NSLOCTEXT("LDSEnemy", "Captain", "Zouave captain");
+	case ELDSEnemyType::Colonel: return NSLOCTEXT("LDSEnemy", "Colonel", "Zouave colonel");
+	}
+	return FText::GetEmpty();
 }
 
 UAbilitySystemComponent* ALDSEnemy::GetAbilitySystemComponent() const
@@ -120,8 +113,8 @@ UAbilitySystemComponent* ALDSEnemy::GetAbilitySystemComponent() const
 
 void ALDSEnemy::SetWave(int32 Wave)
 {
-	// The browser: hp x (1 + 0.04 wave), speed x (1 + min(0.5, 0.02 wave)).
-	HealthScale = 1.f + 0.04f * Wave;
+	// The browser: hp x (1 + 0.04 wave) (the type may say otherwise), speed x (1 + min(0.5, 0.02 wave)).
+	HealthScale = ComputeHealthScale(Wave);
 	SpeedScale = 1.f + FMath::Min(0.5f, 0.02f * Wave);
 	GetCharacterMovement()->MaxWalkSpeed = BaseSpeed * SpeedScale;
 	// Before BeginPlay the ability system hasn't picked up its attribute set yet; BeginPlay applies the health then.
@@ -136,19 +129,20 @@ void ALDSEnemy::BeginPlay()
 {
 	Super::BeginPlay();
 
-	Rise = AnimRise.LoadSynchronous();
-	Idle = AnimIdle.LoadSynchronous();
-	Run = AnimRun.LoadSynchronous();
-	Aim = AnimAim.LoadSynchronous();
-	Fire = AnimFire.LoadSynchronous();
-	StabAnim = AnimStab.LoadSynchronous();
-	Hit = AnimHit.LoadSynchronous();
-	DeathA = AnimDeathA.LoadSynchronous();
-	DeathB = AnimDeathB.LoadSynchronous();
-
-	if (Hat && GetMesh())
+	RiseClip = AnimRise.LoadSynchronous();
+	IdleClip = AnimIdle.LoadSynchronous();
+	RunClip = AnimRun.LoadSynchronous();
+	WalkClip = AnimWalk.LoadSynchronous();
+	HitClip = AnimHit.LoadSynchronous();
+	DeathAClip = AnimDeathA.LoadSynchronous();
+	DeathBClip = AnimDeathB.LoadSynchronous();
+	AttackClips.Reset();
+	for (const TSoftObjectPtr<UAnimSequenceBase>& A : AnimAttacks)
 	{
-		Hat->SetLeaderPoseComponent(GetMesh());
+		if (UAnimSequenceBase* Loaded = A.LoadSynchronous())
+		{
+			AttackClips.Add(Loaded);
+		}
 	}
 
 	AbilitySystem->InitAbilityActorInfo(this, this);
@@ -162,13 +156,31 @@ void ALDSEnemy::BeginPlay()
 		.AddUObject(this, &ALDSEnemy::HandleHealthChanged);
 
 	BornAt = GetWorld()->GetTimeSeconds();
-	bPresses = FMath::FRand() < 0.35f;   // the browser's mb.ph < 2.1 of 6
+	PlaySfx(ELDSEnemyEvent::Rise);
+	UE_LOG(LogTemp, Log, TEXT("[LDSEnemy] %s born: mesh %s, rise %.2fs, idle %s, run %s"), *GetName(), *GetNameSafe(GetMesh()->GetSkeletalMeshAsset()),
+		RiseClip ? RiseClip->GetPlayLength() : -1.f, *GetNameSafe(IdleClip), *GetNameSafe(RunClip));
 	NextAttack = BornAt + 1.f;
-	if (Rise)
+	if (RiseClip)
 	{
-		PlayOnce(Rise);
+		RiseSeconds = FMath::Min(RiseClip->GetPlayLength(), 1.7f);
+		PlayOnce(RiseClip);
 		AnimState = EAnimState::Rise;
+		bSinkWhenRising = false;
 	}
+	else
+	{
+		RiseSeconds = 1.7f;
+	}
+}
+
+bool ALDSEnemy::IsAlivePlayer(const APawn* Pawn)
+{
+	if (!Pawn || !Pawn->IsPlayerControlled())
+	{
+		return false;
+	}
+	const ALDSPlayerState* PS = Pawn->GetPlayerState<ALDSPlayerState>();
+	return !PS || !PS->GetAttributes() || !PS->GetAttributes()->IsDead();
 }
 
 void ALDSEnemy::PlayLoop(EAnimState State, UAnimSequenceBase* Anim, float Rate)
@@ -210,7 +222,7 @@ APawn* ALDSEnemy::FindTarget(float& OutDist) const
 		{
 			continue;
 		}
-		const float D = FVector::Dist(P->GetActorLocation(), GetActorLocation());
+		const float D = FVector::Dist2D(P->GetActorLocation(), GetActorLocation());
 		if (D < OutDist)
 		{
 			OutDist = D;
@@ -220,47 +232,227 @@ APawn* ALDSEnemy::FindTarget(float& OutDist) const
 	return Best;
 }
 
-bool ALDSEnemy::ClearLine(const FVector& From, const FVector& To, const AActor* Target) const
+void ALDSEnemy::Hurt(APawn* Target, float Damage, FGameplayTag Type, FGameplayTag Zone) const
 {
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(LDSEnemyLine), false, this);
-	FHitResult HitResult;
-	if (!GetWorld()->LineTraceSingleByChannel(HitResult, From, To, ECC_Visibility, Params))
+	UE_LOG(LogTemp, Log, TEXT("[LDSEnemy] %s (%s) hits %s for %.0f"), *GetName(), LDSEnemies::TypeName(EnemyType), *GetNameSafe(Target), Damage);
+	ULDSCombatLibrary::ApplyDamage(const_cast<ALDSEnemy*>(this), const_cast<ALDSEnemy*>(this), Target, Damage, Type, Zone);
+}
+
+void ALDSEnemy::PlaySfx(ELDSEnemyEvent Event, float Volume) const
+{
+	ELDSEnemySound Who = ELDSEnemySound::Zouave;
+	switch (EnemyType)
 	{
-		return true;
+	case ELDSEnemyType::Hound: Who = ELDSEnemySound::Wolf; break;
+	case ELDSEnemyType::Brute: Who = ELDSEnemySound::Craftsman; break;
+	case ELDSEnemyType::Ruffian: Who = ELDSEnemySound::Ruffian; break;
+	case ELDSEnemyType::Bee: Who = ELDSEnemySound::Bee; break;
+	default: break;
 	}
-	return HitResult.GetActor() == Target;
+	ULDSSound::PlayEnemySound(this, Who, Event, GetActorLocation(), Volume);
+}
+
+UAnimSequenceBase* ALDSEnemy::PickAttackAnim() const
+{
+	return AttackClips.Num() > 0 ? AttackClips[FMath::RandRange(0, AttackClips.Num() - 1)].Get() : nullptr;
+}
+
+void ALDSEnemy::BeginMelee(APawn* Target, float Now)
+{
+	NextAttack = Now + MeleeCooldown;
+	PendingTarget = Target;
+	PendingMeleeAt = Now + MeleeWindup;
+	PlaySfx(ELDSEnemyEvent::Attack);
+	PlayOnce(PickAttackAnim(), AttackPlayRate);
+}
+
+void ALDSEnemy::OnMeleeLanded(APawn* Target, bool bStillInRange)
+{
+	if (bStillInRange)
+	{
+		Hurt(Target, MeleeDamage, LDSTags::Damage_Melee, LDSTags::HitZone_Chest);
+	}
+}
+
+bool ALDSEnemy::HasGroundAhead(const FVector& Dir) const
+{
+	const float Feet = GetActorLocation().Z - BodyHalfHeight();
+	const FVector At = GetActorLocation() + Dir * (GetCapsuleComponent()->GetScaledCapsuleRadius() + 140.f);
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(LDSEnemyGround), false, this);
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0.f, 0.f, 150.f), At - FVector(0.f, 0.f, 450.f), ECC_WorldStatic, Params))
+	{
+		return false;
+	}
+	return Hit.ImpactPoint.Z > Feet - 160.f && Hit.ImpactNormal.Z > 0.5f;
+}
+
+FVector ALDSEnemy::PathDirection(const FVector& Goal, float Now)
+{
+	if (Now >= NextPathAt || FVector::Dist2D(Goal, PathGoal) > 300.f)
+	{
+		NextPathAt = Now + 0.6f + FMath::FRand() * 0.3f;   // spread the queries over frames
+		PathGoal = Goal;
+		PathPoints.Reset();
+		PathIndex = 1;
+		if (UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(GetWorld(), GetActorLocation(), Goal, this))
+		{
+			if (Path->IsValid() && !Path->IsPartial() && Path->PathPoints.Num() > 1)
+			{
+				PathPoints = Path->PathPoints;
+			}
+		}
+	}
+	const FVector Here = GetActorLocation();
+	while (PathPoints.IsValidIndex(PathIndex) && FVector::Dist2D(Here, PathPoints[PathIndex]) < 120.f)
+	{
+		++PathIndex;
+	}
+	return PathPoints.IsValidIndex(PathIndex) ? (PathPoints[PathIndex] - Here).GetSafeNormal2D() : FVector::ZeroVector;
+}
+
+void ALDSEnemy::SteerAlong(const FVector& WantDir, float Now)
+{
+	FVector Dir = WantDir.GetSafeNormal2D();
+	if (Dir.IsNearlyZero())
+	{
+		return;
+	}
+	bTriedMove = true;
+	// A long way to go on foot: follow the navmesh round walls, fences and gullies when there is one here.
+	if (WantDir.Size2D() > 300.f && GetCharacterMovement()->IsMovingOnGround())
+	{
+		const FVector PathDir = PathDirection(GetActorLocation() + WantDir, Now);
+		if (!PathDir.IsNearlyZero())
+		{
+			Dir = PathDir;
+		}
+	}
+	if (Now < SidestepUntil)
+	{
+		Dir = Dir.RotateAngleAxis(70.f * SidestepSign, FVector::UpVector);
+	}
+	if (!HasGroundAhead(Dir))
+	{
+		// A drop or a bank in the way: turn to whichever side has ground.
+		bool bFound = false;
+		for (const float Angle : { 40.f, -40.f, 80.f, -80.f, 130.f, -130.f })
+		{
+			const FVector Try = Dir.RotateAngleAxis(Angle, FVector::UpVector);
+			if (HasGroundAhead(Try))
+			{
+				Dir = Try;
+				bFound = true;
+				break;
+			}
+		}
+		if (!bFound)
+		{
+			return;   // boxed in: stand (and count as stuck)
+		}
+	}
+	AddMovementInput(Dir, 1.f);
+}
+
+void ALDSEnemy::Think(APawn* Target, float Dist, float Now, float DeltaSeconds)
+{
+	const bool bBusy = IsBusy(Now);
+	const FVector ToTarget = Target->GetActorLocation() - GetActorLocation();
+	// The browser stops at 0.7 of its reach, so the swing always finds you.
+	if (Dist > MeleeRange * 0.7f && !bBusy)
+	{
+		SteerAlong(ToTarget, Now);
+	}
+	if (Dist < MeleeRange && Now > NextAttack && !bBusy)
+	{
+		BeginMelee(Target, Now);
+	}
+}
+
+void ALDSEnemy::UpdateLocomotionAnim(float Now, float Dist)
+{
+	const float Speed = GetVelocity().Size2D();
+	if (Speed > 20.f)
+	{
+		const bool bWalk = WalkClip && WalkClipSpeed > 0.f && Speed < 0.5f * (WalkClipSpeed + RunClipSpeed);
+		if (bWalk)
+		{
+			PlayLoop(EAnimState::Walk, WalkClip, FMath::Clamp(Speed / WalkClipSpeed, 0.4f, 1.6f));
+		}
+		else
+		{
+			PlayLoop(EAnimState::Run, RunClip, FMath::Clamp(Speed / RunClipSpeed, 0.4f, 1.6f));
+		}
+	}
+	else
+	{
+		PlayLoop(EAnimState::Idle, IdleClip);
+	}
+}
+
+void ALDSEnemy::ApplyTestPose(int32 Pose)
+{
+	switch (Pose)
+	{
+	case 3:
+		if (UAnimSequenceBase* A = AttackClips.Num() ? AttackClips[0].Get() : nullptr) { PlayLoop(EAnimState::Attack, A); }
+		break;
+	case 4: PlayLoop(EAnimState::Run, RunClip ? RunClip.Get() : IdleClip.Get()); break;
+	case 5: PlayLoop(EAnimState::Walk, WalkClip ? WalkClip.Get() : IdleClip.Get()); break;
+	default: PlayLoop(EAnimState::Idle, IdleClip); break;
+	}
 }
 
 void ALDSEnemy::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	const float Now = GetWorld()->GetTimeSeconds();
-	if (MuzzleFlash && FlashUntil > 0.f && Now > FlashUntil)
-	{
-		MuzzleFlash->SetIntensity(0.f);
-		FlashUntil = 0.f;
-	}
 	if (bDead)
 	{
 		return;
 	}
+	const float Now = GetWorld()->GetTimeSeconds();
+
+	// Up out of the earth, for those with no rise clip.
+	if (bSinkWhenRising && Now - BornAt < RiseSeconds)
+	{
+		const float U = FMath::Clamp((Now - BornAt) / RiseSeconds, 0.f, 1.f);
+		const float E = U * U * (3.f - 2.f * U);
+		GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, BodyBaseZ - (1.f - E) * BodyHalfHeight() * 1.9f));
+	}
+	else if (bSinkWhenRising && !GetMesh()->GetRelativeLocation().Equals(FVector(0.f, 0.f, BodyBaseZ), 0.1f))
+	{
+		GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, BodyBaseZ));
+	}
 
 	if (const int32 Pose = CVarPose.GetValueOnGameThread())
 	{
-		PlayLoop(Pose == 1 ? EAnimState::Aim : EAnimState::Idle, Pose == 1 ? Aim : Idle);
+		ApplyTestPose(Pose);
 		return;
+	}
+
+	// A swing's wind-up runs out.
+	if (PendingMeleeAt > 0.f && Now >= PendingMeleeAt)
+	{
+		PendingMeleeAt = 0.f;
+		APawn* Victim = PendingTarget.Get();
+		const bool bNear = Victim && IsAlivePlayer(Victim) && FVector::Dist2D(Victim->GetActorLocation(), GetActorLocation()) <= MeleeRange * 1.3f;
+		if (HasAuthority())
+		{
+			OnMeleeLanded(Victim, bNear);
+		}
 	}
 
 	float Dist = 0.f;
 	APawn* Target = FindTarget(Dist);
-	const bool bBusy = Now < BusyUntil;
+	const bool bBusy = IsBusy(Now);
+	const bool bRising = IsRising(Now);
 
 	if (!Target)
 	{
 		if (!bBusy)
 		{
-			PlayLoop(EAnimState::Idle, Idle);
+			PlayLoop(EAnimState::Idle, IdleClip);
 		}
 		return;
 	}
@@ -268,93 +460,46 @@ void ALDSEnemy::Tick(float DeltaSeconds)
 	// Face the target.
 	const FVector ToTarget = Target->GetActorLocation() - GetActorLocation();
 	const FRotator Want(0.f, ToTarget.Rotation().Yaw, 0.f);
-	SetActorRotation(FMath::RInterpTo(GetActorRotation(), Want, DeltaSeconds, 6.f));
+	SetActorRotation(FMath::RInterpTo(GetActorRotation(), Want, DeltaSeconds, FacingSpeed()));
 
-	if (HasAuthority() && Now - BornAt > 1.f && AnimState != EAnimState::Rise)
+	if (!bAlerted && !bRising)
 	{
-		// Move: musket men hold at range unless they can't see, or are the pressing kind.
-		const bool bAdvance = (Dist > HoldDistance || Now < BlindUntil || bPresses) && Dist > 150.f;
-		if (bAdvance && !bBusy)
+		bAlerted = true;
+		PlaySfx(ELDSEnemyEvent::Alert);
+	}
+	if (HasAuthority() && Now >= NextStuckCheck)
+	{
+		NextStuckCheck = Now + 0.5f;
+		if (bTriedMove && FVector::Dist2D(GetActorLocation(), StuckFrom) < 30.f)
 		{
-			AddMovementInput(ToTarget.GetSafeNormal2D(), 1.f);
-		}
-
-		if (Dist < MusketRange && Now > NextAttack && !bBusy)
-		{
-			if (Dist < StabRange)
+			StuckTime += 0.5f;
+			if (StuckTime >= 3.f)
 			{
-				Stab(Target);
-			}
-			else
-			{
-				FireMusket(Target, Dist);
+				SidestepUntil = Now + 1.5f;
+				SidestepSign = FMath::RandBool() ? 1.f : -1.f;
+				StuckTime = 0.f;
 			}
 		}
+		else
+		{
+			StuckTime = 0.f;
+		}
+		bTriedMove = false;
+		StuckFrom = GetActorLocation();
+	}
+	if (HasAuthority() && !bRising)
+	{
+		Think(Target, Dist, Now, DeltaSeconds);
 	}
 
 	if (AnimState == EAnimState::Rise && !bBusy)
 	{
 		AnimState = EAnimState::None;
 	}
-	if (!bBusy && AnimState != EAnimState::Rise)
+	if (!bBusy && AnimState != EAnimState::Rise && !bRising)
 	{
-		const float Speed = GetVelocity().Size2D();
-		if (Speed > 20.f)
-		{
-			PlayLoop(EAnimState::Run, Run, FMath::Clamp(Speed / RunClipSpeed, 0.4f, 1.6f));
-		}
-		else if (Now - LastShot < MusketCooldown + 1.f && Aim)
-		{
-			PlayLoop(EAnimState::Aim, Aim);
-		}
-		else
-		{
-			PlayLoop(EAnimState::Idle, Idle);
-		}
+		UpdateLocomotionAnim(Now, Dist);
 	}
-}
-
-void ALDSEnemy::FireMusket(APawn* Target, float Dist)
-{
-	const float Now = GetWorld()->GetTimeSeconds();
-	const FVector Fwd = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
-	const float FeetZ = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-	const FVector Muzzle = FVector(GetActorLocation().X, GetActorLocation().Y, FeetZ + 138.f) + Fwd * 100.f;
-	const float TargetFeet = Target->GetActorLocation().Z - Target->GetSimpleCollisionHalfHeight();
-	const FVector AimAt(Target->GetActorLocation().X, Target->GetActorLocation().Y, TargetFeet + 115.f);
-
-	if (!ClearLine(Muzzle, AimAt, Target))
-	{
-		BlindUntil = Now + 1.6f;   // no clear line: he moves up instead
-		NextAttack = Now + 0.5f;
-		return;
-	}
-
-	NextAttack = Now + MusketCooldown * FMath::FRandRange(0.85f, 1.15f);
-	LastShot = Now;
-	PlayOnce(Fire);
-	if (MuzzleFlash)
-	{
-		MuzzleFlash->SetIntensity(400.f);
-		FlashUntil = Now + 0.07f;
-	}
-
-	const float TargetSpeedMs = Target->GetVelocity().Size2D() / 100.f;
-	const float HitChance = FMath::Clamp(0.86f - (Dist / 100.f) * 0.021f - TargetSpeedMs * 0.07f, 0.18f, 0.86f);
-	const bool bHits = FMath::FRand() < HitChance;
-	UE_LOG(LogTemp, Verbose, TEXT("LDSEnemy %s fires at %.1f m: %s"), *GetName(), Dist / 100.f, bHits ? TEXT("hit") : TEXT("miss"));
-	if (bHits)
-	{
-		ULDSCombatLibrary::ApplyDamage(this, this, Target, MusketDamage, LDSTags::Damage_Bullet, LDSTags::HitZone_Chest);
-	}
-}
-
-void ALDSEnemy::Stab(APawn* Target)
-{
-	const float Now = GetWorld()->GetTimeSeconds();
-	NextAttack = Now + StabCooldown;
-	PlayOnce(StabAnim, 1.2f);
-	ULDSCombatLibrary::ApplyDamage(this, this, Target, StabDamage, LDSTags::Damage_Melee, LDSTags::HitZone_Chest);
 }
 
 void ALDSEnemy::HandleHealthChanged(const FOnAttributeChangeData& Data)
@@ -364,10 +509,15 @@ void ALDSEnemy::HandleHealthChanged(const FOnAttributeChangeData& Data)
 		return;
 	}
 	const float Now = GetWorld()->GetTimeSeconds();
-	// A flinch, but not over a shot or a stab already under way, and not every pellet of a shotgun.
-	if (Hit && AnimState != EAnimState::OneShot && AnimState != EAnimState::Rise)
+	if (Now - LastHurtSound > 0.5f)
 	{
-		PlayOnce(Hit, 1.3f);
+		LastHurtSound = Now;
+		PlaySfx(ELDSEnemyEvent::Hurt);
+	}
+	// A flinch, but not over a swing already under way, and not every pellet of a shotgun.
+	if (HitClip && AnimState != EAnimState::OneShot && AnimState != EAnimState::Rise)
+	{
+		PlayOnce(HitClip, 1.3f);
 		BusyUntil = FMath::Min(BusyUntil, Now + 0.35f);
 	}
 }
@@ -380,6 +530,9 @@ void ALDSEnemy::HandleDeath(AActor* Victim, AActor* Killer, float Damage)
 	}
 	bDead = true;
 	AnimState = EAnimState::Dead;
+	UE_LOG(LogTemp, Log, TEXT("[LDSEnemy] %s (%s) died"), *GetName(), LDSEnemies::TypeName(EnemyType));
+	PendingMeleeAt = 0.f;
+	PlaySfx(ELDSEnemyEvent::Death);
 
 	if (const APawn* KillerPawn = Cast<APawn>(Killer))
 	{
@@ -393,11 +546,19 @@ void ALDSEnemy::HandleDeath(AActor* Victim, AActor* Killer, float Damage)
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	if (UAnimSequenceBase* Death = FMath::RandBool() ? DeathA : DeathB)
+	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, BodyBaseZ));
+	UAnimSequenceBase* Death = FMath::RandBool() ? DeathAClip.Get() : DeathBClip.Get();
+	if (!Death)
+	{
+		Death = DeathAClip ? DeathAClip.Get() : DeathBClip.Get();
+	}
+	if (Death)
 	{
 		GetMesh()->PlayAnimation(Death, false);
 		GetMesh()->SetPlayRate(1.f);
 	}
+	OnDied();
 	SetLifeSpan(8.f);
 	OnEnemyDied.Broadcast(this);
+	OnEnemyKilled.Broadcast(this, Killer);
 }

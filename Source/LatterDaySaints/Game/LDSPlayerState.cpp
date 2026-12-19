@@ -2,6 +2,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "Abilities/LDSAttributeSet.h"
+#include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
 
 ALDSPlayerState::ALDSPlayerState()
@@ -28,6 +29,11 @@ bool ALDSPlayerState::AddPoints(int32 Delta)
 		return false;
 	}
 	const int32 Old = Points;
+	// The double-points coin (browser addPts): earnings count twice while it lasts. Spending is never doubled.
+	if (Delta > 0 && GetWorld() && GetWorld()->GetTimeSeconds() < DoublePointsUntil)
+	{
+		Delta *= 2;
+	}
 	Points += Delta;
 	OnPointsChanged.Broadcast(Points, Points - Old);
 	return true;
@@ -38,6 +44,7 @@ void ALDSPlayerState::ResetForMatch()
 	if (HasAuthority())
 	{
 		const int32 Old = Points;
+		DoublePointsUntil = 0.0;
 		Points = StartingPoints;
 		OnPointsChanged.Broadcast(Points, Points - Old);
 	}

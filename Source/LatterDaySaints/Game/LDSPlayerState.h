@@ -39,6 +39,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Points")
 	FLDSPointsChanged OnPointsChanged;
 
+	/** Server: world time until which positive AddPoints deltas are doubled (the double-points coin, World/LDSDrop*). */
+	double DoublePointsUntil = 0.0;
+
 	// Server bookkeeping for health regeneration (ALDSWaveDirector).
 	float RegenLastHealth = 100.f;
 	float RegenLastHurt = -100.f;

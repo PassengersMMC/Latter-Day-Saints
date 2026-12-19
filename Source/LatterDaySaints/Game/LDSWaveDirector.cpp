@@ -1,6 +1,7 @@
 #include "Game/LDSWaveDirector.h"
 
 #include "Abilities/LDSAttributeSet.h"
+#include "Audio/LDSSound.h"
 #include "Enemies/LDSEnemy.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -8,10 +9,13 @@
 #include "EngineUtils.h"
 #include "Fonts/SlateFontInfo.h"
 #include "Game/LDSPlayerState.h"
+#include "World/LDSShopComponent.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerStart.h"
 #include "Kismet/GameplayStatics.h"
+#include "NavigationPath.h"
+#include "NavigationSystem.h"
 #include "Net/UnrealNetwork.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/SCompoundWidget.h"
@@ -147,7 +151,6 @@ ALDSWaveDirector::ALDSWaveDirector()
 	PrimaryActorTick.bCanEverTick = true;
 	bReplicates = true;
 	bAlwaysRelevant = true;
-	EnemyClass = ALDSEnemy::StaticClass();
 }
 
 void ALDSWaveDirector::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -238,7 +241,7 @@ void ALDSWaveDirector::StopMatch()
 		}
 	}
 	Alive.Reset();
-	Queued = 0;
+	Queue.Reset();
 	Remaining = 0;
 	bRunning = false;
 }
@@ -251,13 +254,25 @@ void ALDSWaveDirector::SkipLull()
 	}
 }
 
+bool ALDSWaveDirector::CallNextWave()
+{
+	if (!HasAuthority() || !bRunning || !bLull || bWiped)
+	{
+		return false;
+	}
+	// The browser: if (waveAt > t + 2.5) waveAt = t + 2.5.
+	LullEndsAt = FMath::Min(LullEndsAt, GetWorld()->GetTimeSeconds() + BellDelay);
+	ULDSSound::PlayUI(this, TEXT("bell_muster"));
+	return true;
+}
+
 void ALDSWaveDirector::KillAll()
 {
 	if (!HasAuthority())
 	{
 		return;
 	}
-	Queued = 0;
+	Queue.Reset();
 	for (ALDSEnemy* E : TArray<TObjectPtr<ALDSEnemy>>(Alive))
 	{
 		if (IsValid(E) && E->GetAbilitySystemComponent())
@@ -273,8 +288,13 @@ void ALDSWaveDirector::BeginWave()
 {
 	++Wave;
 	bLull = false;
-	Queued = FMath::RoundToInt(3.f + 1.75f * Wave);
-	Remaining = Queued;
+	ULDSSound::PlayUI(this, TEXT("wave"));
+	if (Wave % 10 == 0)
+	{
+		ULDSSound::PlayUI(this, TEXT("bell_deep"));
+	}
+	Queue = BuildWaveList(Wave);
+	Remaining = Queue.Num();
 	NextTrickle = GetWorld()->GetTimeSeconds() + 1.f;
 }
 
@@ -313,15 +333,17 @@ void ALDSWaveDirector::Tick(float DeltaSeconds)
 
 	Alive.RemoveAll([](const TObjectPtr<ALDSEnemy>& E) { return !IsValid(E) || E->IsDead(); });
 	const int32 Cap = FMath::Min(MaxAlive, 5 + FMath::Min(7, Wave));
-	if (Queued > 0 && Alive.Num() < Cap && Now > NextTrickle)
+	if (Now > NextCull)
+	{
+		NextCull = Now + 1.f;
+		CullStuck(Now);
+	}
+	if (Queue.Num() > 0 && Alive.Num() < Cap && Now > NextTrickle)
 	{
 		NextTrickle = Now + TrickleInterval;
-		if (TrySpawn())
-		{
-			--Queued;
-		}
+		TrySpawn();
 	}
-	Remaining = Queued + Alive.Num();
+	Remaining = Queue.Num() + Alive.Num();
 
 	if (Remaining == 0)
 	{
@@ -406,6 +428,10 @@ void ALDSWaveDirector::ResetPlayers()
 		if (bFullReset)
 		{
 			PS->ResetForMatch();
+			if (ULDSShopComponent* Shop = ULDSShopComponent::Get(PS))
+			{
+				Shop->ResetPerks();
+			}
 			if (APawn* Pawn = PC->GetPawn(); Pawn && Starts.Num() > 0)
 			{
 				Pawn->TeleportTo(Starts[0]->GetActorLocation(), Starts[0]->GetActorRotation());
@@ -413,6 +439,225 @@ void ALDSWaveDirector::ResetPlayers()
 			}
 		}
 	}
+}
+
+namespace
+{
+	FVector NearestPlayerTo(const TArray<FVector>& Players, const FVector& P)
+	{
+		FVector Best = Players[0];
+		for (const FVector& Pl : Players)
+		{
+			if (FVector::Dist2D(Pl, P) < FVector::Dist2D(Best, P))
+			{
+				Best = Pl;
+			}
+		}
+		return Best;
+	}
+}
+
+bool ALDSWaveDirector::IsReachable(const FVector& From, const FVector& To) const
+{
+	// The navmesh, when it covers both ends, has the last word.
+	if (UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
+	{
+		if (const UNavigationPath* Path = Nav->FindPathToLocationSynchronously(GetWorld(), From, To))
+		{
+			if (Path->IsValid() && !Path->IsPartial())
+			{
+				return true;
+			}
+		}
+	}
+
+	// Otherwise walk the straight line to the player in 1.5 m steps, finding the ground at each. Reject a spawn with
+	// no ground, a drop of more than 1.3 m, a gully (more than 2.5 m below both ends) or a rise that goes on for more
+	// than 4.5 m (a bank). A short rise is a trunk or stone in the way of the trace, which the enemy walks round.
+	const float Dist = FVector::Dist2D(From, To);
+	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Dist / 150.f), 1, 60);
+	const float LowLimit = FMath::Min(From.Z, To.Z) - 250.f;
+	float PrevZ = From.Z;
+	int32 Blocked = 0;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(LDSWaveReach), false);
+	for (int32 i = 1; i <= Steps; ++i)
+	{
+		const FVector P = FMath::Lerp(From, To, float(i) / Steps);
+		FHitResult Hit;
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, FVector(P.X, P.Y, PrevZ + 300.f), FVector(P.X, P.Y, PrevZ - 1000.f), ECC_WorldStatic, Params))
+		{
+			return false;
+		}
+		const float Step = Hit.ImpactPoint.Z - PrevZ;
+		if (Step < -130.f || Hit.ImpactPoint.Z < LowLimit)
+		{
+			return false;
+		}
+		if (Step > 130.f)
+		{
+			if (++Blocked > 3)
+			{
+				return false;
+			}
+			continue;
+		}
+		Blocked = 0;
+		PrevZ = Hit.ImpactPoint.Z;
+	}
+	return true;
+}
+
+void ALDSWaveDirector::CullStuck(float Now)
+{
+	// An enemy that has not moved for 8 s and is far from every player goes back in the queue and rises somewhere else.
+	for (int32 i = Alive.Num() - 1; i >= 0; --i)
+	{
+		ALDSEnemy* E = Alive[i];
+		if (!IsValid(E))
+		{
+			continue;
+		}
+		const ELDSEnemyType T = E->GetEnemyType();
+		if (T == ELDSEnemyType::Rig || T == ELDSEnemyType::Wisp || T == ELDSEnemyType::Bee)
+		{
+			continue;
+		}
+		FTrack& Track = Tracks.FindOrAdd(E);
+		if (Track.Since == 0.f || FVector::Dist(Track.Pos, E->GetActorLocation()) > 150.f)
+		{
+			Track.Pos = E->GetActorLocation();
+			Track.Since = Now;
+			continue;
+		}
+		float Nearest = TNumericLimits<float>::Max();
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			if (const APawn* P = It->Get() ? It->Get()->GetPawn() : nullptr)
+			{
+				Nearest = FMath::Min(Nearest, FVector::Dist2D(P->GetActorLocation(), E->GetActorLocation()));
+			}
+		}
+		if (Now - Track.Since > 8.f && Nearest > 1800.f)
+		{
+			UE_LOG(LogTemp, Log, TEXT("[LDSWaves] %s stuck at (%.0f,%.0f,%.0f), %.0f m from the nearest player: re-queued"),
+				*E->GetName(), E->GetActorLocation().X, E->GetActorLocation().Y, E->GetActorLocation().Z, Nearest / 100.f);
+			Tracks.Remove(E);
+			Alive.RemoveAt(i);
+			E->Destroy();
+			Queue.Add(T);
+		}
+	}
+	for (auto It = Tracks.CreateIterator(); It; ++It)
+	{
+		if (!It.Key().IsValid())
+		{
+			It.RemoveCurrent();
+		}
+	}
+}
+
+TArray<ELDSEnemyType> ALDSWaveDirector::BuildWaveList(int32 N) const
+{
+	// The browser's waveList, line for line.
+	TArray<ELDSEnemyType> List;
+	const int32 Base = FMath::RoundToInt(3.f + N * 1.75f);
+	for (int32 i = 0; i < Base; ++i)
+	{
+		const float R = FMath::FRand();
+		if (N >= 3 && R < FMath::Min(0.4f, 0.15f + N * 0.013f))
+		{
+			List.Add(ELDSEnemyType::Brute);
+		}
+		else if (N >= 2 && R < 0.36f)
+		{
+			List.Add(ELDSEnemyType::Wisp);
+		}
+		else
+		{
+			List.Add(ELDSEnemyType::Shambler);
+		}
+	}
+	auto InsertRandom = [&List](ELDSEnemyType T) { List.Insert(T, FMath::RandRange(0, List.Num())); };
+	if (N % 5 == 0)
+	{
+		// The hounds run only every fifth wave, as a pack: one knot of them at a random place in the order.
+		const int32 At = FMath::RandRange(0, List.Num());
+		for (int32 i = 0; i < FMath::Min(12, 3 + (N / 5) * 2); ++i)
+		{
+			List.Insert(ELDSEnemyType::Hound, At);
+		}
+	}
+	// Bees, min(6, 1 + n/2) of them, drift in through every wave.
+	for (int32 i = 0; i < FMath::Min(6, 1 + N / 2); ++i)
+	{
+		InsertRandom(ELDSEnemyType::Bee);
+	}
+	if (N % 5 == 0)
+	{
+		for (int32 i = 0; i < FMath::Min(3, N / 5); ++i)
+		{
+			List.Add(ELDSEnemyType::Ruffian);
+		}
+	}
+	if (N % 10 == 0)
+	{
+		List.Add(ELDSEnemyType::Rig);   // spawned first (from the back); skipped if LDSRigBoss isn't there
+	}
+
+	// What can't be spawned yet: a wisp's place goes to a shambler so the wave keeps its size; the rest are left out.
+	for (int32 i = List.Num() - 1; i >= 0; --i)
+	{
+		if (LDSEnemies::ClassForType(List[i]))
+		{
+			continue;
+		}
+		if (List[i] == ELDSEnemyType::Wisp)
+		{
+			List[i] = ELDSEnemyType::Shambler;
+		}
+		else
+		{
+			List.RemoveAt(i);
+		}
+	}
+	return List;
+}
+
+bool ALDSWaveDirector::FindTownSpot(const TArray<FVector>& Players, FVector& Out) const
+{
+	// The browser's TW_RISE, in town-local metres (x, z): [x0, z0, x1, z1]. UE X = origin + x * 100, UE Y = z * 100
+	// (the town builder puts the browser's z on +Y; its origin is bentley_valley.json "town_centre_world_cm").
+	static const float Rise[][4] = {
+		{ 34, 20, 47, 40 }, { 34, 20, 47, 40 }, { -64, -34, -48, 34 }, { 48, -34, 64, 34 }, { -60, -60, -12, -57 },
+		{ 12, -60, 60, -57 }, { -48, 34, 12, 44 }, { -44, -40, -14, -22 }, { 22, -30, 44, -14 },
+	};
+	constexpr float Far = 4800.f, Near = 1300.f;   // townSpot(TW_RISE, 48, 13)
+	for (int32 Try = 0; Try < 40; ++Try)
+	{
+		const float* Q = Rise[FMath::RandRange(0, UE_ARRAY_COUNT(Rise) - 1)];
+		const float X = TownOrigin.X + FMath::Lerp(Q[0], Q[2], FMath::FRand()) * 100.f;
+		const float Y = TownOrigin.Y + FMath::Lerp(Q[1], Q[3], FMath::FRand()) * 100.f;
+		float Nearest = TNumericLimits<float>::Max();
+		for (const FVector& P : Players)
+		{
+			Nearest = FMath::Min(Nearest, FVector::Dist2D(P, FVector(X, Y, 0.f)));
+		}
+		if ((Nearest > Far && Try < 30) || Nearest < Near)
+		{
+			continue;
+		}
+		// The town's floor: from a little above the player (so roofs don't catch it) down.
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(LDSWaveTown), false);
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, FVector(X, Y, Players[0].Z + 300.f), FVector(X, Y, Players[0].Z - 2500.f), ECC_WorldStatic, Params)
+			|| Hit.ImpactNormal.Z < 0.7f || !IsReachable(Hit.ImpactPoint, NearestPlayerTo(Players, Hit.ImpactPoint)))
+		{
+			continue;
+		}
+		Out = Hit.ImpactPoint;
+		return true;
+	}
+	return false;
 }
 
 bool ALDSWaveDirector::FindSpawnPoint(FVector& Out) const
@@ -428,6 +673,12 @@ bool ALDSWaveDirector::FindSpawnPoint(FVector& Out) const
 	if (Players.Num() == 0)
 	{
 		return false;
+	}
+
+	// In Chapmanville the dead come up out of the town's own ground (churchyard, fields, mud, pasture).
+	if (Players[0].X > TownMinX)
+	{
+		return FindTownSpot(Players, Out);
 	}
 
 	// In the woods the dead rise round the field; anywhere else, round the first player.
@@ -457,11 +708,12 @@ bool ALDSWaveDirector::FindSpawnPoint(FVector& Out) const
 		FHitResult Hit;
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(LDSWaveSpawn), false);
 		const FVector From(P.X, P.Y, Players[0].Z + 6000.f), To(P.X, P.Y, Players[0].Z - 8000.f);
-		if (!GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_WorldStatic, Params) || Hit.ImpactNormal.Z < 0.7f)
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_WorldStatic, Params) || Hit.ImpactNormal.Z < 0.7f
+			|| !IsReachable(Hit.ImpactPoint, NearestPlayerTo(Players, Hit.ImpactPoint)))
 		{
 			continue;
 		}
-		Out = Hit.ImpactPoint + FVector(0.f, 0.f, 96.f);
+		Out = Hit.ImpactPoint;
 		return true;
 	}
 	return false;
@@ -469,25 +721,42 @@ bool ALDSWaveDirector::FindSpawnPoint(FVector& Out) const
 
 bool ALDSWaveDirector::TrySpawn()
 {
-	FVector Where;
-	if (!EnemyClass || !FindSpawnPoint(Where))
+	if (Queue.Num() == 0)
 	{
 		return false;
 	}
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
-	const FTransform Xf(FRotator(0.f, FMath::FRand() * 360.f, 0.f), Where);
-	ALDSEnemy* Enemy = GetWorld()->SpawnActorDeferred<ALDSEnemy>(EnemyClass, Xf, this, nullptr, Params.SpawnCollisionHandlingOverride);
+	const ELDSEnemyType Type = Queue.Last();
+	const float Now = GetWorld()->GetTimeSeconds();
+
+	FVector Where;
+	if (Type == ELDSEnemyType::Hound && Now < PackUntil)
+	{
+		// The pack rises together.
+		const float A = FMath::FRand() * UE_TWO_PI;
+		Where = PackSpot + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * FMath::FRandRange(80.f, 260.f);
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(LDSWavePack), false);
+		if (GetWorld()->LineTraceSingleByChannel(Hit, Where + FVector(0.f, 0.f, 400.f), Where - FVector(0.f, 0.f, 800.f), ECC_WorldStatic, Params))
+		{
+			Where = Hit.ImpactPoint;
+		}
+	}
+	else if (!FindSpawnPoint(Where))
+	{
+		return false;
+	}
+
+	ALDSEnemy* Enemy = LDSEnemies::Spawn(GetWorld(), Type, Where, FMath::FRand() * 360.f, Wave);
 	if (!Enemy)
 	{
 		return false;
 	}
-	Enemy->SetWave(Wave);
-	Enemy->FinishSpawning(Xf);
-	if (!IsValid(Enemy))
+	if (Type == ELDSEnemyType::Hound && Now >= PackUntil)
 	{
-		return false;
+		PackSpot = Where;
+		PackUntil = Now + 12.f;
 	}
+	Queue.Pop(EAllowShrinking::No);
 	Enemy->OnEnemyDied.AddUObject(this, &ALDSWaveDirector::OnEnemyDied);
 	Alive.Add(Enemy);
 	return true;
@@ -496,7 +765,7 @@ bool ALDSWaveDirector::TrySpawn()
 void ALDSWaveDirector::OnEnemyDied(ALDSEnemy* Enemy)
 {
 	Alive.Remove(Enemy);
-	Remaining = Queued + Alive.Num();
+	Remaining = Queue.Num() + Alive.Num();
 }
 
 #undef LOCTEXT_NAMESPACE

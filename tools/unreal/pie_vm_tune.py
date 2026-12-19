@@ -25,7 +25,7 @@ for v in SPEC:
     cmds.extend(v.get("pre", []))
     settle = v.get("settle", settle)
     STEPS.append((5, cmds, None))
-    STEPS.append((settle, [], f"LDS_tune_{v['name']}"))
+    STEPS.append((settle, [], (f"LDS_tune_{v['name']}", v.get("res", [1280, 720]))))
     STEPS.append((45, [], None))   # let the async screenshot finish before anything changes
 STEPS.append((30, [], None))
 
@@ -58,7 +58,8 @@ def tick(_dt):
     for c in commands:
         unreal.SystemLibrary.execute_console_command(world, c, pc)
     if shot:
-        unreal.SystemLibrary.execute_console_command(world, f"HighResShot 1280x720 filename={shot}", pc)
+        shot, res = shot
+        unreal.SystemLibrary.execute_console_command(world, f"HighResShot {res[0]}x{res[1]} filename={shot}", pc)
         unreal.log(f"[tune] {shot}")
     state["step"] += 1
     if state["step"] >= len(STEPS):

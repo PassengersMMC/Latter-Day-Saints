@@ -138,4 +138,9 @@ private:
 	float DefaultGroundFriction = 8.f;
 	float DefaultBrakingDecel = 2048.f;
 	float CurrentEyeHeight = 166.f;
+	float StepBob = 0.f;        // distance walked since the last footstep (cm)
+	float LastHealth = -1.f;
+	bool bDeathPlayed = false;
+	void UpdateFootsteps(float DeltaSeconds);
+	void UpdateHurtSounds();
 };

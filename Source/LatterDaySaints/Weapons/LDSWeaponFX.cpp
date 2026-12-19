@@ -1,0 +1,1439 @@
+#include "Weapons/LDSWeaponFX.h"
+
+#include "AbilitySystemBlueprintLibrary.h"
+#include "AbilitySystemComponent.h"
+#include "Abilities/LDSGameplayTags.h"
+#include "Audio/LDSSound.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/DecalComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "Landscape.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
+#include "Weapons/LDSViewModelComponent.h"
+#include "Weapons/LDSWeaponTypes.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogLDSFX, Log, All);
+
+namespace
+{
+	constexpr int32 AddCap = 420;
+	constexpr int32 AlphaCap = 260;
+	constexpr int32 CasingCap = 24;
+	constexpr int32 LightCap = 8;
+	constexpr int32 DecalCap = 40;
+	constexpr int32 FireCap = 5;
+	constexpr int32 NumCustom = 6;
+
+	TAutoConsoleVariable<float> CVarFxQuality(TEXT("lds.fx.Quality"), 1.f,
+		TEXT("Scales the optional weapon effect particle counts (0.5 = half). Hard caps still apply."));
+	TAutoConsoleVariable<float> CVarFlashHold(TEXT("lds.fx.FlashHold"), 1.f, TEXT("Multiplies how long muzzle flashes stay up (for screenshots)."));
+	TAutoConsoleVariable<int32> CVarFxLights(TEXT("lds.fx.Lights"), 1, TEXT("0 turns off the short point lights of muzzle flashes and explosions."));
+	TAutoConsoleVariable<int32> CVarFxDecals(TEXT("lds.fx.Decals"), 1, TEXT("0 turns off bullet hole, blood and scorch decals."));
+
+	FLinearColor Hex(uint32 Rgb, float Mul = 1.f)
+	{
+		FLinearColor C = FLinearColor::FromSRGBColor(FColor((Rgb >> 16) & 255, (Rgb >> 8) & 255, Rgb & 255));
+		C.R *= Mul; C.G *= Mul; C.B *= Mul;
+		return C;
+	}
+	float Rnd(float K) { return FMath::FRandRange(-K, K); }
+	float Rf() { return FMath::FRand(); }
+	FVector RndV(float K) { return FVector(Rnd(K), Rnd(K), Rnd(K)); }
+
+	FTransform Hidden(const FVector& Where)
+	{
+		return FTransform(FQuat::Identity, Where, FVector(0.0001f));
+	}
+
+	FQuat Facing(const FVector& ToCam, const FVector& Along, float Roll)
+	{
+		FVector X = Along;
+		if (X.IsNearlyZero() || FMath::Abs(FVector::DotProduct(X.GetSafeNormal(), ToCam)) > 0.995f)
+		{
+			X = FMath::Abs(ToCam.Z) > 0.95f ? FVector::ForwardVector : FVector::UpVector;
+		}
+		FQuat Q = FRotationMatrix::MakeFromZX(ToCam, X).ToQuat();
+		if (Roll != 0.f)
+		{
+			Q = Q * FQuat(FVector::ZAxisVector, Roll);
+		}
+		return Q;
+	}
+
+	UMaterialInterface* LoadMat(const TCHAR* Path)
+	{
+		return LoadObject<UMaterialInterface>(nullptr, Path);
+	}
+}
+
+// ------------------------------------------------------------------------------------------------ camera shake
+
+void ULDSExplosionShakePattern::GetShakePatternInfoImpl(FCameraShakeInfo& OutInfo) const
+{
+	OutInfo.Duration = FCameraShakeDuration(Duration);
+	OutInfo.BlendIn = 0.02f;
+	OutInfo.BlendOut = 0.3f;
+}
+
+void ULDSExplosionShakePattern::StartShakePatternImpl(const FCameraShakePatternStartParams& Params)
+{
+	Elapsed = 0.f;
+	Seed = FMath::FRand() * 100.f;
+}
+
+void ULDSExplosionShakePattern::UpdateShakePatternImpl(const FCameraShakePatternUpdateParams& Params, FCameraShakePatternUpdateResult& OutResult)
+{
+	Elapsed += Params.DeltaTime;
+	const float A = FMath::Square(1.f - FMath::Clamp(Elapsed / Duration, 0.f, 1.f));
+	const float T = Elapsed * 34.f;
+	OutResult.Rotation = FRotator(FMath::Sin(T + Seed) * 1.5f * A, FMath::Sin(T * 1.27f + Seed * 2.f) * 1.1f * A, FMath::Sin(T * 0.73f + Seed * 3.f) * 1.7f * A);
+	OutResult.Location = FVector(FMath::Sin(T * 0.6f + Seed) * 1.5f * A, FMath::Sin(T * 1.1f + Seed * 5.f) * 2.f * A, FMath::Sin(T * 0.9f + Seed * 7.f) * 2.5f * A);
+	OutResult.ApplyScale(Params.GetTotalScale());
+}
+
+ULDSExplosionShake::ULDSExplosionShake(const FObjectInitializer& Init)
+	: Super(Init)
+{
+	SetRootShakePattern(CreateDefaultSubobject<ULDSExplosionShakePattern>(TEXT("Pattern")));
+}
+
+// ------------------------------------------------------------------------------------------------ view model flash
+
+ULDSMuzzleFlash::ULDSMuzzleFlash()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;
+	PrimaryComponentTick.TickGroup = TG_PostUpdateWork;   // after the view model's animation, so the flash sits on this frame's muzzle
+}
+
+void ULDSMuzzleFlash::EnsureParts()
+{
+	AActor* Owner = GetOwner();
+	if (!Owner || !Owner->GetRootComponent())
+	{
+		return;
+	}
+	if (!Quads)
+	{
+		UMaterialInterface* Mat = LoadMat(TEXT("/Game/FX/M_FX_Add.M_FX_Add"));
+		UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
+		if (!Mat || !Plane)
+		{
+			return;
+		}
+		Quads = NewObject<UInstancedStaticMeshComponent>(Owner, TEXT("MuzzleFlashQuads"));
+		Quads->SetStaticMesh(Plane);
+		Quads->SetMaterial(0, Mat);
+		Quads->SetNumCustomDataFloats(NumCustom);
+		Quads->SetMobility(EComponentMobility::Movable);
+		Quads->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Quads->SetCastShadow(false);
+		Quads->bReceivesDecals = false;
+		Quads->bNeverDistanceCull = true;
+		Quads->SetOnlyOwnerSee(true);
+		Quads->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
+		Quads->SetupAttachment(Owner->GetRootComponent());
+		Quads->RegisterComponent();
+		TArray<FTransform> Init;
+		Init.Init(Hidden(Owner->GetActorLocation()), 3);
+		Quads->AddInstances(Init, false, true);
+		Quads->SetVisibility(false);
+	}
+	if (!Light)
+	{
+		Light = NewObject<UPointLightComponent>(Owner, TEXT("MuzzleFlashLight"));
+		Light->SetMobility(EComponentMobility::Movable);
+		Light->SetIntensityUnits(ELightUnits::Candelas);
+		Light->SetCastShadows(false);
+		Light->SetAttenuationRadius(450.f);
+		Light->SetIntensity(0.f);
+		Light->SetupAttachment(Owner->GetRootComponent());
+		Light->RegisterComponent();
+		Light->SetVisibility(false);
+	}
+}
+
+FVector ULDSMuzzleFlash::GetMuzzleWorld() const
+{
+	const AActor* Owner = GetOwner();
+	if (const ULDSViewModelComponent* VM = Owner ? Owner->FindComponentByClass<ULDSViewModelComponent>() : nullptr)
+	{
+		FTransform T;
+		if (VM->GetGunSocketTransform(TEXT("muzzle"), T))
+		{
+			return T.GetLocation();
+		}
+	}
+	FVector Loc; FRotator Rot;
+	if (const APawn* Pawn = Cast<APawn>(Owner))
+	{
+		Pawn->GetActorEyesViewPoint(Loc, Rot);
+		return Loc + Rot.Vector() * 60.f;
+	}
+	return Owner ? Owner->GetActorLocation() : FVector::ZeroVector;
+}
+
+FVector ULDSMuzzleFlash::GetMuzzleForward() const
+{
+	FVector Loc; FRotator Rot = FRotator::ZeroRotator;
+	if (const APawn* Pawn = Cast<APawn>(GetOwner()))
+	{
+		Pawn->GetActorEyesViewPoint(Loc, Rot);
+	}
+	return Rot.Vector();
+}
+
+void ULDSMuzzleFlash::Fire(const FLDSFlashStyle& InStyle, float InScale)
+{
+	EnsureParts();
+	if (!Quads)
+	{
+		return;
+	}
+	Style = InStyle;
+	Style.Duration *= FMath::Max(0.1f, CVarFlashHold.GetValueOnGameThread());
+	Scale = InScale;
+	Age = 0.f;
+	Roll = Rf() * UE_TWO_PI;
+	PlumeRoll = Rf() * UE_PI;
+	bActive = true;
+	Quads->SetVisibility(true);
+	if (Light && CVarFxLights.GetValueOnGameThread() > 0)
+	{
+		Light->SetLightColor(Style.Tint);
+		Light->SetIntensity(Style.Light * 0.3f * Scale);
+		Light->SetVisibility(true);
+	}
+	SetComponentTickEnabled(true);
+	TickComponent(0.f, LEVELTICK_All, nullptr);
+}
+
+void ULDSMuzzleFlash::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (!bActive || !Quads)
+	{
+		return;
+	}
+	Age += DeltaTime;
+	const float K = Age / FMath::Max(Style.Duration, 0.01f);
+	if (K >= 1.f)
+	{
+		bActive = false;
+		Quads->SetVisibility(false);
+		if (Light) { Light->SetVisibility(false); Light->SetIntensity(0.f); }
+		SetComponentTickEnabled(false);
+		return;
+	}
+	const FVector Muzzle = GetMuzzleWorld();
+	const FVector Fwd = GetMuzzleForward();
+	APlayerController* PC = Cast<APlayerController>(Cast<APawn>(GetOwner()) ? Cast<APawn>(GetOwner())->GetController() : nullptr);
+	const FVector Cam = PC && PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraLocation() : Muzzle - Fwd * 50.f;
+	const FVector ToCam = (Cam - Muzzle).GetSafeNormal();
+	const float Fade = 1.f - K * K;
+	const float S = Style.Size * Scale * (0.8f + 0.4f * Rf());
+
+	TArray<FTransform> Xf;
+	Xf.SetNum(3);
+	Xf[0] = FTransform(Facing(ToCam, FVector::UpVector, Roll), Muzzle, FVector(S / 100.f * (1.f + K * 0.4f)));
+	Xf[1] = FTransform(Facing(ToCam, FVector::UpVector, Roll), Muzzle, FVector(S * 0.55f / 100.f));
+	const float PL = Style.PlumeLength * Scale * (0.7f + 0.6f * Rf());
+	const float PlumeDot = FMath::Abs(FVector::DotProduct(Fwd, ToCam));
+	const float PlumeEff = FMath::Max(PL * FMath::Sqrt(FMath::Max(0.f, 1.f - PlumeDot * PlumeDot)), S * 0.5f);
+	Xf[2] = FTransform(Facing(ToCam, Fwd, 0.f), Muzzle + Fwd * PL * 0.5f, FVector(PlumeEff / 100.f, S * 0.5f / 100.f, 1.f));
+	Quads->BatchUpdateInstancesTransforms(0, Xf, true, true, true);
+
+	const FLinearColor Tint = Style.Tint;
+	const FLinearColor Hot = Style.Hot;
+	const float D0[] = { Tint.R * 2.f, Tint.G * 2.f, Tint.B * 2.f, Fade, 1.4f, LDSFXShape::Star,
+		Hot.R * 3.f, Hot.G * 3.f, Hot.B * 3.f, Fade, 2.2f, LDSFXShape::Dot,
+		Tint.R * 1.6f, Tint.G * 1.6f, Tint.B * 1.6f, Fade * 0.9f, 1.4f, LDSFXShape::Line };
+	Quads->SetCustomData(0, 2, MakeArrayView(D0), true);
+
+	if (Light && Light->IsVisible())
+	{
+		Light->SetWorldLocation(Muzzle + Fwd * 18.f);
+		Light->SetIntensity(Style.Light * 0.3f * Scale * Fade * Fade);
+	}
+}
+
+void ULDSMuzzleFlash::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (Quads) { Quads->DestroyComponent(); Quads = nullptr; }
+	if (Light) { Light->DestroyComponent(); Light = nullptr; }
+	Super::EndPlay(Reason);
+}
+
+// ------------------------------------------------------------------------------------------------ the subsystem
+
+ULDSWeaponFX* ULDSWeaponFX::Get(const UObject* WorldContext)
+{
+	const UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContext, EGetWorldErrorMode::ReturnNull) : nullptr;
+	return World ? World->GetSubsystem<ULDSWeaponFX>() : nullptr;
+}
+
+bool ULDSWeaponFX::ShouldCreateSubsystem(UObject* Outer) const
+{
+	const UWorld* World = Cast<UWorld>(Outer);
+	return World && World->IsGameWorld() && World->GetNetMode() != NM_DedicatedServer && Super::ShouldCreateSubsystem(Outer);
+}
+
+TStatId ULDSWeaponFX::GetStatId() const
+{
+	RETURN_QUICK_DECLARE_CYCLE_STAT(ULDSWeaponFX, STATGROUP_Tickables);
+}
+
+void ULDSWeaponFX::Deinitialize()
+{
+	if (Holder)
+	{
+		Holder->Destroy();
+		Holder = nullptr;
+	}
+	Super::Deinitialize();
+}
+
+void ULDSWeaponFX::MakeLayer(FLayer& L, UMaterialInterface* Mat, int32 Count, bool bFirstPersonCull)
+{
+	UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
+	UInstancedStaticMeshComponent* Ism = NewObject<UInstancedStaticMeshComponent>(Holder);
+	Ism->SetStaticMesh(Plane);
+	Ism->SetMaterial(0, Mat);
+	Ism->SetNumCustomDataFloats(NumCustom);
+	Ism->SetMobility(EComponentMobility::Movable);
+	Ism->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Ism->SetCastShadow(false);
+	Ism->bReceivesDecals = false;
+	Ism->bNeverDistanceCull = true;
+	Ism->SetGenerateOverlapEvents(false);
+	Ism->SetCanEverAffectNavigation(false);
+	Ism->bAffectDistanceFieldLighting = false;
+	Ism->bAffectDynamicIndirectLighting = false;
+	Ism->SetupAttachment(Holder->GetRootComponent());
+	Ism->RegisterComponent();
+	TArray<FTransform> Init;
+	Init.Init(Hidden(FVector::ZeroVector), Count);
+	Ism->AddInstances(Init, false, true);
+	L.Ism = Ism;
+	L.Pool.SetNum(Count);
+	L.Xf = Init;
+	L.Data.Init(0.f, Count * NumCustom);
+}
+
+void ULDSWeaponFX::EnsureReady()
+{
+	if (IsReady() || bTried)
+	{
+		return;
+	}
+	bTried = true;
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	AddMat = LoadMat(TEXT("/Game/FX/M_FX_Add.M_FX_Add"));
+	AlphaMat = LoadMat(TEXT("/Game/FX/M_FX_Alpha.M_FX_Alpha"));
+	LitMat = LoadMat(TEXT("/Game/FX/M_FX_Lit.M_FX_Lit"));
+	DecalMat = LoadMat(TEXT("/Game/FX/M_FX_Decal.M_FX_Decal"));
+	if (!AddMat || !AlphaMat)
+	{
+		UE_LOG(LogLDSFX, Warning, TEXT("Weapon effect materials missing under /Game/FX: run tools/unreal/build_fx_assets.py"));
+		return;
+	}
+	FActorSpawnParameters SP;
+	SP.ObjectFlags |= RF_Transient;
+	SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Holder = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, SP);
+	if (!Holder)
+	{
+		return;
+	}
+	USceneComponent* Root = NewObject<USceneComponent>(Holder, TEXT("FXRoot"));
+	Holder->SetRootComponent(Root);
+	Root->SetMobility(EComponentMobility::Movable);
+	Root->RegisterComponent();
+	Holder->SetActorEnableCollision(false);
+
+	MakeLayer(AddLayer, AddMat, AddCap, false);
+	MakeLayer(AlphaLayer, AlphaMat, AlphaCap, false);
+	AlphaLayer.Ism->SetTranslucentSortPriority(1);
+
+	// casings: a cylinder per brass or shell, tinted by custom data
+	if (LitMat)
+	{
+		if (UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")))
+		{
+			UMaterialInstanceDynamic* Brass = UMaterialInstanceDynamic::Create(LitMat, Holder);
+			Brass->SetScalarParameterValue(TEXT("Metallic"), 0.85f);
+			Brass->SetScalarParameterValue(TEXT("Roughness"), 0.32f);
+			Brass->SetVectorParameterValue(TEXT("Color"), FLinearColor::White);
+			CasingIsm = NewObject<UInstancedStaticMeshComponent>(Holder, TEXT("Casings"));
+			CasingIsm->SetStaticMesh(Cyl);
+			CasingIsm->SetMaterial(0, Brass);
+			CasingIsm->SetNumCustomDataFloats(3);
+			CasingIsm->SetMobility(EComponentMobility::Movable);
+			CasingIsm->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			CasingIsm->SetCastShadow(false);
+			CasingIsm->bNeverDistanceCull = true;
+			CasingIsm->SetupAttachment(Root);
+			CasingIsm->RegisterComponent();
+			TArray<FTransform> Init;
+			Init.Init(Hidden(FVector::ZeroVector), CasingCap);
+			CasingIsm->AddInstances(Init, false, true);
+			Casings.SetNum(CasingCap);
+		}
+	}
+
+	for (int32 i = 0; i < LightCap; ++i)
+	{
+		UPointLightComponent* L = NewObject<UPointLightComponent>(Holder);
+		L->SetMobility(EComponentMobility::Movable);
+		L->SetIntensityUnits(ELightUnits::Candelas);
+		L->SetCastShadows(false);
+		L->SetIntensity(0.f);
+		L->SetupAttachment(Root);
+		L->RegisterComponent();
+		L->SetVisibility(false);
+		FLight Entry;
+		Entry.Comp = L;
+		Lights.Add(Entry);
+	}
+
+	if (DecalMat)
+	{
+		for (int32 i = 0; i < DecalCap; ++i)
+		{
+			UDecalComponent* D = NewObject<UDecalComponent>(Holder);
+			UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(DecalMat, Holder);
+			D->SetDecalMaterial(Mid);
+			D->SetMobility(EComponentMobility::Movable);
+			D->SetupAttachment(Root);
+			D->RegisterComponent();
+			D->SetVisibility(false);
+			FDecal Entry;
+			Entry.Comp = D;
+			Entry.Mat = Mid;
+			Decals.Add(Entry);
+		}
+	}
+	Fires.SetNum(FireCap);
+	UE_LOG(LogLDSFX, Log, TEXT("Weapon FX ready: %d additive, %d translucent sprites, %d casings, %d lights, %d decals"),
+		AddCap, AlphaCap, Casings.Num(), Lights.Num(), Decals.Num());
+}
+
+FVector ULDSWeaponFX::CameraLocation() const
+{
+	if (const UWorld* World = GetWorld())
+	{
+		for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+		{
+			if (const APlayerController* PC = It->Get())
+			{
+				if (PC->IsLocalController() && PC->PlayerCameraManager)
+				{
+					return PC->PlayerCameraManager->GetCameraLocation();
+				}
+			}
+		}
+	}
+	return LastCam;
+}
+
+void ULDSWeaponFX::Emit(const FLDSEmit& P)
+{
+	EnsureReady();
+	if (!IsReady())
+	{
+		return;
+	}
+	FLayer& L = P.bAdd ? AddLayer : AlphaLayer;
+	FParticle& Slot = L.Pool[L.Cursor];
+	L.Cursor = (L.Cursor + 1) % L.Pool.Num();
+	Slot.E = P;
+	Slot.Age = 0.f;
+	Slot.bAlive = true;
+	Slot.Roll = Rf() * UE_TWO_PI;
+}
+
+void ULDSWeaponFX::Streak(const FVector& A, const FVector& B, float Life, float Width, float Length, const FLinearColor& Tint, float Intensity, bool bTravel)
+{
+	const FVector D = (B - A).GetSafeNormal();
+	const float Dist = FVector::Dist(A, B);
+	FLDSEmit E;
+	E.Shape = LDSFXShape::Line;
+	E.Hardness = 1.4f;
+	E.Color0 = E.Color1 = FLinearColor(Tint.R * Intensity, Tint.G * Intensity, Tint.B * Intensity);
+	E.Size0 = E.Size1 = Width;
+	E.Drag = 0.f;
+	E.Alpha = 1.f;
+	if (bTravel)
+	{
+		const float Len = FMath::Min(Length, Dist);
+		const float Speed = FMath::Max(1.f, (Dist - Len) / FMath::Max(Life, 0.01f));
+		E.Length = Len;
+		E.Pos = A + D * Len * 0.5f;
+		E.Vel = D * Speed;
+		E.Life = FMath::Max(0.02f, (Dist - Len) / Speed);
+		E.Size1 = Width;
+	}
+	else
+	{
+		E.Length = Dist;
+		E.Pos = (A + B) * 0.5f;
+		E.Vel = D * 0.01f;
+		E.Life = Life;
+	}
+	Emit(E);
+}
+
+// ------------------------------------------------------------------------------------------------ per frame
+
+void ULDSWeaponFX::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	if (!IsReady())
+	{
+		return;
+	}
+	const float Dt = FMath::Min(DeltaTime, 0.05f);
+	const FVector Cam = CameraLocation();
+	LastCam = Cam;
+	Quality = FMath::Clamp(CVarFxQuality.GetValueOnGameThread(), 0.1f, 1.5f);
+	TickFires(Dt);
+	TickLayer(AddLayer, Dt, Cam);
+	TickLayer(AlphaLayer, Dt, Cam);
+	TickCasings(Dt);
+	TickLights(Dt);
+	TickDecals();
+}
+
+void ULDSWeaponFX::TickLayer(FLayer& L, float Dt, FVector Cam)
+{
+	int32 Live = 0;
+	const int32 N = L.Pool.Num();
+	for (int32 i = 0; i < N; ++i)
+	{
+		FParticle& P = L.Pool[i];
+		float* D = &L.Data[i * NumCustom];
+		if (!P.bAlive)
+		{
+			if (L.Xf[i].GetScale3D().X > 0.001f)
+			{
+				L.Xf[i] = Hidden(Cam);
+				D[3] = 0.f;
+			}
+			continue;
+		}
+		FLDSEmit& E = P.E;
+		P.Age += Dt;
+		if (P.Age >= E.Life)
+		{
+			P.bAlive = false;
+			L.Xf[i] = Hidden(Cam);
+			D[3] = 0.f;
+			continue;
+		}
+		++Live;
+		if (P.Age < 0.f)
+		{
+			L.Xf[i] = Hidden(Cam);
+			D[3] = 0.f;
+			continue;
+		}
+		const float K = P.Age / E.Life;
+		const float Drag = E.Drag < 0.f ? (E.bAdd ? 1.2f : 2.2f) : E.Drag;
+		const float Dm = 1.f - FMath::Min(1.f, Dt * Drag);
+		E.Vel.X *= Dm; E.Vel.Y *= Dm;
+		E.Vel.Z = E.Vel.Z * Dm - E.Gravity * Dt;
+		E.Pos += E.Vel * Dt;
+		P.Roll += E.Spin * Dt;
+
+		const float Size = FMath::Lerp(E.Size0, E.Size1, E.bAdd ? K : FMath::Sqrt(K));
+		FLinearColor C;
+		if (E.Mid.IsSet())
+		{
+			C = K < 0.3f ? FMath::Lerp(E.Color0, E.Mid.GetValue(), K / 0.3f) : FMath::Lerp(E.Mid.GetValue(), E.Color1, (K - 0.3f) / 0.7f);
+		}
+		else
+		{
+			C = FMath::Lerp(E.Color0, E.Color1, K);
+		}
+		const float A = E.Alpha * (E.bAdd ? 1.f - K * K : (1.f - K) * FMath::Min(1.f, K * 8.f + 0.4f));
+
+		FQuat Q;
+		FVector Scale;
+		if (!E.Normal.IsNearlyZero())
+		{
+			Q = FRotationMatrix::MakeFromZX(E.Normal, FMath::Abs(E.Normal.Z) > 0.9f ? FVector::ForwardVector : FVector::UpVector).ToQuat() * FQuat(FVector::ZAxisVector, P.Roll);
+			Scale = FVector(Size / 100.f, Size / 100.f, 1.f);
+		}
+		else
+		{
+			const FVector ToCam = (Cam - E.Pos).GetSafeNormal();
+			if (E.Length > 0.f)
+			{
+				// seen end-on a streak shortens to its projection (a beam fired away from you is a dot, not a pole)
+				const float Dot = FMath::Abs(FVector::DotProduct(E.Vel.GetSafeNormal(), ToCam));
+				const float Eff = FMath::Max(E.Length * FMath::Sqrt(FMath::Max(0.f, 1.f - Dot * Dot)), Size);
+				Q = Facing(ToCam, E.Vel, 0.f);
+				Scale = FVector(Eff / 100.f, Size / 100.f, 1.f);
+			}
+			else
+			{
+				Q = Facing(ToCam, FVector::UpVector, P.Roll);
+				Scale = FVector(Size / 100.f, Size / 100.f, 1.f);
+			}
+		}
+		L.Xf[i] = FTransform(Q, E.Pos, Scale);
+		D[0] = C.R; D[1] = C.G; D[2] = C.B; D[3] = A; D[4] = E.Hardness; D[5] = E.Shape;
+	}
+	if (Live > 0 || L.Live > 0)
+	{
+		L.Ism->BatchUpdateInstancesTransforms(0, L.Xf, true, true, true);
+		L.Ism->SetCustomData(0, N - 1, L.Data, false);
+	}
+	L.Live = Live;
+}
+
+void ULDSWeaponFX::TickCasings(float Dt)
+{
+	if (!CasingIsm)
+	{
+		return;
+	}
+	UWorld* World = GetWorld();
+	bool bAny = false;
+	TArray<FTransform> Xf;
+	Xf.SetNum(Casings.Num());
+	float Data[3 * CasingCap];
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(LDSCasing), false);
+	for (int32 i = 0; i < Casings.Num(); ++i)
+	{
+		FCasing& C = Casings[i];
+		if (!C.bAlive)
+		{
+			Xf[i] = Hidden(LastCam);
+			continue;
+		}
+		bAny = true;
+		C.Age += Dt;
+		if (C.Age > 4.f)
+		{
+			C.bAlive = false;
+			Xf[i] = Hidden(LastCam);
+			continue;
+		}
+		if (!C.bRest)
+		{
+			C.Vel.Z -= 980.f * Dt;
+			const FVector Old = C.Pos;
+			C.Pos += C.Vel * Dt;
+			C.Rot = (FQuat(C.Spin.GetSafeNormal(), C.Spin.Size() * Dt) * C.Rot).GetNormalized();
+			FHitResult Hit;
+			if (World->LineTraceSingleByChannel(Hit, Old, C.Pos - FVector(0, 0, 0.6f), ECC_Visibility, Params))
+			{
+				C.Pos = Hit.ImpactPoint + Hit.ImpactNormal * 0.6f;
+				const float Vn = FVector::DotProduct(C.Vel, Hit.ImpactNormal);
+				C.Vel = (C.Vel - Hit.ImpactNormal * Vn) * 0.55f - Hit.ImpactNormal * Vn * 0.32f;
+				C.Spin *= 0.5f;
+				if (C.Vel.Size() < 70.f)
+				{
+					C.bRest = true;
+					// lie on its side
+					C.Rot = FRotationMatrix::MakeFromZX(Hit.ImpactNormal.Cross(FVector::RightVector).GetSafeNormal() + FVector(0, 0, 0.001f), Hit.ImpactNormal).ToQuat();
+				}
+			}
+		}
+		const float Fade = C.Age > 3.4f ? FMath::Max(0.01f, 1.f - (C.Age - 3.4f) / 0.6f) : 1.f;
+		const float Len = (C.bShell ? 5.f : 3.2f) * C.Scale, Dia = (C.bShell ? 2.f : 1.0f) * C.Scale;
+		Xf[i] = FTransform(C.Rot, C.Pos, FVector(Dia / 100.f, Dia / 100.f, Len / 100.f) * Fade);
+		Data[i * 3 + 0] = C.bShell ? 0.9f : 1.f;
+		Data[i * 3 + 1] = C.bShell ? 0.16f : 1.f;
+		Data[i * 3 + 2] = C.bShell ? 0.1f : 1.f;
+	}
+	if (bAny || CasingIsm->GetInstanceCount() > 0)
+	{
+		CasingIsm->BatchUpdateInstancesTransforms(0, Xf, true, true, true);
+		for (int32 i = 0; i < Casings.Num(); ++i)
+		{
+			if (Casings[i].bAlive)
+			{
+				CasingIsm->SetCustomData(i, MakeArrayView(&Data[i * 3], 3), false);
+			}
+		}
+	}
+}
+
+void ULDSWeaponFX::TickLights(float Dt)
+{
+	for (FLight& L : Lights)
+	{
+		if (!L.Comp || L.Life <= 0.f)
+		{
+			continue;
+		}
+		L.Age += Dt;
+		if (L.Age >= L.Life)
+		{
+			L.Life = 0.f;
+			L.Comp->SetVisibility(false);
+			L.Comp->SetIntensity(0.f);
+			continue;
+		}
+		const float K = 1.f - L.Age / L.Life;
+		L.Comp->SetIntensity(L.Peak * K * K);
+	}
+}
+
+void ULDSWeaponFX::TickDecals()
+{
+	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	for (FDecal& D : Decals)
+	{
+		if (!D.Comp || D.Born < 0.0)
+		{
+			continue;
+		}
+		const float Age = float(Now - D.Born);
+		if (Age >= D.Life)
+		{
+			D.Born = -1.0;
+			D.Comp->SetVisibility(false);
+			continue;
+		}
+		const float FadeTime = FMath::Min(6.f, D.Life * 0.4f);
+		if (Age > D.Life - FadeTime)
+		{
+			D.Mat->SetScalarParameterValue(TEXT("Opacity"), D.BaseOpacity * (D.Life - Age) / FadeTime);
+		}
+	}
+}
+
+void ULDSWeaponFX::TickFires(float Dt)
+{
+	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	for (FFire& F : Fires)
+	{
+		if (F.Until <= Now || Now < F.Next)
+		{
+			continue;
+		}
+		F.Next = Now + 0.07f / FMath::Max(Quality, 0.3f);
+		const float Left = FMath::Clamp((F.Until - Now) / 1.2f, 0.25f, 1.f);
+		FLDSEmit E;
+		E.Pos = F.Pos + FVector(Rnd(45), Rnd(45), 8);
+		E.Vel = FVector(Rnd(25), Rnd(25), 110 + Rf() * 130);
+		E.Life = 0.42f + Rf() * 0.2f;
+		E.Size0 = 42.f * Left; E.Size1 = 6.f;
+		E.Color0 = Hex(0xfff0b8); E.Color1 = Hex(0x7a1404); E.Mid = Hex(0xff7e14);
+		E.Alpha = 0.6f; E.Gravity = -120.f; E.Hardness = 1.3f; E.Spin = Rnd(3);
+		Emit(E);
+		if (Rf() < 0.18f)
+		{
+			FLDSEmit S;
+			S.Pos = F.Pos + FVector(Rnd(30), Rnd(30), 30);
+			S.Vel = FVector(Rnd(80), Rnd(80), 150 + Rf() * 150);
+			S.Life = 1.f + Rf() * 0.6f; S.Size0 = 3.5f; S.Size1 = 0.8f;
+			S.Color0 = Hex(0xffe08a); S.Color1 = Hex(0xff3a06); S.Gravity = -80.f; S.Length = 8.f; S.Hardness = 1.2f;
+			Emit(S);
+		}
+		if (Rf() < 0.1f)
+		{
+			FLDSEmit S;
+			S.bAdd = false;
+			S.Pos = F.Pos + FVector(0, 0, 60);
+			S.Vel = FVector(Rnd(20), Rnd(20), 90);
+			S.Life = 1.6f; S.Size0 = 30.f; S.Size1 = 120.f;
+			S.Color0 = Hex(0x302c29); S.Color1 = Hex(0x141211); S.Alpha = 0.38f; S.Gravity = -40.f; S.Hardness = 1.f;
+			Emit(S);
+		}
+	}
+}
+
+// ------------------------------------------------------------------------------------------------ lights and decals
+
+void ULDSWeaponFX::FlashLight(const FVector& Location, const FLinearColor& Color, float Candelas, float RadiusCm, float Duration)
+{
+	EnsureReady();
+	if (!IsReady() || Lights.Num() == 0 || CVarFxLights.GetValueOnGameThread() <= 0)
+	{
+		return;
+	}
+	FLight& L = Lights[LightCursor];
+	LightCursor = (LightCursor + 1) % Lights.Num();
+	L.Age = 0.f; L.Life = Duration; L.Peak = Candelas;
+	L.Comp->SetWorldLocation(Location);
+	L.Comp->SetLightColor(Color);
+	L.Comp->SetAttenuationRadius(RadiusCm);
+	L.Comp->SetIntensity(Candelas);
+	L.Comp->SetVisibility(true);
+}
+
+void ULDSWeaponFX::PlaceDecal(const FVector& Location, const FVector& Normal, int32 Kind, float SizeCm, float Lifetime)
+{
+	EnsureReady();
+	if (!IsReady() || Decals.Num() == 0 || CVarFxDecals.GetValueOnGameThread() <= 0)
+	{
+		return;
+	}
+	// a scorch or a blot over an older one of the same kind nearby reuses it
+	FDecal* Slot = nullptr;
+	const double Now = GetWorld()->GetTimeSeconds();
+	for (FDecal& D : Decals)
+	{
+		if (D.Born >= 0.0 && D.Kind == Kind && Kind == 1 && FVector::DistSquared(D.Pos, Location) < FMath::Square(SizeCm * 0.4f))
+		{
+			Slot = &D;
+			break;
+		}
+	}
+	if (!Slot)
+	{
+		Slot = &Decals[DecalCursor];
+		DecalCursor = (DecalCursor + 1) % Decals.Num();
+	}
+	Slot->Born = Now; Slot->Life = Lifetime; Slot->Pos = Location; Slot->Kind = Kind;
+	FLinearColor Color; float Soft = 3.f, Pow = 0.8f, Halo = 0.35f, Wobble = 0.1f, Opacity = 1.f;
+	switch (Kind)
+	{
+	case 1: Color = FLinearColor(0.012f, 0.011f, 0.01f); Soft = 1.7f; Pow = 1.3f; Halo = 0.f; Wobble = 0.18f; Opacity = 0.85f; break;   // scorch
+	case 2: Color = Hex(0x3a0605); Soft = 2.4f; Pow = 0.9f; Halo = 0.f; Wobble = 0.22f; Opacity = 0.9f; break;                           // blood
+	case 3: Color = Hex(0x1c140d); Soft = 1.6f; Pow = 1.0f; Halo = 0.25f; Wobble = 0.16f; Opacity = 0.7f; break;                         // scuffed dirt
+	default: Color = FLinearColor(0.008f, 0.008f, 0.008f); Soft = 3.2f; Pow = 0.7f; Halo = 0.45f; Wobble = 0.05f; Opacity = 0.95f; break; // hole
+	}
+	Slot->BaseOpacity = Opacity;
+	UMaterialInstanceDynamic* M = Slot->Mat;
+	M->SetVectorParameterValue(TEXT("Color"), Color);
+	M->SetScalarParameterValue(TEXT("Opacity"), Opacity);
+	M->SetScalarParameterValue(TEXT("Soft"), Soft);
+	M->SetScalarParameterValue(TEXT("Pow"), Pow);
+	M->SetScalarParameterValue(TEXT("Halo"), Halo);
+	M->SetScalarParameterValue(TEXT("Wobble"), Wobble);
+	M->SetScalarParameterValue(TEXT("Seed"), Rf() * 6.f);
+	UDecalComponent* D = Slot->Comp;
+	D->DecalSize = FVector(FMath::Clamp(SizeCm * 0.35f, 4.f, 40.f), SizeCm * 0.5f, SizeCm * 0.5f);
+	const FQuat Q = FRotationMatrix::MakeFromX(-Normal).ToQuat() * FQuat(FVector::XAxisVector, Rf() * UE_TWO_PI);
+	D->SetWorldLocationAndRotation(Location, Q);
+	D->SetVisibility(true);
+	D->MarkRenderStateDirty();
+}
+
+void ULDSWeaponFX::GroundFire(const FVector& Location, float Seconds)
+{
+	EnsureReady();
+	if (!IsReady())
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	FFire* Slot = nullptr;
+	for (FFire& F : Fires)
+	{
+		if (F.Until > Now && FVector::DistSquared(F.Pos, Location) < FMath::Square(90.f))
+		{
+			Slot = &F;
+			break;
+		}
+	}
+	if (!Slot)
+	{
+		for (FFire& F : Fires)
+		{
+			if (F.Until <= Now) { Slot = &F; break; }
+		}
+	}
+	if (!Slot)
+	{
+		Slot = &*Algo::MinElement(Fires, [](const FFire& A, const FFire& B) { return A.Until < B.Until; });
+	}
+	if (Slot->Until <= Now)
+	{
+		Slot->Pos = Location;
+		Slot->Next = 0.f;
+	}
+	Slot->Until = Now + Seconds;
+}
+
+// ------------------------------------------------------------------------------------------------ weapon effects
+
+FLDSFlashStyle ULDSWeaponFX::StyleFor(const FLDSWeaponRow& Row, FName Key)
+{
+	FLDSFlashStyle S;
+	const bool bShotgun = Row.Pellets > 1;
+	const bool bPistol = Row.Slot == TEXT("s");
+	if (Row.Kind == TEXT("energy"))
+	{
+		const FLinearColor T = Row.Tint.IsEmpty() ? FLinearColor(0.6f, 1.f, 0.7f) : FLinearColor::FromSRGBColor(FColor::FromHex(Row.Tint));
+		S.Tint = T; S.Hot = FLinearColor::White;
+		S.Size = Key == TEXT("rail") ? 30.f : 18.f; S.PlumeLength = 14.f; S.Light = 6000.f; S.Duration = 0.07f;
+	}
+	else if (Key == TEXT("flint"))
+	{
+		S.Size = 38.f; S.PlumeLength = 80.f; S.Light = 18000.f; S.Duration = 0.07f;
+	}
+	else if (bShotgun)
+	{
+		S.Size = 36.f; S.PlumeLength = 80.f; S.Light = 16000.f; S.Duration = 0.065f;
+	}
+	else if (Row.Kind == TEXT("rocket") || Row.Kind == TEXT("nade"))
+	{
+		S.Size = 44.f; S.PlumeLength = 90.f; S.Light = 22000.f; S.Duration = 0.09f;
+	}
+	else if (bPistol)
+	{
+		S.Size = 20.f; S.PlumeLength = 38.f; S.Light = 6500.f; S.Duration = 0.05f;
+	}
+	else
+	{
+		S.Size = Row.Damage > 50.f ? 34.f : 26.f; S.PlumeLength = Row.Damage > 50.f ? 70.f : 52.f;
+		S.Light = Row.Damage > 50.f ? 14000.f : 9000.f; S.Duration = 0.055f;
+	}
+	return S;
+}
+
+void ULDSWeaponFX::MuzzleSmoke(const FLDSWeaponRow& Row, FName Key, const FVector& Muzzle, const FVector& Dir, bool bLocalView)
+{
+	if (Row.Kind == TEXT("energy") || Row.Kind == TEXT("flame") || Row.Quiet)
+	{
+		return;
+	}
+	const FVector At = bLocalView ? Muzzle + Dir * 28.f : Muzzle;   // the first-person gun is drawn a little off its true place
+	if (Key == TEXT("flint"))
+	{
+		// black powder: a thick white jet rolling into a bank that hangs for seconds
+		const int32 N = FMath::RoundToInt(10 * Quality);
+		for (int32 i = 0; i < N; ++i)
+		{
+			const float F = 150.f + Rf() * 550.f;
+			FLDSEmit E;
+			E.bAdd = false; E.Pos = At;
+			E.Vel = Dir * F + FVector(Rnd(35), Rnd(35), 15 + Rnd(25)) ;
+			E.Life = 2.6f + Rf() * 2.2f; E.Size0 = 12.f; E.Size1 = 110.f + Rf() * 110.f;
+			E.Color0 = Hex(0xdcd7ce); E.Color1 = Hex(0x9c988f); E.Alpha = 0.26f + Rf() * 0.14f; E.Gravity = -8.f; E.Hardness = 0.9f;
+			Emit(E);
+		}
+		return;
+	}
+	const int32 N = FMath::RoundToInt((Row.Pellets > 1 ? 3 : 1) * Quality);
+	for (int32 i = 0; i < N; ++i)
+	{
+		FLDSEmit E;
+		E.bAdd = false; E.Pos = At;
+		E.Vel = Dir * (80.f + Rf() * 100.f) + FVector(Rnd(25), Rnd(25), 25 + Rnd(20));
+		E.Life = 0.9f + Rf() * 0.5f; E.Size0 = 6.f; E.Size1 = 40.f;
+		E.Color0 = Hex(0xcfcac2); E.Color1 = Hex(0x8a857e); E.Alpha = 0.28f; E.Gravity = -25.f; E.Hardness = 0.9f;
+		Emit(E);
+	}
+}
+
+void ULDSWeaponFX::WorldFlash(const FLDSWeaponRow& Row, FName Key, const FVector& Muzzle, const FVector& Dir)
+{
+	const FLDSFlashStyle S = StyleFor(Row, Key);
+	FLDSEmit Star;
+	Star.Pos = Muzzle; Star.Life = S.Duration; Star.Size0 = S.Size * 0.9f; Star.Size1 = S.Size * 1.3f;
+	Star.Color0 = Star.Color1 = FLinearColor(S.Tint.R * 2.f, S.Tint.G * 2.f, S.Tint.B * 2.f);
+	Star.Shape = LDSFXShape::Star; Star.Hardness = 1.4f; Star.Drag = 0.f; Star.Spin = Rnd(6);
+	Emit(Star);
+	FLDSEmit Plume;
+	Plume.Pos = Muzzle + Dir * S.PlumeLength * 0.5f; Plume.Vel = Dir * 0.01f; Plume.Life = S.Duration; Plume.Length = S.PlumeLength;
+	Plume.Size0 = Plume.Size1 = S.Size * 0.5f; Plume.Shape = LDSFXShape::Line; Plume.Drag = 0.f;
+	Plume.Color0 = Plume.Color1 = FLinearColor(S.Tint.R * 1.6f, S.Tint.G * 1.6f, S.Tint.B * 1.6f);
+	Emit(Plume);
+	FlashLight(Muzzle + Dir * 20.f, S.Tint, S.Light * 0.3f, 450.f, S.Duration);
+}
+
+void ULDSWeaponFX::ShotTracer(const FLDSWeaponRow& Row, FName Key, const FVector& Muzzle, const FVector& End, bool bLocalView)
+{
+	const bool bEnergy = Row.Kind == TEXT("energy");
+	const bool bShell = Row.Pellets > 1;
+	const bool bSide = Row.Slot == TEXT("s");
+	const float Speed = bEnergy ? 12000.f : bShell ? 19000.f : bSide ? 21500.f : 30000.f;
+	const float Len = bEnergy ? 130.f : bShell ? 130.f : bSide ? 240.f : 380.f;
+	float Width = bEnergy ? 7.5f : bShell ? 2.f : 2.8f + FMath::Min(2.4f, Row.Damage * 0.03f);
+	Width *= 1.6f;   // sub-pixel at range otherwise
+	FLinearColor Tint = FLinearColor(1.f, 0.9f, 0.69f);
+	float Intensity = 2.2f;
+	if (bEnergy)
+	{
+		Tint = Row.Tint.IsEmpty() ? FLinearColor(0.6f, 1.f, 0.7f) : FLinearColor::FromSRGBColor(FColor::FromHex(Row.Tint));
+		Intensity = 3.8f;
+	}
+	FVector Start = Muzzle;
+	if (bLocalView)
+	{
+		Start += (End - Muzzle).GetSafeNormal() * 25.f;
+	}
+	const float Dist = FVector::Dist(Start, End);
+	if (Dist < 120.f)
+	{
+		return;
+	}
+	Streak(Start, End, Dist / Speed, Width, Len, Tint, Intensity, true);
+}
+
+ELDSImpactSurface ULDSWeaponFX::ClassifyHit(const FHitResult& Hit, bool bEnemyArmoured)
+{
+	AActor* A = Hit.GetActor();
+	if (A && UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(A))
+	{
+		return bEnemyArmoured ? ELDSImpactSurface::Armor : ELDSImpactSurface::Flesh;
+	}
+	if (Cast<ALandscapeProxy>(A))
+	{
+		return ELDSImpactSurface::Ground;
+	}
+	if (const UPrimitiveComponent* C = Hit.GetComponent())
+	{
+		FString Names = C->GetName() + TEXT(" ") + (A ? A->GetName() : FString());
+		if (const UMaterialInterface* M = C->GetMaterial(FMath::Max<int32>(0, Hit.ElementIndex)))
+		{
+			Names += TEXT(" ") + M->GetName();
+		}
+		if (const UStaticMeshComponent* SM = Cast<UStaticMeshComponent>(C))
+		{
+			if (SM->GetStaticMesh())
+			{
+				Names += TEXT(" ") + SM->GetStaticMesh()->GetName();
+			}
+		}
+		Names = Names.ToLower();
+		auto Has = [&Names](const TCHAR* S) { return Names.Contains(S); };
+		if (Has(TEXT("wood")) || Has(TEXT("plank")) || Has(TEXT("bark")) || Has(TEXT("tree")) || Has(TEXT("trunk")) || Has(TEXT("log"))
+			|| Has(TEXT("door")) || Has(TEXT("fence")) || Has(TEXT("crate")) || Has(TEXT("board")) || Has(TEXT("timber")) || Has(TEXT("roof")) || Has(TEXT("shingle")))
+		{
+			return ELDSImpactSurface::Wood;
+		}
+		if (Has(TEXT("stone")) || Has(TEXT("brick")) || Has(TEXT("rock")) || Has(TEXT("cobble")) || Has(TEXT("wall")) || Has(TEXT("iron")) || Has(TEXT("metal")) || Has(TEXT("chimney")))
+		{
+			return ELDSImpactSurface::Stone;
+		}
+		if (Has(TEXT("grass")) || Has(TEXT("dirt")) || Has(TEXT("soil")) || Has(TEXT("ground")) || Has(TEXT("terrain")) || Has(TEXT("landscape")) || Has(TEXT("scan")) || Has(TEXT("mud")) || Has(TEXT("sand")) || Has(TEXT("hill")))
+		{
+			return ELDSImpactSurface::Ground;
+		}
+	}
+	// level geometry that is mostly facing up is ground
+	return Hit.ImpactNormal.Z > 0.7f ? ELDSImpactSurface::Ground : ELDSImpactSurface::Stone;
+}
+
+void ULDSWeaponFX::Impact(ELDSImpactSurface Surface, const FVector& P, const FVector& N, const FVector& ShotDir, const FLinearColor& Tint, bool bDecal)
+{
+	EnsureReady();
+	if (!IsReady())
+	{
+		return;
+	}
+	const float Q = Quality;
+	auto Count = [Q](float N0) { return FMath::Max(1, FMath::RoundToInt(N0 * Q)); };
+	switch (Surface)
+	{
+	case ELDSImpactSurface::Ground:
+	{
+		for (int32 i = 0; i < Count(6); ++i)
+		{
+			FLDSEmit E; E.bAdd = false; E.Pos = P + N * 2.f;
+			E.Vel = FVector(Rnd(160), Rnd(160), 150.f + Rf() * 250.f); E.Life = 0.55f; E.Size0 = 3.5f; E.Size1 = 2.f;
+			E.Color0 = Hex(0x4a3826); E.Color1 = Hex(0x2e2216); E.Gravity = 980.f; E.Hardness = 0.7f;
+			Emit(E);
+		}
+		for (int32 i = 0; i < Count(3); ++i)
+		{
+			FLDSEmit E; E.bAdd = false; E.Pos = P + N * 5.f;
+			E.Vel = FVector(Rnd(50), Rnd(50), 40.f + Rf() * 50.f); E.Life = 1.1f; E.Size0 = 12.f; E.Size1 = 60.f;
+			E.Color0 = Hex(0x8a7458); E.Color1 = Hex(0x5a4a38); E.Gravity = -10.f; E.Alpha = 0.6f; E.Hardness = 0.9f;
+			Emit(E);
+		}
+		if (bDecal)
+		{
+			PlaceDecal(P + N * 0.5f, N, 3, 26.f + Rf() * 12.f, 24.f);
+		}
+		break;
+	}
+	case ELDSImpactSurface::Wood:
+	{
+		for (int32 i = 0; i < Count(7); ++i)
+		{
+			FLDSEmit E; E.bAdd = false; E.Pos = P;
+			E.Vel = N * (100.f + Rf() * 200.f) + FVector(Rnd(140), Rnd(140), 80.f + Rf() * 160.f); E.Life = 0.6f; E.Size0 = 3.f; E.Size1 = 1.5f;
+			E.Color0 = Hex(0xc9a878); E.Color1 = Hex(0x6a5038); E.Gravity = 980.f; E.Hardness = 0.6f; E.Length = 5.f;
+			Emit(E);
+		}
+		for (int32 i = 0; i < Count(2); ++i)
+		{
+			FLDSEmit E; E.bAdd = false; E.Pos = P + N * 3.f;
+			E.Vel = N * 40.f + FVector(Rnd(30), Rnd(30), 30.f + Rf() * 30.f); E.Life = 0.9f; E.Size0 = 8.f; E.Size1 = 40.f;
+			E.Color0 = Hex(0xb8a080); E.Color1 = Hex(0x7a6a58); E.Gravity = -10.f; E.Alpha = 0.5f; E.Hardness = 0.9f;
+			Emit(E);
+		}
+		if (bDecal)
+		{
+			PlaceDecal(P + N * 0.3f, N, 0, 9.f + Rf() * 3.f, 28.f);
+		}
+		break;
+	}
+	case ELDSImpactSurface::Stone:
+	{
+		for (int32 i = 0; i < Count(4); ++i)
+		{
+			FLDSEmit E; E.Pos = P + N * 1.f;
+			E.Vel = N * 200.f + FVector(Rnd(300), Rnd(300), 50.f + Rf() * 300.f); E.Life = 0.22f; E.Size0 = 2.2f; E.Size1 = 0.8f; E.Length = 7.f;
+			E.Color0 = Hex(0xfff1c8, 2.f); E.Color1 = Hex(0xff9a3c); E.Gravity = 1100.f; E.Hardness = 1.f; E.Drag = 0.4f;
+			Emit(E);
+		}
+		for (int32 i = 0; i < Count(3); ++i)
+		{
+			FLDSEmit E; E.bAdd = false; E.Pos = P + N * 2.f;
+			E.Vel = N * 60.f + FVector(Rnd(40), Rnd(40), 35.f + Rf() * 40.f); E.Life = 0.8f; E.Size0 = 9.f; E.Size1 = 50.f;
+			E.Color0 = Hex(0xa8a298); E.Color1 = Hex(0x6a645c); E.Gravity = -20.f; E.Alpha = 0.5f; E.Hardness = 0.9f;
+			Emit(E);
+		}
+		FLDSEmit F; F.Pos = P + N * 2.f; F.Life = 0.07f; F.Size0 = 10.f; F.Size1 = 4.f; F.Color0 = Hex(0xffe9b0, 2.f); F.Color1 = Hex(0xff9a3c); F.Hardness = 1.5f;
+		Emit(F);
+		if (bDecal)
+		{
+			PlaceDecal(P + N * 0.3f, N, 0, 8.f + Rf() * 3.f, 28.f);
+		}
+		break;
+	}
+	case ELDSImpactSurface::Flesh:
+	{
+		const FVector D = ShotDir.GetSafeNormal();
+		for (int32 i = 0; i < Count(3); ++i)
+		{
+			FLDSEmit E; E.bAdd = false; E.Pos = P;
+			E.Vel = D * 160.f + FVector(Rnd(80), Rnd(80), 30.f + Rnd(60)); E.Life = 0.3f + Rf() * 0.15f; E.Size0 = 8.f; E.Size1 = 32.f + Rf() * 15.f;
+			E.Color0 = Hex(0x7a120c); E.Color1 = Hex(0x3a0605); E.Gravity = 250.f; E.Alpha = 0.8f; E.Hardness = 0.9f;
+			Emit(E);
+		}
+		for (int32 i = 0; i < Count(6); ++i)
+		{
+			FLDSEmit E; E.bAdd = false; E.Pos = P;
+			E.Vel = D * (100.f + Rf() * 200.f) + FVector(Rnd(120), Rnd(120), 80.f + Rnd(120)); E.Life = 0.5f; E.Size0 = 2.2f; E.Size1 = 1.6f;
+			E.Color0 = Hex(0x5a0a07); E.Color1 = Hex(0x3a0605); E.Gravity = 980.f; E.Hardness = 0.6f;
+			Emit(E);
+		}
+		if (bDecal && Rf() < 0.35f)
+		{
+			FHitResult Hit;
+			if (GetWorld()->LineTraceSingleByChannel(Hit, P, P - FVector(0, 0, 300.f), ECC_Visibility))
+			{
+				PlaceDecal(Hit.ImpactPoint + Hit.ImpactNormal * 0.4f, Hit.ImpactNormal, 2, 35.f + Rf() * 30.f, 30.f);
+			}
+		}
+		break;
+	}
+	case ELDSImpactSurface::Armor:
+	{
+		for (int32 i = 0; i < Count(9); ++i)
+		{
+			FLDSEmit E; E.Pos = P + N;
+			E.Vel = FVector(Rnd(600), Rnd(600), 200.f + Rf() * 400.f) ; E.Life = 0.32f; E.Size0 = 2.5f; E.Size1 = 0.6f; E.Length = 8.f;
+			E.Color0 = FLinearColor(2.f, 2.2f, 2.5f); E.Color1 = Hex(0x9fd0ff); E.Gravity = 1200.f; E.Hardness = 1.f; E.Drag = 0.5f;
+			Emit(E);
+		}
+		FLDSEmit F; F.Pos = P + N * 2.f; F.Life = 0.1f; F.Size0 = 10.f; F.Size1 = 40.f; F.Color0 = FLinearColor(2.f, 2.2f, 2.5f); F.Color1 = Hex(0x9fd0ff);
+		Emit(F);
+		break;
+	}
+	case ELDSImpactSurface::Energy:
+	{
+		FLDSEmit F; F.Pos = P + N * 2.f; F.Life = 0.2f; F.Size0 = 12.f; F.Size1 = 70.f; F.Color0 = F.Color1 = FLinearColor(Tint.R * 3.f, Tint.G * 3.f, Tint.B * 3.f);
+		Emit(F);
+		for (int32 i = 0; i < Count(4); ++i)
+		{
+			FLDSEmit E; E.Pos = P + N * 2.f;
+			E.Vel = N * 100.f + FVector(Rnd(300), Rnd(300), 100.f + Rf() * 200.f); E.Life = 0.3f; E.Size0 = 2.5f; E.Size1 = 0.5f; E.Length = 8.f;
+			E.Color0 = FLinearColor::White; E.Color1 = Tint; E.Gravity = 600.f; E.Hardness = 1.f; E.Drag = 0.5f;
+			Emit(E);
+		}
+		FLDSEmit R; R.Pos = P + N * 1.5f; R.Normal = N; R.Shape = LDSFXShape::Ring; R.Life = 0.4f; R.Size0 = 8.f; R.Size1 = 90.f;
+		R.Color0 = R.Color1 = FLinearColor(Tint.R * 2.f, Tint.G * 2.f, Tint.B * 2.f); R.Hardness = 1.6f; R.Drag = 0.f;
+		Emit(R);
+		FlashLight(P + N * 25.f, Tint, 2500.f, 400.f, 0.15f);
+		break;
+	}
+	}
+}
+
+void ULDSWeaponFX::RailBeam(const FVector& A, const FVector& B, const FLinearColor& Tint)
+{
+	Streak(A, B, 0.55f, 11.f, 0.f, Tint, 3.f, false);
+	Streak(A, B, 0.30f, 4.f, 0.f, FLinearColor::White, 4.f, false);
+	const float Dist = FVector::Dist(A, B);
+	const FVector D = (B - A).GetSafeNormal();
+	const int32 N = FMath::Min(FMath::RoundToInt(34.f * Quality), FMath::FloorToInt(Dist / 140.f));
+	for (int32 k = 1; k <= N; ++k)
+	{
+		const float T = (float(k) / (N + 1)) * Dist;
+		FLDSEmit E; E.Pos = A + D * T; E.Vel = RndV(15.f); E.Life = 0.55f + Rf() * 0.25f; E.Size0 = 10.f; E.Size1 = 2.f;
+		E.Color0 = FLinearColor::White * 2.f; E.Color1 = Tint; E.Hardness = 1.3f;
+		Emit(E);
+	}
+	FLDSEmit R; R.Pos = A + D * 30.f; R.Normal = D; R.Shape = LDSFXShape::Ring; R.Life = 0.3f; R.Size0 = 10.f; R.Size1 = 70.f;
+	R.Color0 = R.Color1 = FLinearColor(Tint.R * 3.f, Tint.G * 3.f, Tint.B * 3.f); R.Drag = 0.f;
+	Emit(R);
+}
+
+void ULDSWeaponFX::RayRings(const FVector& A, const FVector& B, const FLinearColor& Tint)
+{
+	const float Dist = FVector::Dist(A, B);
+	const FVector D = (B - A).GetSafeNormal();
+	const int32 N = FMath::Min(FMath::RoundToInt(10.f * Quality), FMath::FloorToInt(Dist / 150.f));
+	const float Speed = 9500.f;
+	for (int32 i = 1; i <= N; ++i)
+	{
+		const float S = i * 150.f + 30.f;
+		FLDSEmit R; R.Pos = A + D * S; R.Normal = D; R.Shape = LDSFXShape::Ring; R.Life = 0.5f + i * 0.02f;
+		R.Size0 = 7.f; R.Size1 = FMath::Min(60.f, 40.f + i * 7.f); R.Hardness = 1.6f; R.Drag = 0.f; R.Alpha = 0.85f;
+		R.Color0 = R.Color1 = FLinearColor(Tint.R * 2.4f, Tint.G * 2.4f, Tint.B * 2.4f);
+		Emit(R);
+		(void)Speed;
+	}
+}
+
+void ULDSWeaponFX::FlameStream(const FVector& Muzzle, const FVector& Dir, float Dist, bool bHitBody, bool bHitGround, const FVector& End, const FVector& EndNormal)
+{
+	EnsureReady();
+	if (!IsReady())
+	{
+		return;
+	}
+	const float DistM = Dist / 100.f;
+	const int32 N = FMath::Max(1, FMath::RoundToInt(4.f * Quality));
+	for (int32 k = 0; k < N; ++k)
+	{
+		const float Sp = 900.f + Rf() * 700.f;
+		FLDSEmit E;
+		E.Pos = Muzzle + Dir * 6.f;
+		E.Vel = Dir * Sp + FVector(Rnd(70), Rnd(70), 30.f + Rnd(30));
+		E.Life = FMath::Min(0.85f, Dist / Sp + 0.05f);
+		E.Size0 = 16.f; E.Size1 = 75.f + DistM * 13.f;
+		E.Color0 = Hex(0xfff6cf); E.Color1 = Hex(0x6a1002); E.Mid = Hex(0xff7e14);
+		E.Alpha = 0.7f; E.Gravity = -220.f; E.Spin = Rnd(5); E.Hardness = 1.25f;
+		Emit(E);
+	}
+	{
+		FLDSEmit E;   // the jet at the nozzle burns blue
+		E.Pos = Muzzle; E.Vel = Dir * 1300.f; E.Life = 0.1f; E.Size0 = 5.f; E.Size1 = 20.f;
+		E.Color0 = Hex(0xdff0ff, 1.5f); E.Color1 = Hex(0x3f7dff); E.Alpha = 0.9f; E.Hardness = 1.6f;
+		Emit(E);
+	}
+	if (Quality >= 0.6f)
+	{
+		if (Rf() < 0.55f)
+		{
+			const float S = Rf() * Dist * 0.85f;
+			FLDSEmit E; E.Pos = Muzzle + Dir * S; E.Vel = FVector(Rnd(120), Rnd(120), 120.f + Rf() * 220.f); E.Life = 0.8f + Rf() * 0.7f;
+			E.Size0 = 3.f; E.Size1 = 0.8f; E.Length = 9.f; E.Color0 = Hex(0xffe08a, 1.5f); E.Color1 = Hex(0xff3a06); E.Gravity = 120.f; E.Hardness = 1.2f;
+			Emit(E);
+		}
+		if (Rf() < 0.3f)
+		{
+			const float S = Dist * (0.6f + Rf() * 0.4f);
+			FLDSEmit E; E.bAdd = false; E.Pos = Muzzle + Dir * S + FVector(0, 0, 20); E.Vel = Dir * 160.f + FVector(Rnd(30), Rnd(30), 110.f + Rf() * 60.f);
+			E.Life = 1.5f; E.Size0 = 40.f; E.Size1 = 150.f; E.Color0 = Hex(0x35312d); E.Color1 = Hex(0x151312); E.Alpha = 0.42f; E.Gravity = -50.f; E.Hardness = 1.f;
+			Emit(E);
+		}
+	}
+	if (bHitBody)
+	{
+		for (int32 k = 0; k < 2; ++k)
+		{
+			FLDSEmit E; E.Pos = End; E.Vel = FVector(Rnd(220), Rnd(220), 80.f + Rf() * 160.f); E.Life = 0.4f; E.Size0 = 25.f; E.Size1 = 70.f;
+			E.Color0 = Hex(0xfff0b8); E.Color1 = Hex(0x7a1404); E.Mid = Hex(0xff7e14); E.Alpha = 0.55f; E.Gravity = -200.f; E.Spin = Rnd(6);
+			Emit(E);
+		}
+	}
+	else if (bHitGround)
+	{
+		GroundFire(End, 2.6f);
+		PlaceDecal(End + EndNormal * 0.5f, EndNormal, 1, 150.f + Rf() * 70.f, 20.f);
+	}
+	// the stream throws light along its length
+	FlashLight(Muzzle + Dir * FMath::Min(Dist, 500.f) * 0.5f, FLinearColor(1.f, 0.5f, 0.15f), 14000.f * (0.8f + 0.4f * Rf()), 900.f, 0.09f);
+}
+
+void ULDSWeaponFX::Explosion(const FVector& P, const FVector& N, float R, float ShakeScale)
+{
+	EnsureReady();
+	if (!IsReady())
+	{
+		return;
+	}
+	const float Q = Quality;
+	auto Count = [Q](float N0) { return FMath::Max(2, FMath::RoundToInt(N0 * Q)); };
+	const FVector Up = N.IsNearlyZero() ? FVector::UpVector : N;
+	const FVector C = P + Up * 8.f;
+
+	// the flash
+	{
+		FLDSEmit E; E.Pos = C; E.Life = 0.16f; E.Size0 = R * 1.1f; E.Size1 = R * 2.2f;
+		E.Color0 = FLinearColor(3.f, 2.6f, 1.8f); E.Color1 = FLinearColor(2.f, 1.1f, 0.4f); E.Hardness = 1.8f; E.Drag = 0.f;
+		Emit(E);
+		FLDSEmit S = E; S.Shape = LDSFXShape::Star; S.Life = 0.2f; S.Size0 = R * 1.4f; S.Size1 = R * 2.6f; S.Spin = Rnd(2); S.Alpha = 0.8f;
+		Emit(S);
+	}
+	// the fireball: large soft lumps that billow out
+	for (int32 i = 0; i < Count(5); ++i)
+	{
+		FLDSEmit E; E.Pos = C + Up * (R * 0.15f) + RndV(R * 0.12f);
+		E.Vel = RndV(R * 0.9f) + Up * R * 0.7f; E.Life = 0.5f + Rf() * 0.35f; E.Size0 = R * 0.5f; E.Size1 = R * (1.1f + Rf() * 0.5f);
+		E.Color0 = Hex(0xffe9b0, 2.f); E.Color1 = Hex(0x9a1f06); E.Mid = Hex(0xff8a24, 1.5f); E.Alpha = 0.75f; E.Hardness = 1.1f; E.Gravity = -180.f; E.Spin = Rnd(3);
+		Emit(E);
+	}
+	for (int32 i = 0; i < Count(16); ++i)   // the browser's burst: fire flung out
+	{
+		FLDSEmit E; E.Pos = C + FVector(0, 0, 20.f);
+		E.Vel = FVector(Rnd(R * 1.4f), Rnd(R * 1.4f), Rf() * R * 1.2f) + Up * R * 0.4f; E.Life = 0.5f + Rf() * 0.25f; E.Size0 = 50.f; E.Size1 = R * 0.7f;
+		E.Color0 = Hex(0xffd98a); E.Color1 = Hex(0xb02a08); E.Alpha = 0.6f; E.Gravity = -100.f; E.Hardness = 1.2f;
+		Emit(E);
+	}
+	// shock ring on the surface
+	{
+		FLDSEmit E; E.Pos = P + Up * 4.f; E.Normal = Up; E.Shape = LDSFXShape::Ring; E.Life = 0.45f; E.Size0 = R * 0.3f; E.Size1 = R * 2.3f;
+		E.Color0 = FLinearColor(2.4f, 1.7f, 1.1f); E.Color1 = FLinearColor(1.2f, 0.6f, 0.3f); E.Hardness = 1.5f; E.Drag = 0.f; E.Alpha = 0.8f;
+		Emit(E);
+	}
+	// smoke that hangs and rises
+	for (int32 i = 0; i < Count(10); ++i)
+	{
+		FLDSEmit E; E.bAdd = false; E.Pos = C + FVector(Rnd(R * 0.25f), Rnd(R * 0.25f), 30.f + Rf() * R * 0.25f);
+		E.Vel = FVector(Rnd(R * 0.25f), Rnd(R * 0.25f), 80.f + Rf() * 160.f); E.Life = 2.2f + Rf() * 1.3f; E.Size0 = 50.f; E.Size1 = R * (0.75f + Rf() * 0.4f);
+		const float G = 0.12f + Rf() * 0.12f;
+		E.Color0 = FLinearColor(G * 1.6f, G * 1.5f, G * 1.4f); E.Color1 = FLinearColor(G, G, G); E.Alpha = 0.6f; E.Gravity = -45.f; E.Hardness = 0.8f; E.Spin = Rnd(0.6f);
+		Emit(E);
+	}
+	// sparks and glowing chunks
+	for (int32 i = 0; i < Count(26); ++i)
+	{
+		FLDSEmit E; E.Pos = C;
+		E.Vel = FVector(Rnd(R * 3.f), Rnd(R * 3.f), Rf() * R * 3.2f) + Up * R; E.Life = 0.6f + Rf() * 0.5f; E.Size0 = 3.f; E.Size1 = 0.6f; E.Length = 12.f + Rf() * 14.f;
+		E.Color0 = FLinearColor(3.f, 2.6f, 1.8f); E.Color1 = Hex(0xff6a1c); E.Gravity = 1300.f; E.Hardness = 1.f; E.Drag = 0.5f;
+		Emit(E);
+	}
+	// dirt and debris
+	for (int32 i = 0; i < Count(14); ++i)
+	{
+		FLDSEmit E; E.bAdd = false; E.Pos = C;
+		E.Vel = FVector(Rnd(R * 1.6f), Rnd(R * 1.6f), 120.f + Rf() * R * 2.f); E.Life = 1.2f + Rf() * 0.5f; E.Size0 = 5.f + Rf() * 6.f; E.Size1 = 3.f;
+		E.Color0 = Hex(0x3a2c1f); E.Color1 = Hex(0x1e160e); E.Gravity = 980.f; E.Alpha = 1.f; E.Hardness = 0.5f; E.Drag = 0.6f;
+		Emit(E);
+	}
+	PlaceDecal(P + Up * 0.5f, Up, 1, R * 0.95f, 70.f);
+	FlashLight(C + Up * 40.f, FLinearColor(1.f, 0.55f, 0.2f), 140000.f * FMath::Clamp(R / 400.f, 0.5f, 1.5f), R * 3.5f, 0.55f);
+	ULDSSound::PlayNamedAtLocation(this, TEXT("explosion"), P, ELDSAttenuation::GunFar, FMath::Clamp(0.6f + R / 800.f, 0.6f, 1.2f));
+
+	// camera shake, by distance
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (ShakeScale > 0.f && Now - LastShake > 0.05)
+	{
+		LastShake = Now;
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			APlayerController* PC = It->Get();
+			if (PC && PC->IsLocalController() && PC->PlayerCameraManager)
+			{
+				const float Dist = FVector::Dist(PC->PlayerCameraManager->GetCameraLocation(), P);
+				const float K = FMath::Clamp(1.f - Dist / (R * 7.f), 0.f, 1.f) * ShakeScale;
+				if (K > 0.02f)
+				{
+					PC->PlayerCameraManager->StartCameraShake(ULDSExplosionShake::StaticClass(), K);
+				}
+			}
+		}
+	}
+}
+
+void ULDSWeaponFX::EjectCasing(const FVector& From, const FVector& Right, const FVector& Forward, const FVector& ShooterVelocity, bool bShell, float Scale)
+{
+	EnsureReady();
+	if (!IsReady() || Casings.Num() == 0)
+	{
+		return;
+	}
+	FCasing& C = Casings[CasingCursor];
+	CasingCursor = (CasingCursor + 1) % Casings.Num();
+	C.bAlive = true; C.bRest = false; C.bShell = bShell; C.Age = 0.f; C.Scale = Scale;
+	C.Pos = From;
+	C.Vel = Right * (150.f + Rf() * 100.f) + FVector(0, 0, 150.f + Rf() * 80.f) + Forward * 30.f + ShooterVelocity;
+	C.Spin = RndV(1.f).GetSafeNormal() * 22.f;
+	C.Rot = FQuat::MakeFromRotator(FRotator(Rf() * 360.f, Rf() * 360.f, Rf() * 360.f));
+}
+
+// ------------------------------------------------------------------------------------------------ debug
+
+void ULDSWeaponFX::DebugShow(const FString& What)
+{
+	APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	if (!PC)
+	{
+		return;
+	}
+	FVector Loc; FRotator Rot;
+	PC->GetPlayerViewPoint(Loc, Rot);
+	const FVector Fwd = Rot.Vector();
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(LDSFXDebug), false, PC->GetPawn());
+	FVector Point = Loc + Fwd * 1200.f, Normal = FVector::UpVector;
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Loc, Loc + Fwd * 6000.f, ECC_Visibility, Params))
+	{
+		Point = Hit.ImpactPoint; Normal = Hit.ImpactNormal;
+	}
+	const FString W = What.ToLower();
+	if (W == TEXT("explosion")) { Explosion(Point, Normal, 420.f); }
+	else if (W == TEXT("small")) { Explosion(Point, Normal, 360.f); }
+	else if (W == TEXT("ground") || W == TEXT("wood") || W == TEXT("stone") || W == TEXT("flesh") || W == TEXT("armor") || W == TEXT("energy"))
+	{
+		const ELDSImpactSurface S = W == TEXT("ground") ? ELDSImpactSurface::Ground : W == TEXT("wood") ? ELDSImpactSurface::Wood
+			: W == TEXT("stone") ? ELDSImpactSurface::Stone : W == TEXT("flesh") ? ELDSImpactSurface::Flesh : W == TEXT("armor") ? ELDSImpactSurface::Armor : ELDSImpactSurface::Energy;
+		Impact(S, Point, Normal, Fwd, FLinearColor(0.6f, 1.f, 0.7f));
+	}
+	else if (W == TEXT("flame")) { FlameStream(Loc + Fwd * 60.f - FVector(0, 0, 15), Fwd, 900.f, false, true, Point, Normal); }
+	else if (W == TEXT("rail")) { RailBeam(Loc + Fwd * 60.f - FVector(0, 0, 15), Point, FLinearColor(0.5f, 0.83f, 1.f)); }
+	else if (W == TEXT("ray")) { RayRings(Loc + Fwd * 60.f, Point, FLinearColor(0.6f, 1.f, 0.7f)); }
+	else if (W == TEXT("decal"))
+	{
+		FHitResult G;
+		const FVector At = Loc + FVector(Fwd.X, Fwd.Y, 0).GetSafeNormal() * 300.f;
+		if (GetWorld()->LineTraceSingleByChannel(G, At + FVector(0, 0, 200), At - FVector(0, 0, 500), ECC_Visibility, Params))
+		{
+			const FVector R = FVector::CrossProduct(Fwd, FVector::UpVector).GetSafeNormal();
+			PlaceDecal(G.ImpactPoint + G.Normal * 0.5f - R * 70.f, G.Normal, 0, 12.f, 60.f);
+			PlaceDecal(G.ImpactPoint + G.Normal * 0.5f, G.Normal, 1, 150.f, 60.f);
+			PlaceDecal(G.ImpactPoint + G.Normal * 0.5f + R * 90.f, G.Normal, 2, 70.f, 60.f);
+			PlaceDecal(G.ImpactPoint + G.Normal * 0.5f + R * 180.f, G.Normal, 3, 40.f, 60.f);
+		}
+	}
+	else if (W.StartsWith(TEXT("look")))
+	{
+		PC->SetControlRotation(FRotator(FCString::Atof(*W.Mid(4)), Rot.Yaw, 0.f));
+	}
+	else if (W == TEXT("casings"))
+	{
+		const FVector Right = Fwd.Cross(FVector::UpVector).GetSafeNormal();
+		for (int32 i = 0; i < 6; ++i) { EjectCasing(Loc + Fwd * 60.f + Right * 12.f, Right, Fwd, FVector::ZeroVector, i % 3 == 2, 1.4f); }
+	}
+}
+
+namespace
+{
+	FAutoConsoleCommandWithWorldAndArgs GLDSFxCommand(
+		TEXT("LDSFX"),
+		TEXT("LDSFX <explosion|ground|wood|stone|flesh|armor|energy|flame|rail|ray|decal|casings> spawns that effect where the player is looking"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (ULDSWeaponFX* Fx = ULDSWeaponFX::Get(World))
+			{
+				Fx->DebugShow(Args.Num() ? Args[0] : TEXT("explosion"));
+			}
+		}));
+}
