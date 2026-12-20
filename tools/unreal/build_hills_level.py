@@ -36,7 +36,10 @@ MAT_DIR = "/Game/Materials/Hills"
 ROCKS = [f"/Game/Meshes/Cover/SM_CoverRock_{k}" for k in "ABC"]
 COLL_DIR = "/Game/Meshes/Collision"
 TRUNK_H = 650.0              # cm: the trunk blocker's height; shots above it pass over, like the browser's tree height cap
-NEAR_CULL = (11000, 13000)   # cm: real trees fade out between these (random per instance)
+NEAR_CULL = (11000, 13000)
+# LDS_HILLS_IMPOSTORS=1 (default): far trees are the impostor cards of /Game/World/Impostors (oak, hickory, sycamore) instead of SM_FarTree
+IMPOSTORS = os.environ.get("LDS_HILLS_IMPOSTORS", "1") == "1"
+IMP_MESHES = [f"/Game/World/Impostors/SM_Imp_{n}" for n in ("oak", "hickory", "sycamore")]   # cm: real trees fade out between these (random per instance)
 
 # species -> (wood mesh, leaves mesh or None)
 TREES = [
@@ -52,7 +55,7 @@ tools = unreal.AssetToolsHelpers.get_asset_tools()
 
 
 def log(msg):
-    unreal.log(f"[hills] {msg}")
+    unreal.log_warning(f"[hills] {msg}")
 
 
 def load(path):
@@ -350,9 +353,17 @@ def build_level(data, far_mesh):
         tc.set_hidden_in_game(True)
         tc.set_visibility(False)
         log(f"trunk blockers: {len(trunks)}")
-    o = owner("HillTrees_far")
-    lib.add_instanced_mesh(o, far_mesh, far, 0, 0, False, False)
-    log(f"far proxies: {len(far)}")
+    if IMPOSTORS:
+        # camera-facing cards with the real trees' pictures (build_tree_impostors.py), same transforms as the real trees
+        o = owner("HillTrees_far")
+        for sp, trs in by_species.items():
+            if sp < len(IMP_MESHES):
+                lib.add_instanced_mesh(o, load(IMP_MESHES[sp]), trs, 0, 0, False, False)
+        log(f"far impostors: {sum(len(t) for sp, t in by_species.items() if sp < len(IMP_MESHES))}")
+    else:
+        o = owner("HillTrees_far")
+        lib.add_instanced_mesh(o, far_mesh, far, 0, 0, False, False)
+        log(f"far proxies: {len(far)}")
 
     # Boulders.
     rocks = [load(p) for p in ROCKS]

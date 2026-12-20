@@ -30,11 +30,19 @@ def tick(_):
     if st["pend"]:
         cmd(f"HighResShot 1600x900 filename={st['pend']}"); st["pend"] = None; st["i"] += 1; st["w"] = 40; return
     cmd("LDSAtmos Afternoon")
+    if not st.get("hid"):
+        st["hid"] = True
+        hide = [h for h in os.environ.get("LDS_HIDE_LABELS", "").split(",") if h]
+        for a in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.Actor):
+            if any(a.get_actor_label() == h for h in hide):
+                a.set_actor_hidden_in_game(True); say(f"hid {a.get_actor_label()}")
+    if os.environ.get("LDS_NO_COLL") and st["i"] % 2 == 1:
+        st["i"] += 1; return
     coll = st["i"] % 2 == 1
     cmd("show Collision" if coll != st.get("coll", False) else "")
     st["coll"] = coll
     z = ground(world, x, y)
     pawn.set_actor_location(unreal.Vector(x, y, z + 100), False, True)
     pc.set_control_rotation(unreal.Rotator(roll=0, pitch=-5, yaw=math.degrees(math.atan2(ty - y, tx - x))))
-    st["pend"] = f"coll_{MAP}_{st['i'] // 2}_{'c' if coll else 'n'}"; st["w"] = 30
+    st["pend"] = f"coll{os.environ.get('LDS_TAG', '')}_{MAP}_{st['i'] // 2}_{'c' if coll else 'n'}"; st["w"] = 30
 st["h"] = unreal.register_slate_post_tick_callback(tick)
