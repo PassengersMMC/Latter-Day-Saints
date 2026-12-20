@@ -130,6 +130,18 @@ def tick(_dt):
                 l = p.get_actor_location()
                 say(f"PlayerStart at {l.x:.0f},{l.y:.0f},{l.z:.0f}")
         dirs = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+        if os.environ.get("LDS_WALK_REV"):
+            dirs = [(0, -1), (0, 1), (-1, 0), (1, 0)]
+        if wk == 70:
+            cmd("LDSAtmos Afternoon 0")
+        if wk == 80:
+            shot(cmd, f"{MAP}_walk_fp")
+        if wk == 84:
+            cmd("LDSThirdPerson on 500")
+        if wk == 94:
+            shot(cmd, f"{MAP}_walk_tp")
+        if wk == 98:
+            cmd("LDSThirdPerson off")
         if 100 <= wk < 100 + 120 * 4:
             i = (wk - 100) // 120
             if (wk - 100) % 120 == 0:
@@ -146,6 +158,8 @@ def tick(_dt):
         if "cands" not in ctx:
             cx, cy = (42000, 1150)
             ctx["cands"] = sorted(((x, y) for x in range(40800, 43300, 200) for y in range(0, 2500, 200)), key=lambda c: (c[0] - cx) ** 2 + (c[1] - cy) ** 2)[:80]
+            if os.environ.get("LDS_SCAN_CANDS"):
+                ctx["cands"] = [tuple(int(v) for v in c.split(",")) for c in os.environ["LDS_SCAN_CANDS"].split(";")]
             ctx["res"] = []
             ctx["z"] = pawn.get_actor_location().z
         if wk >= 60:
@@ -188,7 +202,7 @@ def tick(_dt):
 
     elif MODE == "trip":
         # points first, so the carry-over is visible; a lull is open for 100 s
-        if wk == 20:
+        if wk == 20 and "trips" not in ctx and "world_seen" not in ctx:   # the first map only: a second `LDSWaves start` would reset the carried state
             cmd("LDSAtmos Afternoon 0")
             cmd("LDSWaves start")
             cmd("LDSPoints 1234")

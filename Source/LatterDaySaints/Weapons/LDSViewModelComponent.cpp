@@ -79,6 +79,17 @@ namespace
 	TAutoConsoleVariable<int32> CVarMannySupFlip(TEXT("lds.vm.M.SupFlip"), 0, TEXT("Manny: 1 = turn the support palm over (if it lands back of hand up)."));
 	TAutoConsoleVariable<float> CVarMannySupThick(TEXT("lds.vm.M.SupThick"), 2.f, TEXT("Manny: how far below the gun's underside the palm centre sits (cm)."));
 	TAutoConsoleVariable<int32> CVarMannyHide(TEXT("lds.vm.M.Hide"), 1, TEXT("Manny: hide the head, neck and legs."));
+	TAutoConsoleVariable<int32> CVarMannyAnchor(TEXT("lds.vm.M.Anchor"), 1, TEXT("Manny: 1 = keep Epic's authored arms and fingers and place the mannequin on the gun by its right palm (left hand slides to the fore-end); 0 = the older per-hand solve."));
+	TAutoConsoleVariable<FString> CVarMannyAimRifle(TEXT("lds.vm.M.AimRifle"), TEXT("7.15 32.27 1.77"), TEXT("Manny anchored: the rifle clip's barrel direction in Manny's component space (right hand to left hand on Epic's rifle)."));
+	TAutoConsoleVariable<FString> CVarMannyAimPistol(TEXT("lds.vm.M.AimPistol"), TEXT("0 1 0"), TEXT("Manny anchored: the pistol clip's barrel direction in Manny's component space."));
+	TAutoConsoleVariable<FString> CVarMannyGripOff(TEXT("lds.vm.M.GripOff"), TEXT("0 0 0"), TEXT("Manny anchored: right palm offset from the gun's grip, in the gun's frame (cm: along the barrel, right, up)."));
+	TAutoConsoleVariable<float> CVarMannySupReach(TEXT("lds.vm.M.SupReach"), 34.f, TEXT("Manny anchored: the furthest the left palm goes up the barrel from the right palm (cm, at gun scale 1); Epic's rifle hold is about 36."));
+	TAutoConsoleVariable<float> CVarMannyAnchorBulk(TEXT("lds.vm.M.AnchorBulk"), 1.f, TEXT("Manny anchored: arm thickness. Above 1 the shoulder skin tears away from the torso, so it stays 1."));
+	TAutoConsoleVariable<int32> CVarMannyFpPrim(TEXT("lds.vm.M.FpPrim"), 0, TEXT("Manny anchored: draw gun and arms as 5.9 first-person primitives. Off by default: that projection breaks down for vertices at or behind the eye, and Epic's aim pose puts the shoulders there (long torn ribbons across the screen)."));
+	TAutoConsoleVariable<FString> CVarMannyThumbL(TEXT("lds.vm.M.ThumbL"), TEXT("45 0 0"), TEXT("Manny anchored: left thumb base rotation, pitch yaw roll (deg)."));
+	TAutoConsoleVariable<float> CVarMannyNearCut(TEXT("lds.vm.M.NearCut"), 14.f, TEXT("Manny anchored: the arm material drops skin within this many cm of the eye (the aim pose sweeps the shoulder past the camera)."));
+	TAutoConsoleVariable<float> CVarMannyAnchorCurlL(TEXT("lds.vm.M.AnchorCurlL"), 35.f, TEXT("Manny anchored: extra left finger curl (deg) so Epic's foregrip hand closes on a slimmer handguard."));
+	TAutoConsoleVariable<FString> CVarMannyAimTwist(TEXT("lds.vm.M.AimTwist"), TEXT("0 0 0"), TEXT("Manny anchored: extra turn of the mannequin about the grip (pitch yaw roll, deg)."));
 
 	void ParseVec(const FString& Text, float* Out, int32 N)
 	{
@@ -196,6 +207,7 @@ void ULDSViewModelComponent::Equip(const FLDSWeaponRow& Row)
 	UE_LOG(LogTemp, Log, TEXT("LDSViewModel: %s -> gun %s, arms %s, %d clips"), *Row.ViewModel.ToString(),
 		*GetNameSafe(Gun), *GetNameSafe(Arms), Clips.Num());
 	GunMesh->SetSkeletalMeshAsset(Gun);
+	GunMesh->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);   // the anchored Manny rig turns this off while it runs
 	ArmsMesh->SetSkeletalMeshAsset(Arms);
 	GunMesh->SetAnimInstanceClass(ULDSViewModelAnimInstance::StaticClass());
 	ArmsMesh->SetLeaderPoseComponent(GunMesh, true);
@@ -578,6 +590,9 @@ void ULDSViewModelComponent::SetupManny(const FLDSWeaponRow& Row)
 	MannyMesh->SetAnimInstanceClass(ULDSMannyAnimInstance::StaticClass());
 	MannyMesh->SetVisibility(true, true);
 	bool bArmMaterialOn = false;
+	// the mesh is reused across weapons: start from Epic's own materials each time so the cvar can switch back
+	MannyMesh->EmptyOverrideMaterials();
+	MannyMIDs.Reset();
 	if (CVarMannyMaterial.GetValueOnGameThread() != 0)
 	{
 		// one material for every section: linen sleeves to the wrist, bare skin hands (tools/unreal/build_vm_arm_materials.py)
@@ -599,11 +614,31 @@ void ULDSViewModelComponent::SetupManny(const FLDSWeaponRow& Row)
 	MannyMesh->SetComponentTickEnabled(false);
 	GunMesh->SetComponentTickEnabled(false);
 	// torso, neck, head and legs: the arm material drops them per pixel (its opacity mask); if that material is not in use, collapse their bones instead
-	if (CVarMannyHide.GetValueOnGameThread() != 0 && !bArmMaterialOn)
+	// Epic's mannequin is two material sections: head and legs (M_HeadLegs) and torso with arms (M_Torso). Hide the first outright;
+	// it is cheap, exact and leaves no stretched vertices the way collapsing the neck bone did.
+	if (CVarMannyHide.GetValueOnGameThread() != 0)
 	{
-		for (const TCHAR* Bone : { TEXT("neck_01"), TEXT("thigh_l"), TEXT("thigh_r") })
+		const int32 HeadLegs = MannyMesh->GetMaterialIndex(TEXT("M_HeadLegs"));
+		if (const FSkeletalMeshRenderData* RD = MannyAsset->GetResourceForRendering(); RD && HeadLegs != INDEX_NONE)
 		{
-			MannyMesh->HideBoneByName(FName(Bone), PBO_None);
+			for (int32 Lod = 0; Lod < RD->LODRenderData.Num(); ++Lod)
+			{
+				const TArray<FSkelMeshRenderSection>& Sections = RD->LODRenderData[Lod].RenderSections;
+				for (int32 Sec = 0; Sec < Sections.Num(); ++Sec)
+				{
+					if (Sections[Sec].MaterialIndex == HeadLegs)
+					{
+						MannyMesh->ShowMaterialSection(HeadLegs, Sec, false, Lod);
+					}
+				}
+			}
+		}
+		else if (!bArmMaterialOn)
+		{
+			for (const TCHAR* Bone : { TEXT("neck_01"), TEXT("thigh_l"), TEXT("thigh_r") })
+			{
+				MannyMesh->HideBoneByName(FName(Bone), PBO_None);
+			}
 		}
 	}
 
@@ -781,6 +816,27 @@ void ULDSViewModelComponent::SetupManny(const FLDSWeaponRow& Row)
 			UE_LOG(LogTemp, Log, TEXT("LDSViewModel: support point for %s: slab %d verts, along %.1f cm of %.1f, side %.1f, underside %.1f"), *Row.ViewModel.ToString(), Slab.Num(), Fraction * Length, Length, Side, Bottom);
 		}
 	}
+	// anchored placement: the gun's own frame (any gun with weapon and muzzle bones) and the clip's barrel direction
+	bAnchorOk = false;
+	bAnchorPoseValid = false;
+	MannyHandRBone = MannyMesh->GetBoneIndex(TEXT("hand_r"));
+	if (Gun && !Row.IsMelee() && OldPalm[1].bOk && MannyPalm[1].bOk && MannyHandRBone != INDEX_NONE)
+	{
+		const FReferenceSkeleton& GRef = Gun->GetRefSkeleton();
+		const int32 WeaponBone = GRef.FindBoneIndex(TEXT("weapon")), MuzzleBone = GRef.FindBoneIndex(TEXT("muzzle"));
+		if (WeaponBone != INDEX_NONE && MuzzleBone != INDEX_NONE)
+		{
+			const FTransform W = FAnimationRuntime::GetComponentSpaceTransformRefPose(GRef, WeaponBone);
+			const FVector Fwd = (FAnimationRuntime::GetComponentSpaceTransformRefPose(GRef, MuzzleBone).GetLocation() - W.GetLocation()).GetSafeNormal();
+			AnchorGunFrameLocal = W.GetRotation().Inverse() * FRotationMatrix::MakeFromXZ(Fwd, FVector::UpVector).ToQuat();
+			AnchorWeaponBone = GunMesh->GetBoneIndex(TEXT("weapon"));
+			float A[3];
+			ParseVec(bMannyPistol ? CVarMannyAimPistol.GetValueOnGameThread() : CVarMannyAimRifle.GetValueOnGameThread(), A, 3);
+			AnchorAimE = FVector(A[0], A[1], A[2]).GetSafeNormal();
+			if (AnchorAimE.IsNearlyZero()) { AnchorAimE = FVector(0.f, 1.f, 0.f); }
+			bAnchorOk = AnchorWeaponBone != INDEX_NONE;
+		}
+	}
 	UE_LOG(LogTemp, Log, TEXT("LDSViewModel: Manny arms for %s (%s clips), old palms %d%d, manny palms %d%d"), *Row.ViewModel.ToString(), Set,
 		OldPalm[0].bOk, OldPalm[1].bOk, MannyPalm[0].bOk, MannyPalm[1].bOk);
 
@@ -799,6 +855,13 @@ void ULDSViewModelComponent::UpdateManny(float DeltaTime, float Hip)
 		return;
 	}
 	const FLDSWeaponRow& Row = Weapons->GetCurrentRow();
+	if (bAnchorOk && CVarMannyAnchor.GetValueOnGameThread() != 0)
+	{
+		UpdateMannyAnchored(DeltaTime, Hip);
+		return;
+	}
+	MannyMesh->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
+	GunMesh->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
 
 	// the gun's clips first, so its hands are where this frame puts them
 	GunMesh->TickAnimation(DeltaTime, false);
@@ -889,6 +952,105 @@ void ULDSViewModelComponent::UpdateManny(float DeltaTime, float Hip)
 	MannyMesh->TickAnimation(DeltaTime, false);
 	MannyMesh->RefreshBoneTransforms();
 
+	FeedMannyMaterial(true);
+}
+
+// Anchored Manny: Epic's authored clip poses both arms and every finger. Nothing about the right arm is solved; instead the whole
+// mannequin is placed so its right palm sits on the gun's grip with the clip's barrel line along the gun's. Only the left arm reaches,
+// and only its hand's position changes (to the fore-end), so the hand keeps Epic's grip.
+void ULDSViewModelComponent::UpdateMannyAnchored(float DeltaTime, float Hip)
+{
+	ULDSMannyAnimInstance* MA = GetMannyAnim();
+	const FLDSWeaponRow& Row = Weapons->GetCurrentRow();
+
+	// gun and arms share one projection or the hands drift off the grip; see lds.vm.M.FpPrim
+	const EFirstPersonPrimitiveType Prim = CVarMannyFpPrim.GetValueOnGameThread() != 0 ? EFirstPersonPrimitiveType::FirstPerson : EFirstPersonPrimitiveType::None;
+	if (MannyMesh->FirstPersonPrimitiveType != Prim) { MannyMesh->SetFirstPersonPrimitiveType(Prim); }
+	if (GunMesh->FirstPersonPrimitiveType != Prim) { GunMesh->SetFirstPersonPrimitiveType(Prim); }
+	// first-person effects (the muzzle flash) still draw with the first-person FOV: match it to the world's so they sit on this gun
+	if (UCameraComponent* Camera = Cast<UCameraComponent>(GetAttachParent()); Camera && Prim == EFirstPersonPrimitiveType::None)
+	{
+		Camera->FirstPersonFieldOfView = Camera->FieldOfView;
+	}
+
+	GunMesh->TickAnimation(DeltaTime, false);
+	GunMesh->RefreshBoneTransforms();
+
+	const float HipScale = Row.VmHipScale * CVarHipScale.GetValueOnGameThread() * Hip + (1.f - Hip);
+	const float Scale = HipScale * CVarMannyScale.GetValueOnGameThread();
+
+	// the gun: its frame, and the browser rig's right palm (which sits on the grip), in the world
+	const FTransform WB = GunMesh->GetBoneTransform(AnchorWeaponBone);
+	const FQuat GunAxes = WB.GetRotation() * AnchorGunFrameLocal;
+	const FPalm& Old = OldPalm[1];
+	const FTransform OldHand = GunMesh->GetBoneTransform(Old.Bone);
+	FVector Grip = OldHand.GetLocation() + OldHand.GetRotation().RotateVector(Old.Location * OldHand.GetScale3D());
+	float G[3];
+	ParseVec(CVarMannyGripOff.GetValueOnGameThread(), G, 3);
+	Grip += GunAxes.RotateVector(FVector(G[0], G[1], G[2]) * WB.GetScale3D().X);
+
+	// Epic's right palm in Manny's component space, from the last evaluated pose (the clip's right hand hardly moves at idle)
+	FVector PalmE(-17.f, 10.f, 140.f);
+	if (bAnchorPoseValid)
+	{
+		const FTransform HR = MannyMesh->GetBoneTransform(MannyHandRBone, FTransform::Identity);
+		PalmE = HR.GetLocation() + HR.GetRotation().RotateVector(MannyPalm[1].Location * HR.GetScale3D());
+	}
+	const FQuat FrameE = FRotationMatrix::MakeFromXZ(AnchorAimE, FVector::UpVector).ToQuat();
+	float Tw[3];
+	ParseVec(CVarMannyAimTwist.GetValueOnGameThread(), Tw, 3);
+	const FQuat MannyRot = (GunAxes * FRotator(Tw[0], Tw[1], Tw[2]).Quaternion() * FrameE.Inverse()).GetNormalized();
+	const FVector MannyLoc = Grip - MannyRot.RotateVector(PalmE * Scale);
+	MannyMesh->SetWorldLocationAndRotation(MannyLoc, MannyRot);
+	MannyMesh->SetRelativeScale3D(FVector(Scale));
+	const FTransform MannyToWorld = MannyMesh->GetComponentTransform();
+
+	// the left hand: Epic's hand, slid to the fore-end (blends back to the clip's own hand for reload, draw and inspect)
+	const bool bSupportWanted = bSupportOk && !bMannyPistol && CVarMannySupport.GetValueOnGameThread() != 0 && !Weapons->IsReloading() && GetWorld()->GetTimeSeconds() >= OpenUntil;
+	SupportBlend = FMath::FInterpTo(SupportBlend, bSupportWanted ? 1.f : 0.f, DeltaTime, 8.f);
+	MannyHandWeight = FMath::FInterpTo(MannyHandWeight, CVarMannyHands.GetValueOnGameThread(), DeltaTime, 12.f);
+	FLDSMannyHand& L = MA->Hands[0];
+	L = FLDSMannyHand();
+	if (bSupportOk && SupportBlend > 0.001f)
+	{
+		const float GunScale = static_cast<float>(WB.GetScale3D().X);
+		float Cv[6];
+		ParseVec(CVarMannyL.GetValueOnGameThread(), Cv, 6);
+		FVector SupLoc = WB.GetLocation() + WB.GetRotation().RotateVector(SupLocal * WB.GetScale3D());
+		SupLoc += GunAxes.RotateVector(FVector(Cv[0], Cv[1], Cv[2] - CVarMannySupThick.GetValueOnGameThread()) * GunScale);
+		// a human support hand stays within a forearm's reach of the grip, whatever the geometry search found
+		const FVector Muzzle = GunAxes.GetAxisX();
+		const float Along = static_cast<float>(FVector::DotProduct(SupLoc - Grip, Muzzle));
+		const float Reach = CVarMannySupReach.GetValueOnGameThread() * GunScale;
+		if (Along > Reach)
+		{
+			SupLoc -= Muzzle * (Along - Reach);
+		}
+		// under the bore, not beside it: rails and sling studs pull the geometry search's side estimate off the centre line
+		const FVector Side = GunAxes.GetAxisY();
+		SupLoc -= Side * FVector::DotProduct(SupLoc - WB.GetLocation(), Side);
+		L.Location = MannyToWorld.InverseTransformPosition(SupLoc);
+		L.bKeepRotation = true;
+		L.PalmLocal = MannyPalm[0].Location;
+		L.Weight = SupportBlend * MannyHandWeight;
+		L.Curl = CVarMannyAnchorCurlL.GetValueOnGameThread() * SupportBlend;
+	}
+	MA->Hands[1] = FLDSMannyHand();
+	MA->MannyArmBulk = CVarMannyAnchorBulk.GetValueOnGameThread();
+	MA->MannyHandBulk = CVarMannyHandBulk.GetValueOnGameThread();
+	MA->ThumbCurlAdd = 0.f;
+	float Tl[3];
+	ParseVec(CVarMannyThumbL.GetValueOnGameThread(), Tl, 3);
+	MA->ThumbBaseL = FRotator(Tl[0], Tl[1], Tl[2]) * SupportBlend;
+
+	MannyMesh->TickAnimation(DeltaTime, false);
+	MannyMesh->RefreshBoneTransforms();
+	bAnchorPoseValid = true;
+	FeedMannyMaterial(false);
+}
+
+void ULDSViewModelComponent::FeedMannyMaterial(bool bCutBody)
+{
 	// the arm material works in world space: where each hand is and which way its forearm points (skin starts at the wrist), and Manny's own frame
 	// (the torso, neck, head and legs are cut away by where they are in that frame)
 	if (MannyMIDs.Num() > 0)
@@ -906,10 +1068,14 @@ void ULDSViewModelComponent::UpdateManny(float DeltaTime, float Hip)
 			Param(Hand == 0 ? TEXT("HandL") : TEXT("HandR"), H);
 			Param(Hand == 0 ? TEXT("AxisL") : TEXT("AxisR"), (H - E).GetSafeNormal());
 		}
-		Param(TEXT("BodyO"), MT.GetLocation());
+		// the material drops whatever sits in front of Manny's chest (the procedural rig keeps the arms out of that box). Epic's clip crosses the
+		// left arm through it, so the anchored rig moves the box's origin far behind the mannequin: nothing falls inside, nothing is cut
+		Param(TEXT("BodyO"), bCutBody ? MT.GetLocation() : MT.GetLocation() - MT.GetUnitAxis(EAxis::Y) * 1.0e5);
 		Param(TEXT("BodyX"), MT.GetUnitAxis(EAxis::X));
 		Param(TEXT("BodyY"), MT.GetUnitAxis(EAxis::Y));
 		Param(TEXT("BodyZ"), MT.GetUnitAxis(EAxis::Z));
 		for (UMaterialInstanceDynamic* M : MannyMIDs) { if (M) { M->SetScalarParameterValue(TEXT("BodyScale"), static_cast<float>(MT.GetScale3D().X)); } }
+		const float NearCut = bCutBody ? 0.f : CVarMannyNearCut.GetValueOnGameThread();
+		for (UMaterialInstanceDynamic* M : MannyMIDs) { if (M) { M->SetScalarParameterValue(TEXT("NearCut"), NearCut); } }
 	}
 }

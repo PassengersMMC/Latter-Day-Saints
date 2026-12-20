@@ -12,6 +12,12 @@ struct FLDSMannyHand
 	float Weight = 0.f;
 	/** Extra finger curl in degrees on top of Epic's pose (wrapped fingers; negative opens them). */
 	float Curl = 0.f;
+	/**
+	 * Anchored mode: Location is where the PALM centre goes (not the hand bone), the arm reaches for it and the hand keeps the
+	 * clip's own orientation, so Epic's authored grip survives. PalmLocal is the palm centre in the hand bone's frame.
+	 */
+	bool bKeepRotation = false;
+	FVector PalmLocal = FVector::ZeroVector;
 };
 
 struct FLDSMannyAnimProxy : public FLDSViewModelAnimProxy
@@ -31,6 +37,7 @@ struct FLDSMannyAnimProxy : public FLDSViewModelAnimProxy
 	float MannyArmBulk = 1.f;
 	float MannyHandBulk = 1.f;
 	float ThumbCurlAdd = 0.f;
+	FRotator ThumbBaseL = FRotator::ZeroRotator;   // anchored: extra local rotation of thumb_01_l (lays Epic's raised foregrip thumb along the handguard)
 
 	bool bMannyBuilt = false;
 	struct FFingerAxis { int32 MeshIndex = INDEX_NONE; FVector CurlAxis = FVector::ZeroVector; };
@@ -52,6 +59,7 @@ public:
 	float MannyArmBulk = 1.f;
 	float MannyHandBulk = 1.f;
 	float ThumbCurlAdd = 0.f;
+	FRotator ThumbBaseL = FRotator::ZeroRotator;   // anchored: extra local rotation of thumb_01_l (lays Epic's raised foregrip thumb along the handguard)
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;

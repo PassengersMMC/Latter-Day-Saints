@@ -45,6 +45,7 @@ void FLDSMannyAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSec
 		MannyArmBulk = Instance->MannyArmBulk;
 		MannyHandBulk = Instance->MannyHandBulk;
 		ThumbCurlAdd = Instance->ThumbCurlAdd;
+		ThumbBaseL = Instance->ThumbBaseL;
 	}
 }
 
@@ -85,7 +86,9 @@ void FLDSMannyAnimProxy::SolveHand(FPoseContext& Output, bool bRight) const
 	const FTransform ForeC = CompOf(Pose, Fore);
 	const FTransform HandC = CompOf(Pose, Hand);
 	const FVector R = UpperC.GetLocation(), J = ForeC.GetLocation(), E = HandC.GetLocation();
-	const FVector Goal = FMath::Lerp(E, Target.Location, Target.Weight);
+	// anchored: the target is the palm centre; the hand bone sits behind it along the clip's own hand orientation
+	const FVector HandGoal = Target.bKeepRotation ? Target.Location - HandC.GetRotation().RotateVector(Target.PalmLocal * HandC.GetScale3D()) : Target.Location;
+	const FVector Goal = FMath::Lerp(E, HandGoal, Target.Weight);
 
 	const float L1 = (J - R).Size(), L2 = (E - J).Size();
 	FVector ToTarget = Goal - R;
@@ -105,7 +108,7 @@ void FLDSMannyAnimProxy::SolveHand(FPoseContext& Output, bool bRight) const
 	const FVector EndPoint = R + ToTarget * Dist;
 	const FQuat ForeDelta = FQuat::FindBetweenNormals((HandNow - ForeNow.GetLocation()).GetSafeNormal(), (EndPoint - ForeNow.GetLocation()).GetSafeNormal());
 	SetCompRotation(Pose, Fore, ForeDelta * ForeNow.GetRotation());
-	SetCompRotation(Pose, Hand, FQuat::Slerp(CompOf(Pose, Hand).GetRotation(), Target.Rotation, Target.Weight).GetNormalized());
+	SetCompRotation(Pose, Hand, Target.bKeepRotation ? HandC.GetRotation() : FQuat::Slerp(CompOf(Pose, Hand).GetRotation(), Target.Rotation, Target.Weight).GetNormalized());
 }
 
 void FLDSMannyAnimProxy::BuildMannyAxes(const FBoneContainer& Bones)
@@ -175,7 +178,7 @@ void FLDSMannyAnimProxy::ApplyMannyCurl(FPoseContext& Output) const
 	for (int32 Hand = 0; Hand < 2; ++Hand)
 	{
 		const float Curl = Hands[Hand].Curl;
-		if (FMath::IsNearlyZero(Curl) && (Hand == 1 || FMath::IsNearlyZero(ThumbCurlAdd)))
+		if (FMath::IsNearlyZero(Curl) && (Hand == 1 || (FMath::IsNearlyZero(ThumbCurlAdd) && ThumbBaseL.IsNearlyZero())))
 		{
 			continue;
 		}
@@ -195,6 +198,11 @@ void FLDSMannyAnimProxy::ApplyMannyCurl(FPoseContext& Output) const
 			Bend(Fingers[Hand][F][0], Curl * 0.8f);
 			Bend(Fingers[Hand][F][1], Curl);
 			Bend(Fingers[Hand][F][2], Curl * 0.6f);
+		}
+		if (Hand == 0 && !ThumbBaseL.IsNearlyZero() && Thumbs[0][0].MeshIndex != INDEX_NONE)
+		{
+			FTransform& Base = Output.Pose[Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Thumbs[0][0].MeshIndex))];
+			Base.SetRotation((Base.GetRotation() * ThumbBaseL.Quaternion()).GetNormalized());
 		}
 		Bend(Thumbs[Hand][1], Curl * 0.5f + ThumbCurlAdd);
 		Bend(Thumbs[Hand][2], Curl * 0.4f + ThumbCurlAdd);

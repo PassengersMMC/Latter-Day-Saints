@@ -87,4 +87,18 @@ is reproduced in every way a player can observe: same pillars, same lull rule, s
 
 ## What still refers to L_Valley
 
-See the report; `L_Valley` and its seven sub-levels are untouched on disk.
+`L_Valley` and its sub-levels are untouched on disk (Content/Maps/L_Valley.umap, Content/Maps/Valley/*). L_Town re-uses `L_Valley_Town` and `L_Valley_Gameplay` as sub-levels, so they must stay.
+Still pointing at it: `EditorStartupMap` in DefaultEngine.ini, the `L_Valley` entries in MapsToCook (kept so the old map still cooks), the older tools (create_valley_map, attach_valley_sublevels, shoot_*, pie_* scripts), the docs (campaign.md, modes.md, setup.md, packaging.md, BUGS.md), and the `L_Valley?mode=...` examples in the header comments of LDSModeDirector, LDSPvpDirector and LDSCampaignDirector.
+
+## PIE results (UE 5.9, afternoon preset, `tools/unreal/pie_maps.py`)
+
+| Check | Result |
+|---|---|
+| L_Woods start and overview (`Saved/Screenshots/WindowsEditor/mapspie_L_Woods_*.png`) | Flat field with the fort, graves, wire, breach gates, portals, the scanned grove at the centre and a ring of hills and trees. Not a hillside. |
+| L_Woods survival (`LDSWaves start`) | Enemies rise at the breaches and close from 39 m to 1 m of the player over about 15 s, so the navmesh works. |
+| L_Town start (`mapspie_L_Town_walk_fp.png`, `_walk_tp.png`) | The player now stands in the street in front of the hospital (the browser start, facing the house). |
+| Portal trip town <-> woods | Run 1 (waves started): wave stays running and points (1234 given + 500 = 1734) and the lmg carry over both ways (`[travel]` log). Run 2: the pawn lands at the arrival portal on both sides (woods portal 0 at -3000,-2200; town portal 0 at 38050,400), `[portal] arrival` log. The two facts come from separate runs, because the harness's own `LDSWaves start` after the map change moved the pawn to the start in run 1. |
+| L_Town survival | Dead rise in the town and close in (one reaches 3-4 m); two held at about 24 m for a minute (street props / buildings in the way). The town navmesh is thin: worth a look by whoever owns enemies. |
+| Walking from the town start | +X (down the street) is free; -X, +/-Y stop within a metre (street props, hospital steps). Other town spots move freely in all four directions. |
+
+Town start fix: the engine rated the start as encroached, because the town's own collision meshes overlap the capsule, and put the pawn at the world origin where it fell. `ALDSGameMode::ChoosePlayerStart_Implementation` now takes the placed starts regardless and `ALDSCharacter` spawns with AlwaysSpawn.

@@ -111,6 +111,17 @@ private:
 	FQuat SupGunFrameLocal = FQuat::Identity;   // the gun's own axes (X muzzle, Y right, Z up) in the weapon bone's space
 	float SupportBlend = 0.f;
 
+	// Anchored Manny (lds.vm.M.Anchor): Epic's clip is left as authored and the whole mannequin is placed so its right palm sits on the
+	// gun's grip, barrel lined up with the clip's own aim; only the left hand moves (to the fore-end), keeping Epic's hand pose.
+	bool bAnchorOk = false;
+	int32 AnchorWeaponBone = INDEX_NONE;
+	FQuat AnchorGunFrameLocal = FQuat::Identity;   // X muzzle, Y right, Z up, in the weapon bone's space
+	FVector AnchorAimE = FVector(0.f, 1.f, 0.f);    // the clip's barrel direction in Manny's component space
+	int32 MannyHandRBone = INDEX_NONE;
+	bool bAnchorPoseValid = false;
+	void FeedMannyMaterial(bool bCutBody);
+	void UpdateMannyAnchored(float DeltaTime, float Hip);
+
 	ULDSViewModelAnimInstance* GetAnim() const;
 
 	TSharedPtr<const FLDSGripTable> GripTable;

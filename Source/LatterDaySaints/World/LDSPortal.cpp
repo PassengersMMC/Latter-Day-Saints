@@ -277,7 +277,11 @@ void ALDSPortal::PlaceArrival(APawn* Pawn)
 	if (GetWorld()->LineTraceSingleByChannel(Hit, Out + FVector(0, 0, 250.f), Out - FVector(0, 0, 400.f), ECC_Visibility, Q)) { Out.Z = Hit.ImpactPoint.Z; }
 	Out.Z += HalfHeight + 4.f;
 	const FRotator View(0.f, GetActorRotation().Yaw, 0.f);
-	Pawn->TeleportTo(Out, View, false, true);
+	if (!Pawn->TeleportTo(Out, View, false, true) || FVector::DistSquared(Pawn->GetActorLocation(), Out) > 2500.f)
+	{
+		Pawn->SetActorLocation(Out, false, nullptr, ETeleportType::TeleportPhysics);   // TeleportTo refuses some spots; move without the check
+	}
+	UE_LOG(LogTemp, Display, TEXT("[portal] arrival: %s placed at %s (wanted %s)"), *Pawn->GetName(), *Pawn->GetActorLocation().ToString(), *Out.ToString());
 	if (APlayerController* PC = Cast<APlayerController>(Pawn->GetController()))
 	{
 		PC->SetControlRotation(View);

@@ -1,0 +1,149 @@
+[
+ {
+  "name": "all_carbine_hip",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ },
+ {
+  "name": "all_carbine_ads",
+  "weapon": "carbine",
+  "aim": true,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "all_battle_hip",
+  "weapon": "battle",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "all_battle_ads",
+  "weapon": "battle",
+  "aim": true,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "all_pump_hip",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "all_pump_ads",
+  "weapon": "pump",
+  "aim": true,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "all_smg_hip",
+  "weapon": "smg",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "all_smg_ads",
+  "weapon": "smg",
+  "aim": true,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "all_lmg_hip",
+  "weapon": "lmg",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "all_lmg_ads",
+  "weapon": "lmg",
+  "aim": true,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "all_pistol_hip",
+  "weapon": "pistol",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "all_pistol_ads",
+  "weapon": "pistol",
+  "aim": true,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "all_revolver_hip",
+  "weapon": "revolver",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "all_revolver_ads",
+  "weapon": "revolver",
+  "aim": true,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "all_rocket_hip",
+  "weapon": "rocket",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "all_rocket_ads",
+  "weapon": "rocket",
+  "aim": true,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ }
+]

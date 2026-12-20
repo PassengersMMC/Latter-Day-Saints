@@ -146,6 +146,9 @@ def arm(name="M_VmArm", wpo=True, shading=None, dbg=False):
     chest = g.mul(g.sat(g.mul(g.sub(g.c(13.0), g.abs_(lx)), g.c(0.5))), front)
     legs = g.mul(g.sat(g.mul(g.sub(g.c(85.0), lz), g.c(0.5))), front)
     keep = g.sub(g.c(1.0), g.bin(unreal.MaterialExpressionMax, chest, legs, "A", "B"))
+    # whatever passes within NearCut cm of the eye (Epic's aim pose sweeps the shoulder past the camera) is dropped before the near plane slices it
+    cam_d = g.un(unreal.MaterialExpressionLength, g.sub(wp, g.n(unreal.MaterialExpressionCameraPositionWS)))
+    keep = g.mul(keep, g.sat(g.mul(g.sub(cam_d, g.sp("NearCut", 0.0)), g.c(0.5))))
     mel.connect_material_property(keep, "", P.MP_OPACITY_MASK)
     # --- the cloth bulges along its normal; ramps in over 3 cm so the cuff flares and the sleeve billows above the elbow
     ramp_L = g.sat(g.mul(g.sub(g.sub(wrist_off, dL), g.c(-0.6)), g.c(0.45)))
@@ -185,10 +188,12 @@ def arm(name="M_VmArm", wpo=True, shading=None, dbg=False):
     return mat
 
 
-arm("M_VmArm", True)
-arm("M_VmArmFlat", False)
-arm("M_VmArmLit", False, unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
-arm("M_VmArmDbg", False, unreal.MaterialShadingModel.MSM_DEFAULT_LIT, True)
+import os as _os
+_only = _os.environ.get("LDS_VMARM_ONLY", "")   # rebuild one material per session (several in one session has crashed the editor)
+for _args in (("M_VmArm", True), ("M_VmArmFlat", False), ("M_VmArmLit", False, unreal.MaterialShadingModel.MSM_DEFAULT_LIT),
+              ("M_VmArmDbg", False, unreal.MaterialShadingModel.MSM_DEFAULT_LIT, True)):
+    if not _only or _only == _args[0]:
+        arm(*_args)
 
 state = {"n": 0, "h": None}
 
