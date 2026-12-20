@@ -95,6 +95,8 @@ namespace
 	TAutoConsoleVariable<FString> CVarMannySkin(TEXT("lds.vm.M.Skin"), TEXT(""), TEXT("Arm material: skin colour override, linear r g b (empty = the material's own)."));
 	TAutoConsoleVariable<float> CVarMannyRollL(TEXT("lds.vm.M.RollL"), 0.f, TEXT("Manny anchored: left hand rolled about the barrel (deg, + toward the near/left side) so it wraps the handguard you can see."));
 	TAutoConsoleVariable<int32> CVarMannyFreeze(TEXT("lds.vm.M.Freeze"), 1, TEXT("Manny anchored: during draw, reload and inspect the body holds its idle place by the camera, the right arm follows the grip by IK and the left hand follows the gun rig's own reload hand (0 = the body follows the gun)."));
+	TAutoConsoleVariable<float> CVarMannyPistolCurlL(TEXT("lds.vm.M.PistolCurlL"), 25.f, TEXT("Manny anchored, pistols: extra left finger curl (deg): Epic's support hand is shaped for a thicker grip."));
+	TAutoConsoleVariable<float> CVarMannyPistolCurlR(TEXT("lds.vm.M.PistolCurlR"), 10.f, TEXT("Manny anchored, pistols: extra right finger curl (deg)."));
 	TAutoConsoleVariable<float> CVarWallReach(TEXT("lds.vm.WallReach"), 75.f, TEXT("View model: a wall closer than this (cm, along the view) tucks the gun back and muzzle-down. 0 = off."));
 	TAutoConsoleVariable<FString> CVarMannyThumbL(TEXT("lds.vm.M.ThumbL"), TEXT("45 0 0"), TEXT("Manny anchored: left thumb base rotation, pitch yaw roll (deg)."));
 	TAutoConsoleVariable<float> CVarMannyNearCut(TEXT("lds.vm.M.NearCut"), 14.f, TEXT("Manny anchored: the arm material drops skin within this many cm of the eye (the aim pose sweeps the shoulder past the camera)."));
@@ -1132,6 +1134,12 @@ void ULDSViewModelComponent::UpdateMannyAnchored(float DeltaTime, float Hip)
 		R.Location = MannyToWorld.InverseTransformPosition(Grip - WantW.RotateVector(MannyPalm[1].Location * Scale));
 		R.Rotation = (MannyRot.Inverse() * WantW).GetNormalized();
 		R.Weight = OpenBlend;
+	}
+	if (bMannyPistol)
+	{
+		// slimmer grips than Epic's pistol: close both hands a little (curl needs no IK weight)
+		L.Curl = FMath::Max(L.Curl, CVarMannyPistolCurlL.GetValueOnGameThread() * (1.f - OpenBlend));
+		R.Curl = CVarMannyPistolCurlR.GetValueOnGameThread() * (1.f - OpenBlend);
 	}
 	MA->MannyArmBulk = CVarMannyAnchorBulk.GetValueOnGameThread();
 	MA->MannyHandBulk = CVarMannyHandBulk.GetValueOnGameThread();

@@ -1,0 +1,75 @@
+[
+ {
+  "name": "pc_0",
+  "weapon": "pistol",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.M.PistolCurlL": 0,
+   "lds.vm.M.PistolCurlR": 0
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ },
+ {
+  "name": "pc_1",
+  "weapon": "pistol",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.M.PistolCurlL": 25,
+   "lds.vm.M.PistolCurlR": 10
+  }
+ },
+ {
+  "name": "pc_2",
+  "weapon": "pistol",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.M.PistolCurlL": 45,
+   "lds.vm.M.PistolCurlR": 20
+  }
+ },
+ {
+  "name": "pc_3",
+  "weapon": "pistol",
+  "aim": true,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.M.PistolCurlL": 25,
+   "lds.vm.M.PistolCurlR": 10
+  }
+ },
+ {
+  "name": "pc_side",
+  "weapon": "pistol",
+  "aim": true,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Fov": 30,
+   "lds.vm.M.PistolCurlL": 25,
+   "lds.vm.M.PistolCurlR": 10,
+   "lds.vm.Orbit.Yaw": -60,
+   "lds.vm.Orbit.Pitch": -10
+  }
+ },
+ {
+  "name": "pc_side0",
+  "weapon": "pistol",
+  "aim": true,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Fov": 30,
+   "lds.vm.M.PistolCurlL": 0,
+   "lds.vm.M.PistolCurlR": 0,
+   "lds.vm.Orbit.Yaw": -60,
+   "lds.vm.Orbit.Pitch": -10
+  }
+ }
+]
