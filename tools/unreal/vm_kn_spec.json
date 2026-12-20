@@ -1,0 +1,117 @@
+[
+ {
+  "name": "kn_0",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": 0,
+   "lds.vm.HipPitch": 0,
+   "lds.vm.HipZ": 0,
+   "lds.vm.HipYaw": 0,
+   "lds.vm.HipY": 0
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ },
+ {
+  "name": "kn_1",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": -35,
+   "lds.vm.HipPitch": 0,
+   "lds.vm.HipZ": 0,
+   "lds.vm.HipYaw": 0,
+   "lds.vm.HipY": 0
+  }
+ },
+ {
+  "name": "kn_2",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": 35,
+   "lds.vm.HipPitch": 0,
+   "lds.vm.HipZ": 0,
+   "lds.vm.HipYaw": 0,
+   "lds.vm.HipY": 0
+  }
+ },
+ {
+  "name": "kn_3",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": -35,
+   "lds.vm.HipPitch": 0,
+   "lds.vm.HipZ": -5,
+   "lds.vm.HipYaw": 0,
+   "lds.vm.HipY": 0
+  }
+ },
+ {
+  "name": "kn_4",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": -50,
+   "lds.vm.HipPitch": -10,
+   "lds.vm.HipZ": -6,
+   "lds.vm.HipYaw": 0,
+   "lds.vm.HipY": 0
+  }
+ },
+ {
+  "name": "kn_5",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": -35,
+   "lds.vm.HipPitch": 0,
+   "lds.vm.HipZ": -5,
+   "lds.vm.HipYaw": -15,
+   "lds.vm.HipY": 0
+  }
+ },
+ {
+  "name": "kn_6",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": -35,
+   "lds.vm.HipPitch": 0,
+   "lds.vm.HipZ": -5,
+   "lds.vm.HipYaw": 15,
+   "lds.vm.HipY": 0
+  }
+ },
+ {
+  "name": "kn_7",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": -60,
+   "lds.vm.HipPitch": 0,
+   "lds.vm.HipZ": -6,
+   "lds.vm.HipYaw": -10,
+   "lds.vm.HipY": 0
+  }
+ }
+]

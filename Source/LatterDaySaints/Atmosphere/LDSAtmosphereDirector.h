@@ -146,6 +146,8 @@ private:
 	FLinearColor BaseFogColor = FLinearColor::White, BaseVolAlbedo = FLinearColor::White, BaseSunColor = FLinearColor::White, BaseSkyColor = FLinearColor::White;
 	float BaseExposureMin = -0.5f;
 	FRotator BaseSunRot = FRotator(-42.f, -35.f, 0.f);
+	// the sun's last applied rotation: it moves in small steps, not every frame (a sun turning every frame re-renders every shadow page and makes shadows crawl on grazing surfaces such as door jambs)
+	FRotator AppliedSunRot = FRotator(1000.f, 0.f, 0.f);
 	bool bBaselineTaken = false;
 
 	TMap<FName, FLDSAtmoState> Presets;

@@ -31,6 +31,8 @@
 #include "Engine/RendererSettings.h"
 #include "Scalability.h"
 
+static TAutoConsoleVariable<float> CVarSunStep(TEXT("lds.atmos.SunStep"), 0.4f, TEXT("The sun turns in steps of this many degrees during a blend (0 = every frame). Steps keep the shadow cache and stop shadows crawling."));
+
 DEFINE_LOG_CATEGORY(LogLDSAtmos);
 
 static TAutoConsoleVariable<int32> CVarAtmosEnable(TEXT("lds.Atmos.Enable"), 1, TEXT("Spawn the atmosphere director (time of day, weather, red mist) in game worlds."));
@@ -463,7 +465,17 @@ void ALDSAtmosphereDirector::Apply(const FLDSAtmoState& S, float Dt)
 			L->SetEnableLightShaftBloom(S.LightShafts > 0.3f);
 			L->SetBloomScale(0.25f * S.LightShafts); L->SetBloomThreshold(0.f);
 		}
-		SunA->SetActorRotation(FRotator(S.SunPitch, S.SunYaw, 0.f));
+		{
+			const FRotator Want(S.SunPitch, S.SunYaw, 0.f);
+			const float Step = CVarSunStep.GetValueOnGameThread();
+			const bool bSettled = Elapsed >= Duration;
+			const FRotator D = (Want - AppliedSunRot).GetNormalized();
+			if (Step <= 0.f || FMath::Abs(D.Pitch) >= Step || FMath::Abs(D.Yaw) >= Step || (bSettled && !D.IsNearlyZero(0.001f)))
+			{
+				SunA->SetActorRotation(Want);
+				AppliedSunRot = Want;
+			}
+		}
 		if (!FMath::IsNearlyEqual(L->LightSourceAngle, S.SunAngle, 0.01f)) L->SetLightSourceAngle(S.SunAngle);
 		L->SetAtmosphereSunDiskColorScale(FLinearColor(S.SunDisk, S.SunDisk, S.SunDisk, 1.f));
 	}

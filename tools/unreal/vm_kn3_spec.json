@@ -1,0 +1,78 @@
+[
+ {
+  "name": "k3_a",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": -35,
+   "lds.vm.HipZ": -10,
+   "lds.vm.HipX": 4,
+   "lds.vm.HipY": 3,
+   "lds.vm.HipPitch": 0,
+   "lds.vm.HipYaw": 0,
+   "lds.vm.M.CurlR": 60
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ },
+ {
+  "name": "k3_b",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": -35,
+   "lds.vm.HipZ": -12,
+   "lds.vm.HipX": 8,
+   "lds.vm.HipY": 3,
+   "lds.vm.HipPitch": -10,
+   "lds.vm.HipYaw": 0,
+   "lds.vm.M.CurlR": 60
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ },
+ {
+  "name": "k3_c",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": -25,
+   "lds.vm.HipZ": -9,
+   "lds.vm.HipX": 6,
+   "lds.vm.HipY": 4,
+   "lds.vm.HipPitch": -6,
+   "lds.vm.HipYaw": 0,
+   "lds.vm.M.CurlR": 60
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ },
+ {
+  "name": "k3_d",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": -35,
+   "lds.vm.HipZ": -9,
+   "lds.vm.HipX": 10,
+   "lds.vm.HipY": 6,
+   "lds.vm.HipPitch": 0,
+   "lds.vm.HipYaw": -10,
+   "lds.vm.M.CurlR": 60
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ }
+]

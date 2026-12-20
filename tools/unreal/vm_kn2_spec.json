@@ -1,0 +1,116 @@
+[
+ {
+  "name": "k2_a",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": -35,
+   "lds.vm.HipZ": -4,
+   "lds.vm.HipX": 0,
+   "lds.vm.HipY": 0,
+   "lds.vm.HipPitch": 0,
+   "lds.vm.HipYaw": 0,
+   "lds.vm.M.CurlR": 30
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ },
+ {
+  "name": "k2_b",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": -35,
+   "lds.vm.HipZ": -4,
+   "lds.vm.HipX": 0,
+   "lds.vm.HipY": 0,
+   "lds.vm.HipPitch": 0,
+   "lds.vm.HipYaw": 0,
+   "lds.vm.M.CurlR": 60
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ },
+ {
+  "name": "k2_c",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": -35,
+   "lds.vm.HipZ": -4,
+   "lds.vm.HipX": -4,
+   "lds.vm.HipY": 0,
+   "lds.vm.HipPitch": 0,
+   "lds.vm.HipYaw": 0,
+   "lds.vm.M.CurlR": 60
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ },
+ {
+  "name": "k2_d",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": -35,
+   "lds.vm.HipZ": -6,
+   "lds.vm.HipX": 0,
+   "lds.vm.HipY": 3,
+   "lds.vm.HipPitch": 0,
+   "lds.vm.HipYaw": 0,
+   "lds.vm.M.CurlR": 60
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ },
+ {
+  "name": "k2_e",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": -45,
+   "lds.vm.HipZ": -5,
+   "lds.vm.HipX": 0,
+   "lds.vm.HipY": 0,
+   "lds.vm.HipPitch": 5,
+   "lds.vm.HipYaw": 0,
+   "lds.vm.M.CurlR": 60
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ },
+ {
+  "name": "k2_f",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": -30,
+   "lds.vm.HipZ": -5,
+   "lds.vm.HipX": 0,
+   "lds.vm.HipY": 0,
+   "lds.vm.HipPitch": 0,
+   "lds.vm.HipYaw": -8,
+   "lds.vm.M.CurlR": 60
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ }
+]

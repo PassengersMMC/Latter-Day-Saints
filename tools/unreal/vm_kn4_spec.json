@@ -1,0 +1,28 @@
+[
+ {
+  "name": "k4_final",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90,
+   "lds.vm.HipRoll": 0,
+   "lds.vm.HipZ": 0,
+   "lds.vm.HipX": 0,
+   "lds.vm.HipY": 0,
+   "lds.vm.HipPitch": 0,
+   "lds.vm.HipYaw": 0,
+   "lds.vm.M.CurlR": 0
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ },
+ {
+  "name": "k4_rifle",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {},
+  "pre": []
+ }
+]
