@@ -97,6 +97,7 @@ namespace
 	TAutoConsoleVariable<int32> CVarMannyFreeze(TEXT("lds.vm.M.Freeze"), 1, TEXT("Manny anchored: during draw, reload and inspect the body holds its idle place by the camera, the right arm follows the grip by IK and the left hand follows the gun rig's own reload hand (0 = the body follows the gun)."));
 	TAutoConsoleVariable<float> CVarMannyPistolCurlL(TEXT("lds.vm.M.PistolCurlL"), 25.f, TEXT("Manny anchored, pistols: extra left finger curl (deg): Epic's support hand is shaped for a thicker grip."));
 	TAutoConsoleVariable<float> CVarMannyPistolCurlR(TEXT("lds.vm.M.PistolCurlR"), 10.f, TEXT("Manny anchored, pistols: extra right finger curl (deg)."));
+	TAutoConsoleVariable<float> CVarMannyMeleeCurl(TEXT("lds.vm.M.MeleeCurl"), 50.f, TEXT("Manny, melee: extra finger curl (deg) so both hands close round a handle (Epic's rifle fingers are open for a handguard)."));
 	TAutoConsoleVariable<float> CVarWallReach(TEXT("lds.vm.WallReach"), 75.f, TEXT("View model: a wall closer than this (cm, along the view) tucks the gun back and muzzle-down. 0 = off."));
 	TAutoConsoleVariable<FString> CVarMannyThumbL(TEXT("lds.vm.M.ThumbL"), TEXT("45 0 0"), TEXT("Manny anchored: left thumb base rotation, pitch yaw roll (deg)."));
 	TAutoConsoleVariable<float> CVarMannyNearCut(TEXT("lds.vm.M.NearCut"), 14.f, TEXT("Manny anchored: the arm material drops skin within this many cm of the eye (the aim pose sweeps the shoulder past the camera)."));
@@ -903,8 +904,17 @@ void ULDSViewModelComponent::UpdateManny(float DeltaTime, float Hip)
 		UpdateMannyAnchored(DeltaTime, Hip);
 		return;
 	}
-	MannyMesh->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
-	GunMesh->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
+	// melee and anything else on the per-hand solve: drawn as plain meshes too. The first-person projection moves vertices away from the
+	// world positions the arm material masks skin by (the hands came out sleeve-brown), and tears geometry at the eye
+	if (CVarMannyFpPrim.GetValueOnGameThread() == 0)
+	{
+		MannyMesh->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::None);
+		GunMesh->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::None);
+		if (UCameraComponent* Camera = Cast<UCameraComponent>(GetAttachParent()))
+		{
+			Camera->FirstPersonFieldOfView = Camera->FieldOfView;
+		}
+	}
 
 	// the gun's clips first, so its hands are where this frame puts them
 	GunMesh->TickAnimation(DeltaTime, false);
@@ -987,6 +997,10 @@ void ULDSViewModelComponent::UpdateManny(float DeltaTime, float Hip)
 		Out.Rotation = MannyToWorld.InverseTransformRotation(HandRot);
 		Out.Weight = MannyHandWeight;
 		Out.Curl = Hand == 0 ? Row.MnLCurl + CVarMannyCurlL.GetValueOnGameThread() : Row.MnRCurl + CVarMannyCurlR.GetValueOnGameThread();
+		if (Row.IsMelee())
+		{
+			Out.Curl += CVarMannyMeleeCurl.GetValueOnGameThread();
+		}
 	}
 	MA->MannyArmBulk = CVarMannyArmBulk.GetValueOnGameThread();
 	MA->MannyHandBulk = CVarMannyHandBulk.GetValueOnGameThread();

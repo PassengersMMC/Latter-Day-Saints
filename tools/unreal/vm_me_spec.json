@@ -1,0 +1,111 @@
+[
+ {
+  "name": "me2_claw_idle",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ },
+ {
+  "name": "me2_claw_swing",
+  "weapon": "claw",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "pre": [
+   "LDSWeapon fire"
+  ],
+  "settle": 8
+ },
+ {
+  "name": "me2_sword_idle",
+  "weapon": "sword",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "me2_sword_swing",
+  "weapon": "sword",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "pre": [
+   "LDSWeapon fire"
+  ],
+  "settle": 8
+ },
+ {
+  "name": "me2_maul_idle",
+  "weapon": "maul",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "me2_maul_swing",
+  "weapon": "maul",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "pre": [
+   "LDSWeapon fire"
+  ],
+  "settle": 8
+ },
+ {
+  "name": "me2_trowel_idle",
+  "weapon": "trowel",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "me2_trowel_swing",
+  "weapon": "trowel",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "pre": [
+   "LDSWeapon fire"
+  ],
+  "settle": 8
+ },
+ {
+  "name": "me2_sawn_ads",
+  "weapon": "sawn",
+  "aim": true,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "me2_minigun_hip",
+  "weapon": "minigun",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ }
+]

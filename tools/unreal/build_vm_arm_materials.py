@@ -132,10 +132,10 @@ def arm(name="M_VmArm", wpo=True, shading=None, dbg=False):
 
     def skin_of(dd, dst):
         past = g.sat(g.mul(g.sub(dd, wrist_off), g.c(2.5)))                # ~0.4 cm soft edge
-        near = g.sat(g.sub(g.c(1.0), g.mul(g.sub(dst, g.c(22.0)), g.c(0.5))))   # only within 22 cm of the wrist
+        near = g.sat(g.sub(g.c(1.0), g.mul(g.sub(dst, g.c(24.0)), g.c(0.5))))   # only within 24 cm of the wrist
         # and only close to that forearm's line: the other arm passing near this hand stays cloth
         lat = g.un(unreal.MaterialExpressionSquareRoot, g.bin(unreal.MaterialExpressionMax, g.sub(g.mul(dst, dst), g.mul(dd, dd)), g.c(0.0), "A", "B"))
-        cone = g.sat(g.mul(g.sub(g.c(9.0), lat), g.c(0.5)))
+        cone = g.sat(g.mul(g.sub(g.c(13.0), lat), g.c(0.5)))   # wide enough for curled fingers
         return g.mul(g.mul(past, near), cone)
     dL, distL = hand_terms("HandL", "AxisL")
     dR, distR = hand_terms("HandR", "AxisR")
