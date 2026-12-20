@@ -8,6 +8,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Game/LDSTravel.h"
 #include "Game/LDSWaveDirector.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -171,7 +172,7 @@ void ALDSPortal::Tick(float DeltaSeconds)
 	}
 	Glow->SetIntensity(60.f * OpenLevel);
 
-	if (!HasAuthority() || !Partner) { return; }
+	if (!HasAuthority() || (!Partner && DestMap.IsNone())) { return; }
 	TArray<AActor*> In;
 	Trigger->GetOverlappingActors(In, APawn::StaticClass());
 	const double T = World->GetTimeSeconds();
@@ -196,6 +197,25 @@ void ALDSPortal::Tick(float DeltaSeconds)
 
 bool ALDSPortal::Teleport(APawn* Pawn)
 {
+	if (Pawn && !DestMap.IsNone() && !Partner && bOpen)
+	{
+		// A pair in the other map: carry the run over (points, guns, perks, the wave) and open it.
+		if (!ULDSTravelSubsystem::CanTravel(GetWorld()))
+		{
+			Cooldown.Add(Pawn, GetWorld()->GetTimeSeconds() + 2.5);
+			if (APlayerController* PC = Cast<APlayerController>(Pawn->GetController()); PC && PC->IsLocalController())
+			{
+				ULDSHUDSubsystem::ShowCaption(PC, FText::FromString(TEXT("The way is shut")), FText(), 2.4f);
+			}
+			return false;
+		}
+		ULDSSound::PlayNamedAtLocation(this, TEXT("portal_whoosh"), GetActorLocation(), ELDSAttenuation::World, 0.9f);
+		const bool bToTown = DestMap == FName(TEXT("L_Town"));
+		Cooldown.Add(Pawn, GetWorld()->GetTimeSeconds() + 10.0);
+		ULDSTravelSubsystem* Travel = ULDSTravelSubsystem::Get(this);
+		return Travel && Travel->Go(Pawn, DestMap.ToString(), DestPortalId, bToTown ? TEXT("Chapmanville") : TEXT("Bentley Branch"),
+			bToTown ? TEXT("The town on the Guyandotte, 1863") : TEXT("The wood, and the wire round it"));
+	}
 	if (!Pawn || !Partner || !bOpen) { return false; }
 	ALDSPortal* Dest = Partner;
 	const double T = GetWorld()->GetTimeSeconds();
@@ -243,4 +263,29 @@ bool ALDSPortal::Teleport(APawn* Pawn)
 	}
 	UE_LOG(LogTemp, Display, TEXT("[portal] %s -> %s at %s yaw %.1f"), *GetName(), *Dest->GetName(), *Out.ToString(), NewView.Yaw);
 	return true;
+}
+
+void ALDSPortal::PlaceArrival(APawn* Pawn)
+{
+	if (!Pawn) { return; }
+	FVector Out = GetActorLocation() + GetActorForwardVector().GetSafeNormal2D() * 170.f;
+	float HalfHeight = 90.f;
+	if (const ACharacter* Ch = Cast<ACharacter>(Pawn)) { HalfHeight = Ch->GetSimpleCollisionHalfHeight(); }
+	FHitResult Hit;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(LDSPortalArrive), false, Pawn);
+	Q.AddIgnoredActor(this);
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Out + FVector(0, 0, 250.f), Out - FVector(0, 0, 400.f), ECC_Visibility, Q)) { Out.Z = Hit.ImpactPoint.Z; }
+	Out.Z += HalfHeight + 4.f;
+	const FRotator View(0.f, GetActorRotation().Yaw, 0.f);
+	Pawn->TeleportTo(Out, View, false, true);
+	if (APlayerController* PC = Cast<APlayerController>(Pawn->GetController()))
+	{
+		PC->SetControlRotation(View);
+		PC->ClientSetRotation(View);
+	}
+	if (ACharacter* Ch = Cast<ACharacter>(Pawn))
+	{
+		if (UCharacterMovementComponent* Move = Ch->GetCharacterMovement()) { Move->Velocity = FVector::ZeroVector; }
+	}
+	Cooldown.Add(Pawn, GetWorld()->GetTimeSeconds() + 2.5);
 }

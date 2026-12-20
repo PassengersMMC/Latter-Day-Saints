@@ -126,6 +126,9 @@ public:
 	int32 NumCarried() const { return Carried.Num(); }
 	/** Server. Replaces whatever sat in that weapon's slot. */
 	void RecordWeapon(FName Key, FName Slot);
+	/** Map travel (Game/LDSTravel): what crosses the pillars between L_Town and L_Woods. Server. */
+	void ExportState(uint8& OutPerkBits, TArray<FLDSForgeEntry>& OutForged, TArray<FName>& OutCarried, TMap<FName, FName>& OutSlotOf) const;
+	void ImportState(uint8 InPerkBits, const TArray<FLDSForgeEntry>& InForged, const TArray<FName>& InCarried, const TMap<FName, FName>& InSlotOf);
 
 protected:
 	UPROPERTY(Replicated)

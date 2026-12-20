@@ -5,6 +5,8 @@
 #include "Game/LDSGameMode.h"
 #include "Game/LDSWaveDirector.h"
 #include "GameFramework/Pawn.h"
+#include "EngineUtils.h"
+#include "Net/UnrealNetwork.h"
 
 ALDSMusterBell::ALDSMusterBell()
 {
@@ -23,8 +25,9 @@ void ALDSMusterBell::BeginPlay()
 
 bool ALDSMusterBell::IsLull() const
 {
-	const ALDSGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ALDSGameMode>() : nullptr;
-	const ALDSWaveDirector* D = GM ? GM->GetWaveDirector() : nullptr;
+	// The director replicates, so a client finds it too (not through the game mode, which only the server has).
+	const ALDSWaveDirector* D = nullptr;
+	for (TActorIterator<ALDSWaveDirector> It(GetWorld()); It; ++It) { D = *It; break; }
 	// Not while the players lie fallen, and not once the bell has been rung (the wave is 2.5 s off).
 	return D && D->IsRunning() && D->IsLull() && !D->IsWiped() && D->GetLullLeft() > D->BellDelay + 0.2f;
 }
@@ -53,8 +56,21 @@ FText ALDSMusterBell::Interact(APawn* User)
 		return FText::GetEmpty();   // already rung
 	}
 	SwingTime = GetWorld()->GetTimeSeconds();
+	++Rings;
 	D->CallNextWave();   // plays the bell itself (once: a second ring here doubled it)
 	return FText::FromString(TEXT("The muster bell  ·  they are coming"));
+}
+
+void ALDSMusterBell::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ALDSMusterBell, Rings);
+}
+
+void ALDSMusterBell::OnRep_Rings()
+{
+	SwingTime = GetWorld()->GetTimeSeconds();
+	ULDSSound::PlayUI(this, TEXT("bell_muster"));
 }
 
 void ALDSMusterBell::Tick(float DeltaSeconds)

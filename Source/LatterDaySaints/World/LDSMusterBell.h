@@ -22,8 +22,11 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual bool GetInteractionPrompt(const APawn* User, FText& OutPrompt) const override;
 	virtual FText Interact(APawn* User) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
+	UFUNCTION() void OnRep_Rings();
+	UPROPERTY(ReplicatedUsing = OnRep_Rings) int32 Rings = 0;   // each ring swings the bell and sounds it on the clients
 	bool IsLull() const;
 
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Frame;

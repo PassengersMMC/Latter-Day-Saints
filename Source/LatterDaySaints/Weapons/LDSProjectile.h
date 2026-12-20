@@ -8,6 +8,7 @@
 class ULDSWeaponComponent;
 class UPointLightComponent;
 class UStaticMeshComponent;
+class UAudioComponent;
 struct FLDSWeaponRow;
 
 UENUM(BlueprintType)
@@ -91,4 +92,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Visual;
 	UPROPERTY(Transient) TObjectPtr<UPointLightComponent> Glow;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+	UPROPERTY(Transient) TObjectPtr<UAudioComponent> FlightLoop;   // the rocket's burning loop; faded out at the blast
+	void StopFlightLoop();
 };

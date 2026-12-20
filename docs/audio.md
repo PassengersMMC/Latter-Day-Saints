@@ -33,7 +33,7 @@ New sounds (all from `tools/audio/synth_sfx.py`; stereo beds are made DC-free):
 | `relic_spawn`, `relic_take` | 3.2 / 3.0 s | `World/LDSRelic.cpp` |
 | `forge_hammer`, `forge_quench` | 1.6 / 1.8 s | `World/LDSForge.cpp` (`forge_quench` is not hooked yet: play it after the hammer) |
 | `sting_wave_start`, `sting_wave_end` | 4.0 / 4.5 s | played by the ambience actor on wave edges (the browser has no stings; these use its drone-chord voicing) |
-| `music_drone` (loop) | 28 s | the browser's CHORDS pad, in `SC_Music`; not played anywhere yet |
+| `music_drone` (loop) | 28 s | the browser's CHORDS pad, in `SC_Music`; always on via the ambience actor (`lds.Audio.MusicPad`) |
 
 Mix and voices (`ULDSSound`):
 - Voice limits per sound group (footsteps 4, enemy vocals 8, weapon mechanics 4, explosions and thunder 4, planks 3, bee buzz 3, anything else 6) with a minimum gap between starts. Skipped plays are logged at `lds.Audio.Verbose 2`.
@@ -118,6 +118,6 @@ Game and HUD
 Settings menu, when one exists: `ULDSSound::SetBusVolume(this, ELDSAudioBus::Music, v)` etc.
 
 ## Notes
-- Music: the browser has only a drone chord pad (`CHORDS` in `main.js`), no stings. `music_drone` is that pad (4 chords, 28 s loop) and the two stings are built from the same voicing. Nothing plays `music_drone` yet: start it with `ULDSSound::StartLoopAttached` on any root, or add a bed to the ambience actor.
+- Music: the browser has only a drone chord pad (`CHORDS` in `main.js`), no stings. `music_drone` is that pad (4 chords, 28 s loop) and the two stings are built from the same voicing. The ambience actor plays `music_drone` as an always-on bed at half the Music bus (0.7× indoors), like the browser; `lds.Audio.MusicPad 0` turns it off.
 - The 7 MP3 recordings clip at full scale in the originals (peak 1.0). They are imported as is and are used by the browser at gain < 1. `SC_SFX` volume can be lowered if they are ever used raw. The synthesised gunshots use the layered versions, not the recordings; the recordings are available as `/Game/Audio/Imported/*` for anyone who wants the real gun transient.
 - Minigun and flamethrower per-shot calls can pile up voices; prefer the loops.

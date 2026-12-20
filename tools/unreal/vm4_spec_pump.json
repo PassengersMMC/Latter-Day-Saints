@@ -1,0 +1,47 @@
+[
+ {
+  "name": "p2_pump_hip",
+  "weapon": "pump",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ },
+ {
+  "name": "p2_pump_orb",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "p2_carbine_hip",
+  "weapon": "carbine",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ },
+ {
+  "name": "p2_carbine_orb",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ }
+]

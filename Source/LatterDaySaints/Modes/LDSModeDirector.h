@@ -44,6 +44,7 @@ public:
 	virtual void StopMatch() override;
 	virtual void KillAll() override;
 	virtual bool OnPlayersWiped() override;
+	virtual bool UsesDayCycle() const override { return false; }   // these modes keep their own sky
 
 	/** The URL option for the main menu: OpenLevel("L_Valley", true, MapOptions(Kind)). */
 	static FString MapOptions(ELDSModeKind K) { return K == ELDSModeKind::Monsters ? TEXT("mode=monsters") : TEXT("mode=rig"); }

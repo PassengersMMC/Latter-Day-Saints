@@ -34,6 +34,13 @@ public:
 
 	/** The pair you come out of. Set both ways. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Portal") TObjectPtr<ALDSPortal> Partner;
+	/** Identifies this pair in its map, so the other map can come out of it (arrival after a map change). -1: none. */
+	UPROPERTY(EditAnywhere, Category = "Portal") int32 PortalId = -1;
+	/** A pair in the OTHER map (a short map name, "L_Town"): walking between the pillars opens that map, carries the run over
+	 *  (Game/LDSTravel) and comes out of its portal DestPortalId. Used instead of Partner. */
+	UPROPERTY(EditAnywhere, Category = "Portal") FName DestMap;
+	UPROPERTY(EditAnywhere, Category = "Portal") int32 DestPortalId = -1;
+
 	/** The caption shown on arrival (title; the line under it is ArrivalSub). Empty: none. */
 	UPROPERTY(EditAnywhere, Category = "Portal") FString ArrivalTitle;
 	UPROPERTY(EditAnywhere, Category = "Portal") FString ArrivalSub;
@@ -45,6 +52,9 @@ public:
 
 	/** Server. Moves the pawn to the partner and turns its view to match. False if it is shut or has no partner. */
 	bool Teleport(APawn* Pawn);
+
+	/** Put Pawn on the floor 1.7 m in front of this pair, facing out (arrival after a map change). */
+	void PlaceArrival(APawn* Pawn);
 
 	/** The wave director says it is a lull, or there is no running director. */
 	static bool WorldPortalsOpen(const UWorld* World);

@@ -157,5 +157,4 @@ private:
 	int32 PrevWave = -1;
 	bool bPrevWiped = false;
 	bool bPrevDead = false;
-	float LegacyHideIn = 0.f;
 };

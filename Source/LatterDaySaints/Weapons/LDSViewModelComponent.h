@@ -5,6 +5,7 @@
 #include "LDSViewModelComponent.generated.h"
 
 class UAnimSequence;
+class UMaterialInstanceDynamic;
 class USkeletalMeshComponent;
 class ULDSViewModelAnimInstance;
 class ULDSMannyAnimInstance;
@@ -90,6 +91,9 @@ private:
 	TObjectPtr<USkeletalMesh> MannyAsset;
 	UPROPERTY(Transient)
 	TMap<FName, TObjectPtr<UAnimSequence>> MannyClips;
+	/** One dynamic instance of the arm material per Manny slot; UpdateManny feeds it the hands and the body frame (world space). */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> MannyMIDs;
 	bool bMannyActive = false;
 	bool bMannyPistol = false;
 	/** A palm frame in a hand bone's own space: where the middle of the palm is and which way the fingers and knuckle line run. */

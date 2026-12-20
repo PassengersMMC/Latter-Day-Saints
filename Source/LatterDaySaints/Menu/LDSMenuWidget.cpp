@@ -9,6 +9,8 @@
 #include "Campaign/LDSCampaignDirector.h"
 #include "Modes/LDSExploreDirector.h"
 #include "Modes/LDSModeDirector.h"
+#include "Modes/LDSPvpDirector.h"
+#include "HAL/PlatformApplicationMisc.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Menu/LDSMenuSettings.h"
@@ -158,9 +160,9 @@ void SLDSMenuWidget::BuildHome()
 	};
 	if (Mode == ELDSMenuMode::Main)
 	{
-		Button(LOCTEXT("PlaySurvival", "Play Survival"), [this] { OpenMap(TEXT("/Game/Maps/L_Valley"), FString()); });
-		Button(LOCTEXT("Explore", "Explore"), [this] { OpenMap(TEXT("/Game/Maps/L_Valley"), ALDSExploreDirector::MapOptions()); });
-		Button(LOCTEXT("Campaign", "Campaign"), [this] { OpenMap(TEXT("/Game/Maps/L_Valley"), ALDSCampaignDirector::MapOptions()); });
+		Button(LOCTEXT("PlaySurvival", "Play Survival"), [this] { OpenMap(TEXT("/Game/Maps/L_Town"), FString()); });   // the browser starts survival in the town square
+		Button(LOCTEXT("Explore", "Explore"), [this] { OpenMap(TEXT("/Game/Maps/L_Woods"), ALDSExploreDirector::MapOptions()); });
+		Button(LOCTEXT("Campaign", "Campaign"), [this] { OpenMap(TEXT("/Game/Maps/L_Town"), ALDSCampaignDirector::MapOptions()); });   // waves 1-10 in Chapmanville, then through the pillars to Bentley Branch
 		Button(LOCTEXT("Settings", "Settings"), [this] { SetPage(EPage::Settings); });
 		Button(LOCTEXT("Quit", "Quit"), [this]
 		{
@@ -176,15 +178,31 @@ void SLDSMenuWidget::BuildHome()
 			I.bEnabled = static_cast<bool>(Do);
 			I.OnActivate = MoveTemp(Do);
 		};
-		const FString Valley = TEXT("/Game/Maps/L_Valley");
+		const FString Valley = TEXT("/Game/Maps/L_Woods");   // the monster and PvP modes, and the woods walk, are played in the wood
+		const FString Town = TEXT("/Game/Maps/L_Town");
 		Small(LOCTEXT("Rig", "Face the Rig"), [this, Valley] { OpenMap(Valley, ALDSModeDirector::MapOptions(ELDSModeKind::Rig)); });
 		Small(LOCTEXT("Monsters", "Among monsters"), [this, Valley] { OpenMap(Valley, ALDSModeDirector::MapOptions(ELDSModeKind::Monsters)); });
 		Small(LOCTEXT("WalkWoods", "Walk: the woods"), [this, Valley] { OpenMap(Valley, ALDSExploreDirector::WalkOptions(ELDSWalkStudy::Woods)); });
-		Small(LOCTEXT("WalkTown", "Walk: Hospital"), [this, Valley] { OpenMap(Valley, ALDSExploreDirector::WalkOptions(ELDSWalkStudy::Town)); });
-		Small(LOCTEXT("WalkRiver", "Walk: the river"), [this, Valley] { OpenMap(Valley, ALDSExploreDirector::WalkOptions(ELDSWalkStudy::River)); });
+		Small(LOCTEXT("WalkTown", "Walk: Hospital"), [this, Town] { OpenMap(Town, ALDSExploreDirector::WalkOptions(ELDSWalkStudy::Town)); });
+		Small(LOCTEXT("WalkRiver", "Walk: the river"), [this, Town] { OpenMap(Town, ALDSExploreDirector::WalkOptions(ELDSWalkStudy::River)); });
 		Small(LOCTEXT("Build", "Build"), nullptr);
-		Small(LOCTEXT("Duel", "Duel"), nullptr);
-		Small(LOCTEXT("GunGame", "Gun game"), nullptr);
+		// Multiplayer (LAN or a direct IP; Steam and EOS come later). Hosting opens the map as a listen server and waits for the others.
+		Small(LOCTEXT("Duel", "Duel (host)"), [this, Valley] { OpenMap(Valley, ALDSPvpDirector::HostOptions(ELDSPvpKind::Duel)); });
+		Small(LOCTEXT("GunGame", "Gun game (host)"), [this, Valley] { OpenMap(Valley, ALDSPvpDirector::HostOptions(ELDSPvpKind::GunGame)); });
+		Small(LOCTEXT("HostCoop", "Host co-op"), [this, Town] { OpenMap(Town, TEXT("listen")); });
+		Small(LOCTEXT("JoinGame", "Join (IP on clipboard)"), [this]
+		{
+			// Copy the host's address (a.b.c.d or a.b.c.d:port), then choose this; with nothing usable it tries this machine.
+			FString Address;
+			FPlatformApplicationMisc::ClipboardPaste(Address);
+			Address = Address.TrimStartAndEnd();
+			if (Address.IsEmpty() || Address.Len() > 64 || Address.Contains(TEXT(" "))) { Address = TEXT("127.0.0.1"); }
+			if (UWorld* W = World.Get())
+			{
+				Sound(TEXT("chime"), 0.8f);
+				if (APlayerController* PC = W->GetFirstPlayerController()) { PC->ClientTravel(Address, TRAVEL_Absolute); }
+			}
+		});
 	}
 	else
 	{

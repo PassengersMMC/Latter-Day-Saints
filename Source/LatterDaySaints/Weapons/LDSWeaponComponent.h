@@ -4,6 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "GameplayTagContainer.h"
 #include "Weapons/LDSWeaponTypes.h"
+#include "Weapons/Attachments/LDSAttachmentTypes.h"
 #include "LDSWeaponComponent.generated.h"
 
 class UDataTable;
@@ -81,6 +82,22 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon")
 	int32 GetMagazineSize() const;
 
+	/**
+	 * The gunsmith's attachments, in one place: the product of one stat over the attachments fitted to a weapon (chosen in the
+	 * gunsmith and unlocked by that weapon's forge level). Damage, spread, rate, magazine, reload, range, reach and zoom all ask this.
+	 */
+	float GetAttachmentMultiplier(FName Key, ELDSAttStat Stat) const;
+	float GetAttachmentMultiplier(ELDSAttStat Stat) const;
+	TArray<FName> GetFittedAttachments(FName Key) const;
+	/** Aiming through a scope: the weapon is a scoped one by default, or has the telescopic sight fitted. */
+	bool IsScopedWeapon() const;
+
+	/** The carried weapons (main, side arm, blade) and which is in hand, for the gunsmith. */
+	const TArray<FLDSCarriedWeapon>& GetKit() const { return Kit; }
+	int32 GetCurrentIndex() const { return CurrentIndex; }
+	/** A weapon's table row by key (null if unknown). */
+	const FLDSWeaponRow* GetRow(FName Key) const { return FindRow(Key); }
+
 	/** Spare rounds for the current weapon. The browser game has unlimited reserves, so this is -1 (unlimited). */
 	UFUNCTION(BlueprintPure, Category = "Weapon")
 	int32 GetReserveAmmo() const { return -1; }
@@ -95,6 +112,11 @@ public:
 	/** Server: back to the starting kit (carbine, ray pistol, knife) at full magazines, as at the start of a match. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Weapon")
 	void ResetLoadout();
+
+	/** Server: carry only this weapon, at a full magazine (the gun game's ladder: no other slot to swap to). */
+	void SetSoleWeapon(FName Key);
+	/** Map travel (Game/LDSTravel): put back the guns, their ammo and the selected slot carried over from the other map. Server. */
+	void RestoreKit(const TArray<FLDSCarriedWeapon>& InKit, int32 InIndex);
 
 	// Local events for the shooter's own view model, sounds and HUD.
 	UPROPERTY(BlueprintAssignable) FLDSWeaponFired OnFired;
@@ -133,11 +155,18 @@ private:
 	void ServerSelectSlot(int32 Index);
 	UFUNCTION(Server, Unreliable)
 	void ServerSetAiming(bool bNewAiming);
+	// Server -> everyone but the shooter: tracers, impacts and the shot's sound, from the same seed the server resolved the shot with.
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastShotFx(FVector_NetQuantize Origin, FVector_NetQuantizeNormal Aim, int32 Seed, float MoveFactor);
+	// Server -> the shooter: a landed hit, for hit markers and the HUD (the delegates only fire on the machine that owns the weapon).
+	UFUNCTION(Client, Unreliable)
+	void ClientHit(AActor* Target, float Damage, FGameplayTag Zone, bool bKilled, FVector_NetQuantize Location);
+	bool OwnerDown() const;
 
 	bool CanFire() const;
 	bool InfiniteMagazine() const;
 	void FireOnce();
-	void TraceShot(const FLDSWeaponRow& Row, const FVector& Origin, const FVector& Aim, int32 Seed, float MoveFactor, bool bApplyDamage, bool bCosmetic);
+	void TraceShot(const FLDSWeaponRow& Row, const FVector& Origin, const FVector& Aim, int32 Seed, float MoveFactor, bool bApplyDamage, bool bCosmetic, bool bRemoteView = false);
 	bool SpawnProjectile(const FLDSWeaponRow& Row, const FVector& Origin, const FVector& Aim);
 	void PlayLocalFireFx(const FLDSWeaponRow& Row, FName Key, const FVector& Origin, const FVector& Aim);
 	void EjectCasingNow(const FLDSWeaponRow& Row, FName Key);
@@ -154,6 +183,8 @@ private:
 	float ComputeSpread(const FLDSWeaponRow& Row, float MoveFactor) const;
 	void GetView(FVector& Origin, FVector& Aim) const;
 	void ApplyFov(float DeltaTime);
+	void ApplyRecoil(const FLDSWeaponRow& Row);
+	void UpdateRecoil(float DeltaTime);
 	const FLDSWeaponRow* FindRow(FName Key) const;
 
 	UPROPERTY(Transient)
@@ -166,6 +197,13 @@ private:
 	float BaseFov = 90.f;
 	float LastServerFireTime = -1.f;
 	bool bDryPlayed = false;
+	// Camera recoil (degrees): what the shots have climbed and not yet recovered, the controller pitch last frame, and the burst's shot count.
+	float RecoilPitch = 0.f;
+	float RecoilYaw = 0.f;
+	float LastShotAt = -10.f;
+	int32 BurstShots = 0;
+	float LastCtrlPitch = 0.f;
+	bool bHaveCtrlPitch = false;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ULDSMuzzleFlash> Flash;

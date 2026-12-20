@@ -105,9 +105,35 @@ void ALDSAtmosphereDirector::BuildPresets()
 		S.Stars = 0.6f; S.LampMul = 3.f;
 		Presets.Add("RedMistNight", S);
 	}
+	// ---- Day: the lull. Bright midday, a high white sun, a clean blue sky, thin air; the dead are not about.
+	{
+		FLDSAtmoState S = Aft;
+		S.SunPitch = -66.f; S.SunYaw = -35.f; S.SunMul = 1.12f; S.SunColor = C(1.f, 0.98f, 0.94f);
+		S.SkyMul = 1.1f; S.SkyTint = C(0.94f, 0.98f, 1.f);
+		S.FogDensityMul = 0.7f; S.FogColor = C(0.92f, 0.96f, 1.f);
+		S.VolAlbedoMix = 1.f; S.VolAlbedo = C(0.9f, 0.93f, 1.f); S.VolScatterDist = 0.2f;
+		S.Saturation = 1.06f; S.Contrast = 1.02f; S.Gain = C(1.02f, 1.01f, 0.99f);
+		S.LampMul = 0.6f;
+		Presets.Add("Day", S);
+	}
+	// ---- Red sun: a boss round. A low, huge, blood-red sun ahead of the player (a big disk through red haze), a red sky, red fog and the
+	// mist lying on the ground; the light is raking and dim but the grade lifts the shadows so the dead stay in sight.
+	{
+		FLDSAtmoState S = Aft;
+		S.SunPitch = -7.f; S.SunYaw = 200.f; S.SunMul = 0.8f; S.SunColor = C(1.f, 0.3f, 0.14f); S.SunDisk = 3.f; S.SunAngle = 5.5f;
+		S.SunVolScatter = 1.6f; S.LightShafts = 1.f;
+		S.SkyMul = 1.25f; S.SkyTint = C(1.f, 0.5f, 0.42f); S.CloudDensityMul = 1.2f;
+		S.FogDensityMul = 1.1f; S.FogColor = C(0.5f, 0.1f, 0.07f);
+		S.VolAlbedoMix = 1.f; S.VolAlbedo = C(0.7f, 0.22f, 0.16f); S.VolExtinction = 1.0f; S.VolScatterDist = 0.45f; S.VolEmissive = C(0.004f, 0.f, 0.f);
+		S.Fog2Density = 0.035f; S.Fog2Falloff = 0.15f; S.MistFollow = 1.f;
+		S.Saturation = 0.9f; S.Contrast = 1.06f; S.Gain = C(1.05f, 0.92f, 0.9f); S.Tint = C(1.f, 0.93f, 0.9f); S.Vignette = 0.5f;
+		S.Lift = C(0.02f, 0.008f, 0.008f);
+		S.ExposureMinEV = -3.2f; S.Stars = 0.f; S.LampMul = 2.f;
+		Presets.Add("RedSun", S);
+	}
 }
 
 TArray<FName> ALDSAtmosphereDirector::PresetNames()
 {
-	return { "Afternoon", "Golden", "Dusk", "Night", "Dawn", "Storm", "RedMist", "RedMistNight" };
+	return { "Afternoon", "Golden", "Dusk", "Night", "Dawn", "Storm", "RedMist", "RedMistNight", "Day", "RedSun" };
 }

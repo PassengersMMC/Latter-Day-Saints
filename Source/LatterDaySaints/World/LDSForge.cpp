@@ -1,5 +1,8 @@
 #include "World/LDSForge.h"
 #include "Audio/LDSSound.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
+#include "Async/Async.h"
 
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -45,9 +48,25 @@ UStaticMeshComponent* ALDSForge::StoneBlock(const TCHAR* Name, const TCHAR* Shap
 	UMaterialInstanceDynamic* M = Base ? UMaterialInstanceDynamic::Create(Base, this) : nullptr;
 	if (M)
 	{
-		M->SetVectorParameterValue(TEXT("Tint"), Tint);
-		M->SetScalarParameterValue(TEXT("Tile"), Tile);
-		M->SetScalarParameterValue(TEXT("Roughness"), 0.92f);
+		// The constructor runs on the async loading thread in a cooked build, where setting MID parameters asserts
+		// (InvalidatePathTracedOutput): set them on the game thread, as LDSForgeFinish does.
+		auto Apply = [Tint, Tile](UMaterialInstanceDynamic* D)
+		{
+			D->SetVectorParameterValue(TEXT("Tint"), Tint);
+			D->SetScalarParameterValue(TEXT("Tile"), Tile);
+			D->SetScalarParameterValue(TEXT("Roughness"), 0.92f);
+		};
+		if (IsInGameThread())
+		{
+			Apply(M);
+		}
+		else
+		{
+			AsyncTask(ENamedThreads::GameThread, [W = TWeakObjectPtr<UMaterialInstanceDynamic>(M), Apply]()
+			{
+				if (UMaterialInstanceDynamic* D = W.Get()) Apply(D);
+			});
+		}
 	}
 	else
 	{
@@ -114,7 +133,8 @@ ALDSForge::ALDSForge()
 	Shaft->SetCastShadow(false);
 	// A 30 m column read as a white pillar through the smithy roof in daylight; the glow of the coals and the light mark the forge.
 	Shaft->SetVisibility(false);
-	Fire = AddLight(TEXT("Fire"), FVector(40, 0, 100), FLinearColor(1.f, 0.55f, 0.20f), 2.f, 380.f);
+	// The light sat 12 cm off the hood and burnt a white hot-spot into it; it stands out in the room and is a lot gentler.
+	Fire = AddLight(TEXT("Fire"), FVector(64, 0, 72), FLinearColor(1.f, 0.55f, 0.20f), 0.9f, 300.f);
 }
 
 void ALDSForge::BeginPlay()
@@ -122,12 +142,12 @@ void ALDSForge::BeginPlay()
 	Super::BeginPlay();
 	for (UStaticMeshComponent* C : Coals)
 	{
-		if (UMaterialInstanceDynamic* M = ULDSForgeLibrary::MakeMetal(this, FLinearColor(0.02f, 0.01f, 0.006f), 1.f, FLinearColor(1.f, 0.26f, 0.04f), 1.6f, 0.f))
+		if (UMaterialInstanceDynamic* M = ULDSForgeLibrary::MakeMetal(this, FLinearColor(0.02f, 0.01f, 0.006f), 1.f, FLinearColor(1.f, 0.24f, 0.035f), 0.6f, 0.f))
 		{
 			C->SetMaterial(0, M);
 		}
 	}
-	if (UMaterialInstanceDynamic* M = ULDSForgeLibrary::MakeMetal(this, FLinearColor(0.62f, 0.36f, 0.09f), 0.34f, FLinearColor(1.f, 0.55f, 0.15f), 0.2f))
+	if (UMaterialInstanceDynamic* M = ULDSForgeLibrary::MakeMetal(this, FLinearColor(0.46f, 0.26f, 0.07f), 0.36f, FLinearColor(1.f, 0.5f, 0.12f), 0.07f))
 	{
 		Ashlar->SetMaterial(0, M);
 	}
@@ -143,7 +163,7 @@ void ALDSForge::Tick(float DeltaSeconds)
 	Time += DeltaSeconds;
 	Ashlar->SetRelativeRotation(FRotator(8.6f, FMath::RadiansToDegrees(Time * 0.9f), 0.f));
 	Ashlar->SetRelativeLocation(FVector(30.f, 0.f, 150.f + FMath::Sin(Time * 2.f) * 5.f));
-	Fire->SetIntensity(2.f + FMath::Sin(Time * 9.f) * 0.4f + FMath::Sin(Time * 5.3f) * 0.25f);
+	Fire->SetIntensity(0.9f + FMath::Sin(Time * 9.f) * 0.18f + FMath::Sin(Time * 5.3f) * 0.11f);
 }
 
 bool ALDSForge::GetInteractionPrompt(const APawn* User, FText& OutPrompt) const
@@ -178,6 +198,18 @@ FText ALDSForge::Interact(APawn* User)
 	const int32 Level = Shop->ForgeWeapon(Key);
 	ResultSound = TEXT("perk");
 	ULDSSound::PlayNamedAtLocation(this, TEXT("forge_hammer"), GetActorLocation() + FVector(0.f, 0.f, 90.f), ELDSAttenuation::World);
+	{
+		// the quench follows the hammer: the blade goes into the tub
+		TWeakObjectPtr<ALDSForge> WeakThis(this);
+		FTimerHandle QuenchTimer;
+		GetWorldTimerManager().SetTimer(QuenchTimer, FTimerDelegate::CreateLambda([WeakThis]()
+		{
+			if (ALDSForge* F = WeakThis.Get())
+			{
+				ULDSSound::PlayNamedAtLocation(F, TEXT("forge_quench"), F->GetActorLocation() + FVector(0.f, 0.f, 60.f), ELDSAttenuation::World);
+			}
+		}), 0.9f, false);
+	}
 	const FLDSWeaponRow& Row = Wpn->GetCurrentRow();
 	const FString Name = Row.DisplayName.ToString().ToLower();
 	const bool bMelee = Row.Kind == TEXT("melee");

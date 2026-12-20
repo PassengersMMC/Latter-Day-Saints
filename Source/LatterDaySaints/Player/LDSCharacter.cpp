@@ -3,7 +3,9 @@
 #include "AbilitySystemComponent.h"
 #include "Abilities/LDSAttributeSet.h"
 #include "Audio/LDSSound.h"
+#include "Interaction/LDSInteractComponent.h"
 #include "Game/LDSPlayerState.h"
+#include "Player/LDSBodyComponent.h"
 #include "Weapons/LDSViewModelComponent.h"
 #include "Weapons/LDSWeaponComponent.h"
 #include "Camera/CameraComponent.h"
@@ -16,14 +18,39 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+#include "HAL/IConsoleManager.h"
 #include "TimerManager.h"
 #include "Menu/LDSMenuSettings.h"
+#include "Enemies/LDSEnemy.h"
+#include "Combat/LDSCombatLibrary.h"
+#include "Abilities/LDSGameplayTags.h"
+#include "Game/LDSWaveDirector.h"
+#include "GameFramework/GameStateBase.h"
+#include "Kismet/GameplayStatics.h"
+#include "EngineUtils.h"
+#include "World/LDSBreach.h"
+#include "World/LDSDoor.h"
+#include "World/LDSDrop.h"
+#include "World/LDSMysteryBox.h"
+#include "World/LDSRelic.h"
+#include "World/LDSShopComponent.h"
+
+namespace
+{
+	TAutoConsoleVariable<float> CVarStrideWalk(TEXT("lds.Feel.StrideWalk"), 98.f, TEXT("Walking: cm between footfalls (the browser used 87)."));
+	TAutoConsoleVariable<float> CVarStrideSprint(TEXT("lds.Feel.StrideSprint"), 150.f, TEXT("Sprinting: cm between footfalls."));
+	TAutoConsoleVariable<float> CVarBob(TEXT("lds.Feel.HeadBob"), 1.f, TEXT("Head bob scale (0 off). 1 = the browser's 2.2 cm."));
+	TAutoConsoleVariable<float> CVarBreath(TEXT("lds.Feel.Breath"), 1.f, TEXT("Idle breathing sway scale (0 off)."));
+}
 
 ALDSCharacter::ALDSCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	SpawnCollisionHandlingMethod = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
 	GetCapsuleComponent()->InitCapsuleSize(34.f, 92.f);
+	// Shots trace the Visibility channel: a player's capsule must stop them for the PvP games (the owner's own shots ignore it).
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 
 	FirstPersonCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FirstPersonCamera"));
 	FirstPersonCamera->SetupAttachment(GetCapsuleComponent());
@@ -42,6 +69,8 @@ ALDSCharacter::ALDSCharacter()
 	Weapons = CreateDefaultSubobject<ULDSWeaponComponent>(TEXT("Weapons"));
 	ViewModel = CreateDefaultSubobject<ULDSViewModelComponent>(TEXT("ViewModel"));
 	ViewModel->SetupAttachment(FirstPersonCamera);
+	Body = CreateDefaultSubobject<ULDSBodyComponent>(TEXT("Body"));
+	InteractComp = CreateDefaultSubobject<ULDSInteractComponent>(TEXT("InteractComponent"));
 
 	bUseControllerRotationYaw = true;
 	bUseControllerRotationPitch = false;
@@ -72,6 +101,54 @@ void ALDSCharacter::InitAbilityActorInfo()
 	{
 		PS->GetAbilitySystemComponent()->InitAbilityActorInfo(PS, this);
 	}
+}
+
+void ALDSCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	ULDSInteractComponent::RegisterInteractable(this);
+}
+
+void ALDSCharacter::EndPlay(const EEndPlayReason::Type Reason)
+{
+	ULDSInteractComponent::UnregisterInteractable(this);
+	Super::EndPlay(Reason);
+}
+
+bool ALDSCharacter::GetInteractionPrompt(const APawn* User, FText& OutPrompt) const
+{
+	const ALDSPlayerState* PS = GetPlayerState<ALDSPlayerState>();
+	const ALDSPlayerState* UserPS = User ? User->GetPlayerState<ALDSPlayerState>() : nullptr;
+	if (User == this || !PS || !PS->GetAttributes() || !PS->GetAttributes()->IsDead()
+		|| !UserPS || !UserPS->GetAttributes() || UserPS->GetAttributes()->IsDead())
+	{
+		return false;
+	}
+	OutPrompt = FText::FromString(FString::Printf(TEXT("F  ·  Raise %s"), *PS->GetPlayerName()));
+	return true;
+}
+
+FText ALDSCharacter::Interact(APawn* User)
+{
+	ALDSPlayerState* PS = GetPlayerState<ALDSPlayerState>();
+	FText Unused;
+	if (!HasAuthority() || !PS || !PS->GetAttributes() || !GetInteractionPrompt(User, Unused))
+	{
+		return FText::GetEmpty();
+	}
+	PS->GetAttributes()->Revive();
+	PS->GetAbilitySystemComponent()->SetNumericAttributeBase(ULDSAttributeSet::GetHealthAttribute(), PS->GetAttributes()->GetMaxHealth() * 0.5f);
+	PS->RegenLastHealth = PS->GetAttributes()->GetHealth();
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		PC->ResetIgnoreMoveInput();
+	}
+	if (ALDSPlayerState* UserPS = User ? User->GetPlayerState<ALDSPlayerState>() : nullptr)
+	{
+		UserPS->AddPoints(100);
+	}
+	UE_LOG(LogTemp, Display, TEXT("[net] %s raised %s"), User ? *User->GetName() : TEXT("?"), *GetName());
+	return FText::FromString(FString::Printf(TEXT("You raised %s"), *PS->GetPlayerName()));
 }
 
 void ALDSCharacter::PossessedBy(AController* NewController)
@@ -180,6 +257,14 @@ void ALDSCharacter::PawnClientRestart()
 	BuildDefaultInput();
 	Super::PawnClientRestart();
 	AddMappingContext();
+
+	// The main menu leaves the viewport in UI-only mode with Slate focus on its (now destroyed) widget, and that
+	// survives level travel: hand input back to the game so keys and mouse reach this pawn.
+	if (APlayerController* PC = Cast<APlayerController>(GetController()); PC && PC->IsLocalController())
+	{
+		PC->SetShowMouseCursor(false);
+		PC->SetInputMode(FInputModeGameOnly());
+	}
 }
 
 void ALDSCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -237,6 +322,18 @@ void ALDSCharacter::ToggleSprint()
 	}
 	bSprinting = !bSprinting;
 	StillTime = 0.f;
+	if (!HasAuthority()) { ServerSetSprinting(bSprinting); }   // the server's movement must use the same speed or it corrects the client
+}
+
+void ALDSCharacter::ServerSetSprinting_Implementation(bool bNewSprinting)
+{
+	bSprinting = bNewSprinting;
+	StillTime = 0.f;
+}
+
+void ALDSCharacter::ServerSlide_Implementation()
+{
+	StartSlide();
 }
 
 void ALDSCharacter::CrouchPressed()
@@ -246,6 +343,7 @@ void ALDSCharacter::CrouchPressed()
 	if (bSprinting && bFastEnough && MoveComp->IsMovingOnGround())
 	{
 		StartSlide();
+		if (!HasAuthority()) { ServerSlide(); }
 		return;
 	}
 	if (bIsCrouched)
@@ -255,6 +353,7 @@ void ALDSCharacter::CrouchPressed()
 	else
 	{
 		bSprinting = false;
+		if (!HasAuthority()) { ServerSetSprinting(false); }
 		Crouch();
 	}
 }
@@ -267,12 +366,13 @@ void ALDSCharacter::CrouchReleased()
 void ALDSCharacter::FirePressed()
 {
 	// Firing ends a sprint, as in most shooters.
+	if (bSprinting && !HasAuthority()) { ServerSetSprinting(false); }
 	bSprinting = false;
 	Weapons->StartFire();
 }
 
 void ALDSCharacter::FireReleased() { Weapons->StopFire(); }
-void ALDSCharacter::AimPressed() { bSprinting = false; Weapons->StartAim(); }
+void ALDSCharacter::AimPressed() { if (bSprinting && !HasAuthority()) { ServerSetSprinting(false); } bSprinting = false; Weapons->StartAim(); }
 void ALDSCharacter::AimReleased() { Weapons->StopAim(); }
 void ALDSCharacter::ReloadPressed() { Weapons->Reload(); }
 void ALDSCharacter::NextWeapon() { Weapons->CycleWeapon(1); }
@@ -339,6 +439,16 @@ void ALDSCharacter::StartSlide()
 	MoveComp->Velocity += GetVelocity().GetSafeNormal2D() * SlideBoost;
 }
 
+void ALDSCharacter::LDSThirdPerson(const FString& OnOff, float Distance)
+{
+	if (!Body)
+	{
+		return;
+	}
+	const bool bOn = OnOff.IsEmpty() ? !Body->IsThirdPerson() : !(OnOff.Equals(TEXT("off"), ESearchCase::IgnoreCase) || OnOff == TEXT("0"));
+	Body->SetThirdPerson(bOn, Distance > 10.f ? Distance : 260.f);
+}
+
 void ALDSCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -371,7 +481,26 @@ void ALDSCharacter::Tick(float DeltaSeconds)
 	const float TargetEye = bIsCrouched ? CrouchEyeHeight : EyeHeight;
 	CurrentEyeHeight = FMath::FInterpTo(CurrentEyeHeight, TargetEye, DeltaSeconds, 12.f);
 	const float EyeCapsuleHalf = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-	FirstPersonCamera->SetRelativeLocation(FVector(0.f, 0.f, CurrentEyeHeight - EyeCapsuleHalf));
+	if (IsLocallyControlled())
+	{
+		// Head bob, in step with the footfalls: the browser's 2.2 cm rise and fall once per step, a little side sway
+		// at half that rate, and a slow breath when standing. It fades while aiming so the sights stay steady.
+		const float Speed = GetVelocity().Size2D();
+		const bool bGround = GetCharacterMovement()->IsMovingOnGround() && SlideTimeLeft <= 0.f;
+		const float WantBob = bGround ? FMath::Clamp(Speed / 170.f, 0.f, 1.f) * (Speed > 30.f ? 1.f : 0.f) : 0.f;
+		BobAmount = FMath::FInterpTo(BobAmount, WantBob, DeltaSeconds, 8.f);
+		const float Stride = FMath::Max(40.f, bSprinting ? CVarStrideSprint.GetValueOnGameThread() : CVarStrideWalk.GetValueOnGameThread());
+		if (bGround && Speed > 30.f)
+		{
+			BobPhase += Speed * DeltaSeconds * UE_PI / Stride;
+		}
+		const float Calm = (Weapons && Weapons->IsAiming()) ? 0.25f : 1.f;
+		const float Now = GetWorld()->GetTimeSeconds();
+		const float Breath = CVarBreath.GetValueOnGameThread() * (1.f - BobAmount) * Calm;
+		BobZ = (FMath::Sin(BobPhase * 2.f) * 2.2f * BobAmount * (bSprinting ? 1.35f : 1.f) * CVarBob.GetValueOnGameThread() + FMath::Sin(Now * 1.3f) * 0.22f * Breath) * Calm;
+		BobY = FMath::Sin(BobPhase) * 0.7f * BobAmount * CVarBob.GetValueOnGameThread() * Calm + FMath::Sin(Now * 0.8f) * 0.12f * Breath;
+	}
+	FirstPersonCamera->SetRelativeLocation(FVector(0.f, BobY, CurrentEyeHeight - EyeCapsuleHalf + BobZ));
 
 	if (IsLocallyControlled())
 	{
@@ -386,16 +515,16 @@ void ALDSCharacter::UpdateFootsteps(float DeltaSeconds)
 	const float Speed = GetVelocity().Size2D();
 	if (!MoveComp->IsMovingOnGround() || Speed < 50.f)
 	{
-		StepBob = FMath::Min(StepBob, 60.f);   // the next step lands a little sooner after stopping
+		LastStepIndex = FMath::FloorToInt(BobPhase / UE_PI);   // the next footfall lands a half step after starting off
 		return;
 	}
-	StepBob += Speed * DeltaSeconds;
-	const float Stride = bSprinting ? 170.f : 120.f;   // cm between footfalls
-	if (StepBob < Stride)
+	// One footfall per half cycle of the bob (see Tick): the sound and the head dip land together.
+	const int32 StepIndex = FMath::FloorToInt(BobPhase / UE_PI);
+	if (StepIndex == LastStepIndex)
 	{
 		return;
 	}
-	StepBob = 0.f;
+	LastStepIndex = StepIndex;
 
 	// wood on porches and inside buildings, dirt otherwise: look at what the feet are on
 	ELDSSurface Surface = ELDSSurface::Dirt;
@@ -443,4 +572,116 @@ void ALDSCharacter::UpdateHurtSounds()
 		}
 	}
 	LastHealth = Health;
+}
+
+// ---------------------------------------------------------------------------------------- multiplayer console (P7)
+
+void ALDSCharacter::LDSHost(const FString& Map, const FString& Mode)
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || !IsLocallyControlled())
+	{
+		return;
+	}
+	const FString Level = Map.IsEmpty() ? FString(TEXT("/Game/Maps/L_Town")) : (Map.Contains(TEXT("/")) ? Map : FString(TEXT("/Game/Maps/")) + Map);
+	FString Url = Level + TEXT("?listen");
+	if (!Mode.IsEmpty() && !Mode.Equals(TEXT("coop"), ESearchCase::IgnoreCase))
+	{
+		Url += TEXT("?mode=") + Mode;
+	}
+	UE_LOG(LogTemp, Display, TEXT("[net] hosting: %s"), *Url);
+	PC->ClientTravel(Url, TRAVEL_Absolute);
+}
+
+void ALDSCharacter::LDSJoin(const FString& Address)
+{
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		UE_LOG(LogTemp, Display, TEXT("[net] joining %s"), *Address);
+		PC->ClientTravel(Address.IsEmpty() ? FString(TEXT("127.0.0.1")) : Address, TRAVEL_Absolute);
+	}
+}
+
+void ALDSCharacter::LDSNet(const FString& Tag)
+{
+	UWorld* W = GetWorld();
+	if (!W)
+	{
+		return;
+	}
+	const TCHAR* NetMode = W->GetNetMode() == NM_Client ? TEXT("client") : W->GetNetMode() == NM_ListenServer ? TEXT("listen") : W->GetNetMode() == NM_Standalone ? TEXT("standalone") : TEXT("server");
+	auto Health = [](const AActor* A) -> float
+	{
+		const IAbilitySystemInterface* I = Cast<IAbilitySystemInterface>(A);
+		const UAbilitySystemComponent* ASC = I ? I->GetAbilitySystemComponent() : nullptr;
+		const ULDSAttributeSet* Set = ASC ? ASC->GetSet<ULDSAttributeSet>() : nullptr;
+		return Set ? Set->GetHealth() : -1.f;
+	};
+	UE_LOG(LogTemp, Display, TEXT("[netcheck] %s ---- %s (%s) at %.1f s"), *Tag, NetMode, *GetName(), W->GetTimeSeconds());
+	// every player this machine knows about
+	if (const AGameStateBase* GS = W->GetGameState())
+	{
+		for (APlayerState* PSBase : GS->PlayerArray)
+		{
+			const ALDSPlayerState* PS = Cast<ALDSPlayerState>(PSBase);
+			const ULDSShopComponent* Shop = ULDSShopComponent::Get(PSBase);
+			const APawn* P = PSBase ? PSBase->GetPawn() : nullptr;
+			const ALDSCharacter* C = Cast<ALDSCharacter>(P);
+			const FLDSCarriedWeapon Wpn = C && C->Weapons ? C->Weapons->GetCurrentWeapon() : FLDSCarriedWeapon();
+			UE_LOG(LogTemp, Display, TEXT("[netcheck] %s player %s: points %d perks %d carried %d health %.0f dead %d pawn %s at %s vel %.0f weapon %s ammo %d forge %d%s"), *Tag,
+				PSBase ? *PSBase->GetPlayerName() : TEXT("?"), PS ? PS->GetPoints() : -1, Shop ? Shop->GetPerkBits() : -1, Shop ? Shop->NumCarried() : -1,
+				PS && PS->GetAttributes() ? PS->GetAttributes()->GetHealth() : -1.f, PS && PS->GetAttributes() ? (int32)PS->GetAttributes()->IsDead() : -1,
+				P ? *P->GetName() : TEXT("none"), P ? *P->GetActorLocation().ToCompactString() : TEXT("-"), P ? P->GetVelocity().Size() : 0.f,
+				*Wpn.Key.ToString(), Wpn.Ammo, Wpn.ForgeLevel, P && P == this ? TEXT(" (me)") : TEXT(""));
+		}
+	}
+	for (TActorIterator<ALDSWaveDirector> It(W); It; ++It)
+	{
+		UE_LOG(LogTemp, Display, TEXT("[netcheck] %s waves: wave %d remaining %d running %d lull %d wiped %d lullLeft %.0f"), *Tag, It->GetWave(), It->GetRemaining(), (int32)It->IsRunning(), (int32)It->IsLull(), (int32)It->IsWiped(), It->GetLullLeft());
+	}
+	int32 Alive = 0, Dead = 0, Shown = 0;
+	for (TActorIterator<ALDSEnemy> It(W); It; ++It)
+	{
+		(It->IsDead() ? Dead : Alive)++;
+		if (Shown < 4 && !It->IsDead())
+		{
+			++Shown;
+			UE_LOG(LogTemp, Display, TEXT("[netcheck] %s enemy %s type %d at %s vel %.0f health %.0f"), *Tag, *It->GetName(), (int32)It->GetEnemyType(), *It->GetActorLocation().ToCompactString(), It->GetVelocity().Size(), Health(*It));
+		}
+	}
+	int32 DoorsOpen = 0, Doors = 0, Planks = 0, Drops = 0, Relics = 0, Box = -1;
+	for (TActorIterator<ALDSDoor> It(W); It; ++It) { ++Doors; DoorsOpen += It->IsOpen(); }
+	for (TActorIterator<ALDSBreach> It(W); It; ++It) { Planks += It->NumPlanks(); }
+	for (TActorIterator<ALDSDrop> It(W); It; ++It) { ++Drops; }
+	for (TActorIterator<ALDSRelic> It(W); It; ++It) { ++Relics; }
+	FString BoxAt;
+	for (TActorIterator<ALDSMysteryBox> It(W); It; ++It) { BoxAt = It->GetActorLocation().ToCompactString(); }
+	UE_LOG(LogTemp, Display, TEXT("[netcheck] %s world: enemies alive %d dead %d | doors %d/%d open | planks %d | drops %d relics %d | box at %s"), *Tag, Alive, Dead, DoorsOpen, Doors, Planks, Drops, Relics, *BoxAt);
+}
+
+void ALDSCharacter::LDSUseNow()
+{
+#if !UE_BUILD_SHIPPING
+	if (InteractComp && IsLocallyControlled())
+	{
+		InteractComp->Use();
+	}
+#endif
+}
+
+void ALDSCharacter::LDSDownOther()
+{
+#if !UE_BUILD_SHIPPING
+	if (!HasAuthority())
+	{
+		return;
+	}
+	for (TActorIterator<ALDSCharacter> It(GetWorld()); It; ++It)
+	{
+		if (*It != this)
+		{
+			ULDSCombatLibrary::ApplyDamage(nullptr, nullptr, *It, 99999.f, LDSTags::Damage_Bullet, LDSTags::HitZone_Chest);
+		}
+	}
+#endif
 }

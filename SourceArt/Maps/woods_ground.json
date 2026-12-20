@@ -1,0 +1,23 @@
+{
+  "heightmap": "woods_ground.png",
+  "size_px": 1009,
+  "metres_per_px": 1.0,
+  "landscape_scale_cm": [
+    100.0,
+    100.0,
+    100.0
+  ],
+  "landscape_location_cm": [
+    -50400.0,
+    -50400.0,
+    6500.0
+  ],
+  "height_range_m": [
+    -31.5575,
+    162.30204796609434
+  ],
+  "floor_cm": -3000.0,
+  "landscape_components": "1009 px = 8 x 8 components, 2 x 2 sections, 63 quads per section",
+  "note": "Rows are Unreal +Y (browser z), columns Unreal +X (browser x). Heights are absolute Unreal metres.",
+  "browser_flat_level_m": -2.3
+}

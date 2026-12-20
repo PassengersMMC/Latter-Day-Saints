@@ -1,4 +1,5 @@
 #include "Game/LDSWaveDirector.h"
+#include "HAL/IConsoleManager.h"
 
 #include "Abilities/LDSAttributeSet.h"
 #include "Audio/LDSSound.h"
@@ -9,6 +10,7 @@
 #include "EngineUtils.h"
 #include "Fonts/SlateFontInfo.h"
 #include "Game/LDSPlayerState.h"
+#include "UI/LDSHUDSubsystem.h"
 #include "World/LDSBreach.h"
 #include "World/LDSShopComponent.h"
 #include "Weapons/LDSWeaponComponent.h"
@@ -22,131 +24,18 @@
 #include "Styling/CoreStyle.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/Layout/SBox.h"
-#include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
 
 #define LOCTEXT_NAMESPACE "LDSWaves"
+
+static TAutoConsoleVariable<int32> CVarDayLog(TEXT("lds.Day.Log"), 0, TEXT("1: log every spawn with its wave and day phase."));
 
 namespace
 {
 	// Health regenerates after this long without a hit, at this rate (hp/s).
 	constexpr float RegenDelay = 4.f;
 	constexpr float RegenRate = 12.f;
-
-	ALDSPlayerState* LocalPlayerState(const UWorld* World)
-	{
-		const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
-		return PC ? PC->GetPlayerState<ALDSPlayerState>() : nullptr;
-	}
 }
-
-/** The survival read-out: wave and points at top left, a caption in the middle for a new wave or a fall. */
-class SLDSWaveOverlay : public SCompoundWidget
-{
-public:
-	SLATE_BEGIN_ARGS(SLDSWaveOverlay) {}
-		SLATE_ARGUMENT(TWeakObjectPtr<ALDSWaveDirector>, Director)
-	SLATE_END_ARGS()
-
-	void Construct(const FArguments& Args)
-	{
-		Director = Args._Director;
-		const FSlateFontInfo Small = FCoreStyle::GetDefaultFontStyle("Bold", 18);
-		const FSlateFontInfo Big = FCoreStyle::GetDefaultFontStyle("Bold", 40);
-		const FLinearColor Parchment(0.95f, 0.89f, 0.76f);
-
-		ChildSlot
-		[
-			SNew(SOverlay)
-			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(28.f, 22.f)
-			[
-				SNew(STextBlock).Font(Small).ColorAndOpacity(Parchment).ShadowOffset(FVector2D(1.5f, 1.5f))
-					.Text(this, &SLDSWaveOverlay::StatusText)
-			]
-			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(28.f, 22.f)
-			[
-				SNew(STextBlock).Font(Small).ColorAndOpacity(this, &SLDSWaveOverlay::HealthColour).ShadowOffset(FVector2D(1.5f, 1.5f))
-					.Text(this, &SLDSWaveOverlay::HealthText)
-			]
-			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0.f, 0.f, 0.f, 260.f)
-			[
-				SNew(STextBlock).Font(Big).ColorAndOpacity(Parchment).ShadowOffset(FVector2D(2.f, 2.f)).Justification(ETextJustify::Center)
-					.Text(this, &SLDSWaveOverlay::CaptionText)
-			]
-		];
-	}
-
-private:
-	FText StatusText() const
-	{
-		const ALDSWaveDirector* D = Director.Get();
-		const ALDSPlayerState* PS = D ? LocalPlayerState(D->GetWorld()) : nullptr;
-		if (!D || !D->IsRunning())
-		{
-			return FText::GetEmpty();
-		}
-		const FText Points = FText::AsNumber(PS ? PS->GetPoints() : 0);
-		if (D->IsLull())
-		{
-			return FText::Format(LOCTEXT("Lull", "Wave {0} in {1}s   ·   {2} points"),
-				FText::AsNumber(D->GetWave() + 1), FText::AsNumber(FMath::CeilToInt(D->GetLullLeft())), Points);
-		}
-		return FText::Format(LOCTEXT("Fight", "Wave {0}   ·   {1} left   ·   {2} points"),
-			FText::AsNumber(D->GetWave()), FText::AsNumber(D->GetRemaining()), Points);
-	}
-
-	FText HealthText() const
-	{
-		const ALDSWaveDirector* D = Director.Get();
-		const ALDSPlayerState* PS = D ? LocalPlayerState(D->GetWorld()) : nullptr;
-		if (!D || !D->IsRunning() || !PS || !PS->GetAttributes())
-		{
-			return FText::GetEmpty();
-		}
-		return FText::Format(LOCTEXT("Health", "{0} health"), FText::AsNumber(FMath::CeilToInt(PS->GetAttributes()->GetHealth())));
-	}
-
-	FSlateColor HealthColour() const
-	{
-		const ALDSWaveDirector* D = Director.Get();
-		const ALDSPlayerState* PS = D ? LocalPlayerState(D->GetWorld()) : nullptr;
-		const float H = PS && PS->GetAttributes() ? PS->GetAttributes()->GetHealth() : 100.f;
-		return H < 35.f ? FLinearColor(0.9f, 0.25f, 0.2f) : FLinearColor(0.95f, 0.89f, 0.76f);
-	}
-
-	FText CaptionText() const
-	{
-		const ALDSWaveDirector* D = Director.Get();
-		if (!D || !D->IsRunning())
-		{
-			return FText::GetEmpty();
-		}
-		if (D->IsWiped())
-		{
-			return FText::Format(LOCTEXT("Wiped", "You fell on wave {0}"), FText::AsNumber(D->GetWave()));
-		}
-		const ALDSPlayerState* PS = LocalPlayerState(D->GetWorld());
-		if (PS && PS->GetAttributes() && PS->GetAttributes()->IsDead())
-		{
-			return LOCTEXT("Down", "You are down");
-		}
-		// Show "Wave n" for the first few seconds of a wave.
-		if (!D->IsLull() && D->GetWave() != ShownWave)
-		{
-			ShownWave = D->GetWave();
-			ShownAt = FPlatformTime::Seconds();
-		}
-		if (!D->IsLull() && FPlatformTime::Seconds() - ShownAt < 3.0)
-		{
-			return FText::Format(LOCTEXT("Wave", "Wave {0}"), FText::AsNumber(D->GetWave()));
-		}
-		return FText::GetEmpty();
-	}
-
-	TWeakObjectPtr<ALDSWaveDirector> Director;
-	mutable int32 ShownWave = 0;
-	mutable double ShownAt = -100.0;
-};
 
 ALDSWaveDirector::ALDSWaveDirector()
 {
@@ -164,48 +53,7 @@ void ALDSWaveDirector::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(ALDSWaveDirector, bRunning);
 	DOREPLIFETIME(ALDSWaveDirector, bWiped);
 	DOREPLIFETIME(ALDSWaveDirector, LullEndsAt);
-}
-
-void ALDSWaveDirector::BeginPlay()
-{
-	Super::BeginPlay();
-	AddOverlay();
-}
-
-void ALDSWaveDirector::EndPlay(const EEndPlayReason::Type Reason)
-{
-	RemoveOverlay();
-	Super::EndPlay(Reason);
-}
-
-void ALDSWaveDirector::AddOverlay()
-{
-	UWorld* World = GetWorld();
-	if (Overlay.IsValid() || !World || World->GetNetMode() == NM_DedicatedServer || !GEngine)
-	{
-		return;
-	}
-	if (UGameViewportClient* Viewport = World->GetGameViewport())
-	{
-		Overlay = SNew(SLDSWaveOverlay).Director(this);
-		Viewport->AddViewportWidgetContent(Overlay.ToSharedRef(), 5);
-	}
-}
-
-void ALDSWaveDirector::RemoveOverlay()
-{
-	if (!Overlay.IsValid())
-	{
-		return;
-	}
-	if (UWorld* World = GetWorld())
-	{
-		if (UGameViewportClient* Viewport = World->GetGameViewport())
-		{
-			Viewport->RemoveViewportWidgetContent(Overlay.ToSharedRef());
-		}
-	}
-	Overlay.Reset();
+	DOREPLIFETIME(ALDSWaveDirector, DayPhase);
 }
 
 float ALDSWaveDirector::GetLullLeft() const
@@ -226,7 +74,23 @@ void ALDSWaveDirector::StartMatch()
 	bWiped = false;
 	Wave = 0;
 	bLull = true;
+	SetDayPhase(ELDSDayPhase::Day);
 	LullEndsAt = GetWorld()->GetTimeSeconds() + GetLullSeconds(0);
+}
+
+void ALDSWaveDirector::ResumeMatch(int32 InWave, float LullSeconds)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	StopMatch();
+	bRunning = true;
+	bWiped = false;
+	Wave = InWave;
+	bLull = true;
+	SetDayPhase(ELDSDayPhase::Day);
+	LullEndsAt = GetWorld()->GetTimeSeconds() + FMath::Max(LullSeconds, 1.f);
 }
 
 void ALDSWaveDirector::StopMatch()
@@ -242,8 +106,10 @@ void ALDSWaveDirector::StopMatch()
 	}
 	Alive.Reset();
 	Queue.Reset();
+	NightQueue.Reset();
 	Remaining = 0;
 	bRunning = false;
+	DayPhase = ELDSDayPhase::Day;
 }
 
 void ALDSWaveDirector::SkipLull()
@@ -273,6 +139,7 @@ void ALDSWaveDirector::KillAll()
 		return;
 	}
 	Queue.Reset();
+	NightQueue.Reset();
 	for (ALDSEnemy* E : TArray<TObjectPtr<ALDSEnemy>>(Alive))
 	{
 		if (IsValid(E) && E->GetAbilitySystemComponent())
@@ -280,6 +147,18 @@ void ALDSWaveDirector::KillAll()
 			E->GetAbilitySystemComponent()->SetNumericAttributeBase(ULDSAttributeSet::GetHealthAttribute(), 0.f);
 			OnEnemyDied(E);
 			E->Destroy();
+		}
+	}
+}
+
+void ALDSWaveDirector::OnRep_Wave(int32 OldWave)
+{
+	if (Wave > OldWave && Wave > 0 && !HasAuthority())
+	{
+		ULDSSound::PlayUI(this, TEXT("wave"));
+		if (Wave % 10 == 0)
+		{
+			ULDSSound::PlayUI(this, TEXT("bell_deep"));
 		}
 	}
 }
@@ -294,18 +173,119 @@ void ALDSWaveDirector::BeginWave()
 		ULDSSound::PlayUI(this, TEXT("bell_deep"));
 	}
 	Queue = BuildWaveList(Wave);
-	Remaining = Queue.Num();
-	NextTrickle = GetWorld()->GetTimeSeconds() + 1.f;
+	NightQueue.Reset();
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (!UsesDayCycle())
+	{
+		DayPhase = ELDSDayPhase::Day;
+	}
+	else if (IsBossWave(Wave))
+	{
+		SetDayPhase(ELDSDayPhase::RedSun);   // the whole round, every kind, no afternoon
+	}
+	else
+	{
+		TArray<ELDSEnemyType> Afternoon;
+		SplitDayList(Wave, Queue, Afternoon, NightQueue);
+		Queue = MoveTemp(Afternoon);
+		AfternoonSince = Now;
+		SetDayPhase(ELDSDayPhase::Afternoon);
+		UE_LOG(LogTemp, Log, TEXT("[LDSDay] wave %d: afternoon %d (night %d)"), Wave, Queue.Num(), NightQueue.Num());
+	}
+	Remaining = Queue.Num() + NightQueue.Num();
+	NextTrickle = Now + 1.f;
 	OnWaveBegan(Wave);
+}
+
+void ALDSWaveDirector::SplitDayList(int32 N, const TArray<ELDSEnemyType>& In, TArray<ELDSEnemyType>& OutAfternoon, TArray<ELDSEnemyType>& OutNight)
+{
+	// The rule (docs/time_of_day.md): the living of the browser's list go out first. If they are fewer than 40% of the wave (at least 3,
+	// or the whole wave if it is smaller), shamblers are turned into Craftsmen (from wave 3, every other one) and bees (up to 8 bees)
+	// until they are not. The wave keeps its size and the browser's totals for the dead are only shaved by that many.
+	TArray<ELDSEnemyType> List = In;
+	const int32 Total = List.Num();
+	const int32 Want = FMath::Min(Total, FMath::Max(3, FMath::CeilToInt(Total * 0.4f)));
+	int32 Living = 0, Bees = 0;
+	for (ELDSEnemyType T : List)
+	{
+		Living += IsLivingType(T) ? 1 : 0;
+		Bees += T == ELDSEnemyType::Bee ? 1 : 0;
+	}
+	const bool bBeeOk = LDSEnemies::ClassForType(ELDSEnemyType::Bee) != nullptr;
+	const bool bBruteOk = N >= 3 && LDSEnemies::ClassForType(ELDSEnemyType::Brute) != nullptr;
+	int32 Turned = 0;
+	while (Living < Want)
+	{
+		TArray<int32> Shamblers;
+		for (int32 i = 0; i < List.Num(); ++i)
+		{
+			if (List[i] == ELDSEnemyType::Shambler) Shamblers.Add(i);
+		}
+		if (Shamblers.Num() == 0) break;
+		const int32 At = Shamblers[FMath::RandRange(0, Shamblers.Num() - 1)];
+		const bool bWantBrute = bBruteOk && (Turned % 2 == 1 || !bBeeOk || Bees >= 8);
+		if (bWantBrute) List[At] = ELDSEnemyType::Brute;
+		else if (bBeeOk && Bees < 8) { List[At] = ELDSEnemyType::Bee; ++Bees; }
+		else break;
+		++Turned; ++Living;
+	}
+	OutAfternoon.Reset();
+	OutNight.Reset();
+	for (ELDSEnemyType T : List)
+	{
+		(IsLivingType(T) ? OutAfternoon : OutNight).Add(T);
+	}
+}
+
+void ALDSWaveDirector::SetDayPhase(ELDSDayPhase NewPhase)
+{
+	if (DayPhase == NewPhase)
+	{
+		return;
+	}
+	const ELDSDayPhase Old = DayPhase;
+	DayPhase = NewPhase;
+	UE_LOG(LogTemp, Log, TEXT("[LDSDay] wave %d: phase %d -> %d"), Wave, (int32)Old, (int32)NewPhase);
+	OnRep_DayPhase(Old);   // the server (and a listen host) announces it too
+}
+
+bool ALDSWaveDirector::ForceSunset()
+{
+	if (!HasAuthority() || !bRunning || bLull || bWiped || DayPhase != ELDSDayPhase::Afternoon)
+	{
+		return false;
+	}
+	AfternoonSince = -1.e6f;   // past the cap: the next tick sets the sun
+	return true;
+}
+
+void ALDSWaveDirector::OnRep_DayPhase(ELDSDayPhase OldPhase)
+{
+	if (OldPhase != DayPhase && (DayPhase == ELDSDayPhase::Night || DayPhase == ELDSDayPhase::RedSun))
+	{
+		AnnouncePhase();
+	}
+}
+
+void ALDSWaveDirector::AnnouncePhase() const
+{
+	const bool bRed = DayPhase == ELDSDayPhase::RedSun;
+	ULDSSound::PlayUI(this, bRed ? TEXT("bell_deep") : TEXT("wolf_howl"));
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (APlayerController* PC = It->Get(); PC && PC->IsLocalController())
+		{
+			ULDSHUDSubsystem::ShowCaption(PC,
+				bRed ? LOCTEXT("RedSunTitle", "The red sun") : LOCTEXT("NightTitle", "Nightfall"),
+				bRed ? LOCTEXT("RedSunSub", "It will not set tonight.") : LOCTEXT("NightSub", "The sun is down. The rest are coming."),
+				4.5f, false);
+		}
+	}
 }
 
 void ALDSWaveDirector::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (!Overlay.IsValid())
-	{
-		AddOverlay();   // the viewport may not exist yet on the first frame
-	}
 	if (!HasAuthority() || !bRunning)
 	{
 		return;
@@ -344,10 +324,21 @@ void ALDSWaveDirector::Tick(float DeltaSeconds)
 		NextTrickle = Now + TrickleInterval;
 		TrySpawn();
 	}
-	Remaining = Queue.Num() + Alive.Num();
+	if (DayPhase == ELDSDayPhase::Afternoon && NightQueue.Num() > 0
+		&& ((Queue.Num() == 0 && Alive.Num() <= SunsetAliveThreshold) || Now - AfternoonSince > AfternoonCapSeconds))
+	{
+		// The sun sets: the rest of the wave comes at night.
+		Queue = MoveTemp(NightQueue);
+		NightQueue.Reset();
+		NextTrickle = Now + SunsetBlendSeconds * 0.5f;   // let the sky go dark before the first of them rises
+		UE_LOG(LogTemp, Log, TEXT("[LDSDay] wave %d: sunset with %d of the living up; night list %d"), Wave, Alive.Num(), Queue.Num());
+		SetDayPhase(ELDSDayPhase::Night);
+	}
+	Remaining = Queue.Num() + NightQueue.Num() + Alive.Num();
 
 	if (Remaining == 0)
 	{
+		SetDayPhase(ELDSDayPhase::Day);
 		bLull = true;
 		LullEndsAt = Now + GetLullSeconds(Wave);
 		ResetPlayers();   // anyone down comes back between waves, as in the browser
@@ -792,6 +783,10 @@ bool ALDSWaveDirector::TrySpawn()
 		PackSpot = Where;
 		PackUntil = Now + 12.f;
 	}
+	if (CVarDayLog.GetValueOnGameThread())
+	{
+		UE_LOG(LogTemp, Log, TEXT("[LDSDay] spawn wave %d phase %d type %s"), Wave, (int32)DayPhase, LDSEnemies::TypeName(Type));
+	}
 	Queue.Pop(EAllowShrinking::No);
 	Enemy->OnEnemyDied.AddUObject(this, &ALDSWaveDirector::OnEnemyDied);
 	Alive.Add(Enemy);
@@ -801,7 +796,7 @@ bool ALDSWaveDirector::TrySpawn()
 void ALDSWaveDirector::OnEnemyDied(ALDSEnemy* Enemy)
 {
 	Alive.Remove(Enemy);
-	Remaining = Queue.Num() + Alive.Num();
+	Remaining = Queue.Num() + NightQueue.Num() + Alive.Num();
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -16,7 +16,7 @@ ALDSHound::ALDSHound()
 	MeleeDamage = 6.f;
 	MeleeCooldown = 0.9f;
 	MeleeRange = 140.f;
-	MeleeWindup = 0.12f;
+	MeleeWindup = 0.2f;      // the browser bit at once; a beat to read the lunge
 	AttackPlayRate = 1.3f;
 	RunClipSpeed = 460.f;
 	WalkClipSpeed = 140.f;
@@ -41,7 +41,7 @@ void ALDSHound::BeginPlay()
 	WeavePhase = FMath::FRand() * UE_TWO_PI;
 	if (FMath::FRand() < 0.5f)
 	{
-		PlaySfx(ELDSEnemyEvent::Howl, 0.8f);   // half the pack howls as it rises
+		PlaySfxNet(ELDSEnemyEvent::Howl, 0.8f);   // half the pack howls as it rises
 	}
 }
 

@@ -93,15 +93,16 @@ namespace
 			// Facing the player.
 			const float Yaw = (Pawn->GetActorLocation() - Ground).Rotation().Yaw;
 			// A big capsule (the Rig) can collide with a ledge or wall at the exact spot, and Spawn refuses to spawn into a collision (B-022):
-			// try a little higher, then step back toward the player until a floor spot takes it.
+			// try a little higher, then step back toward the player, and at last spawn with AdjustIfPossibleButAlwaysSpawn.
 			bool bMade = false;
-			for (int32 Try = 0; Try < 8 && !bMade; ++Try)
+			for (int32 Try = 0; Try < 9 && !bMade; ++Try)
 			{
-				const float Back = Try < 3 ? 0.f : (Try - 2) * 0.18f;           // fraction of the way back toward the player
+				const float Back = Try < 3 ? 0.f : FMath::Min(Try - 2, 5) * 0.18f;           // fraction of the way back toward the player
 				const float Lift = Try < 3 ? Try * 150.f : 0.f;
 				FVector Spot = FMath::Lerp(Ground, Pawn->GetActorLocation() - FVector(0.f, 0.f, 90.f), Back);
 				Spot.Z += Lift;
-				bMade = LDSEnemies::Spawn(World, Type, Spot, Yaw, Wave) != nullptr;
+				// the last try spawns even into geometry (a test console: a spawned enemy beats none)
+				bMade = LDSEnemies::Spawn(World, Type, Spot, Yaw, Wave, Try == 8) != nullptr;
 			}
 			if (bMade)
 			{

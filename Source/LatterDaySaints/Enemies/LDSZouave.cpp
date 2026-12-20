@@ -221,12 +221,7 @@ void ALDSZouave::FireMusket(APawn* Target, float Dist)
 	NextAttack = Now + MusketCooldown * FMath::FRandRange(0.85f, 1.15f);
 	LastShot = Now;
 	PlayOnce(FireClip);
-	ULDSSound::PlayGunshot(this, ELDSGunFamily::Musket, Muzzle);
-	if (MuzzleFlash)
-	{
-		MuzzleFlash->SetIntensity(400.f);
-		FlashUntil = Now + 0.07f;
-	}
+	MulticastMusket(Muzzle);   // the report and the flash, on every machine
 
 	const float TargetSpeedMs = Target->GetVelocity().Size2D() / 100.f;
 	const float HitChance = FMath::Clamp(0.86f - (Dist / 100.f) * 0.021f - TargetSpeedMs * 0.07f, 0.18f, 0.86f);
@@ -238,11 +233,21 @@ void ALDSZouave::FireMusket(APawn* Target, float Dist)
 	}
 }
 
+void ALDSZouave::MulticastMusket_Implementation(FVector_NetQuantize Muzzle)
+{
+	ULDSSound::PlayGunshot(this, ELDSGunFamily::Musket, Muzzle);
+	if (MuzzleFlash)
+	{
+		MuzzleFlash->SetIntensity(400.f);
+		FlashUntil = GetWorld()->GetTimeSeconds() + 0.07f;
+	}
+}
+
 void ALDSZouave::Stab(APawn* Target)
 {
 	const float Now = GetWorld()->GetTimeSeconds();
 	NextAttack = Now + StabCooldown;
-	PlaySfx(ELDSEnemyEvent::Attack);
+	PlaySfxNet(ELDSEnemyEvent::Attack);
 	PlayOnce(AttackClips.Num() ? AttackClips[0].Get() : nullptr, 1.2f);
 	Hurt(Target, StabDamage, LDSTags::Damage_Melee, LDSTags::HitZone_Chest);
 }

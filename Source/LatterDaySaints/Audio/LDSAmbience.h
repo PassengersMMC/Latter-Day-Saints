@@ -58,6 +58,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ambience|Weather")
 	TObjectPtr<UAudioComponent> RainHeavyLoop;
 
+	/** The browser's always-on chord pad (music_drone, on the Music bus), quieter indoors. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ambience|Music")
+	TObjectPtr<UAudioComponent> MusicLoop;
+
 	/** Smoothed 0..1 levels the weather beds follow (read from the atmosphere director's Describe() text: rain=, stars=, preset). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ambience|Weather")
 	float RainLevel = 0.f;
@@ -89,6 +93,7 @@ private:
 	float NextWeatherPoll = 0.f, NextInteriorPoll = 0.f, NextStingPoll = 0.f;
 	float WeatherRain = 0.f, WeatherNight = 0.f, WeatherStorm = 0.f;   // targets
 	float InteriorMul = 1.f;                                             // eased 1 outside .. 0.4 inside
+	float MusicLevel = 0.f;                                              // eased 0..1 fade-in of the chord pad
 	int32 InteriorVotes = 0;
 	bool bStingInit = false, bWasRunning = false, bWasLull = false;
 	int32 LastWave = -1;

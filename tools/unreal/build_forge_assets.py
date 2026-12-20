@@ -4,6 +4,7 @@
   /Game/World/Drops/M_DropGlow  additive unlit glow: Tint, Intensity, Opacity
 Existing assets are rebuilt in place (loaded levels and the C++ default objects keep their references).
 """
+import os
 import unreal
 
 assets = unreal.EditorAssetLibrary
@@ -171,7 +172,13 @@ def glow():
     assets.save_loaded_asset(m)
 
 
-forge()
-stone()
-glow()
+# LDS_FORGE_ONLY=forge,stone,glow (comma list; default all). Rebuilding more than one existing material per editor session has crashed
+# the editor (DeleteAllMaterialExpressions asserts !IsRooted), so run the existing ones in separate sessions.
+_ONLY = os.environ.get("LDS_FORGE_ONLY", "forge,stone,glow").split(",")
+if "forge" in _ONLY:
+    forge()
+if "stone" in _ONLY:
+    stone()
+if "glow" in _ONLY:
+    glow()
 unreal.log("[forge_assets] done")

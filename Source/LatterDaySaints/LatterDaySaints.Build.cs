@@ -31,6 +31,7 @@ public class LatterDaySaints : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"NetCore",
+			"ApplicationCore",
 			"Slate",
 			"SlateCore",
 		});

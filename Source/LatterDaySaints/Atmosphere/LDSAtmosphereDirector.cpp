@@ -41,7 +41,7 @@ static TAutoConsoleVariable<int32> CVarAtmosHook(TEXT("lds.Atmos.Hook"), 1, TEXT
 static float SmoothStep01(float X) { X = FMath::Clamp(X, 0.f, 1.f); return X * X * (3.f - 2.f * X); }
 
 #define LDS_FLOATS(X) \
-	X(SunPitch) X(SunMul) X(SunVolScatter) X(SunDisk) X(MoonPitch) X(MoonMul) X(SkyMul) X(FogDensityMul) X(FogFalloffMul) X(FogColorAdd) \
+	X(SunPitch) X(SunMul) X(SunAngle) X(SunVolScatter) X(SunDisk) X(MoonPitch) X(MoonMul) X(SkyMul) X(FogDensityMul) X(FogFalloffMul) X(FogColorAdd) \
 	X(VolAlbedoMix) X(VolExtinction) X(VolScatterDist) X(Fog2Density) X(Fog2Falloff) X(Fog2Height) X(MistFollow) X(Saturation) X(Contrast) \
 	X(Gamma) X(Bloom) X(Vignette) X(ExposureMinEV) X(ExposureBias) X(Stars) X(Rain) X(Wind) X(Storm) X(MieMul) X(RayleighMul) X(CloudDark) X(CloudCoverAdd) X(CloudDensityMul) X(LampMul) X(RainBright) X(LightShafts)
 #define LDS_COLORS(X) X(SunColor) X(MoonColor) X(SkyTint) X(FogColor) X(FogAddColor) X(VolAlbedo) X(VolEmissive) X(Gain) X(Tint) X(Lift)
@@ -256,10 +256,18 @@ bool ALDSAtmosphereDirector::BlendTo(FName Name, float BlendTime)
 {
 	const FLDSAtmoState* S = Presets.Find(Name);
 	if (!S) return false;
+	Chain.Reset();
 	From = Cur; To = *S; TargetName = Name;
 	Elapsed = 0.f; Duration = FMath::Max(BlendTime, 0.0001f);
 	if (BlendTime <= 0.f) { Cur = To; Elapsed = Duration; }
 	return true;
+}
+
+void ALDSAtmosphereDirector::BlendChain(const TArray<TPair<FName, float>>& Steps)
+{
+	if (!Steps.Num()) return;
+	BlendTo(Steps[0].Key, Steps[0].Value);   // clears the old chain
+	for (int32 i = 1; i < Steps.Num(); ++i) Chain.Add(Steps[i]);
 }
 
 bool ALDSAtmosphereDirector::SetPreset(FName Name, float BlendTime)
@@ -290,6 +298,34 @@ void ALDSAtmosphereDirector::UpdateHook()
 	}
 	const ALDSWaveDirector* WD = Waves.Get();
 	const bool bRun = WD->IsRunning() && !WD->IsWiped();
+	if (bRun && WD->UsesDayCycle())
+	{
+		// The day cycle: the preset follows the wave director's phase.
+		const ELDSDayPhase Ph = WD->GetDayPhase();
+		const int32 PKey = WD->GetWave() * 8 + 4 + (int32)Ph;
+		if (PKey == LastHookKey) return;
+		LastHookKey = PKey;
+		static const TCHAR* Names[4] = { TEXT("Day"), TEXT("Afternoon"), TEXT("Night"), TEXT("RedSun") };
+		const FName Want = Names[(int32)Ph];
+		if (Want == TargetName && Chain.Num() == 0) return;
+		const FName Was = TargetName;
+		UE_LOG(LogLDSAtmos, Log, TEXT("Hook: wave %d phase %s -> %s (was %s)"), WD->GetWave(), Names[(int32)Ph], *Want.ToString(), *Was.ToString());
+		if (Ph == ELDSDayPhase::Night && (Was == "Afternoon" || Chain.Num() > 0 || Was == "Golden"))
+		{
+			// The sunset: the sun goes down through a golden hour and a dusk, about ten seconds in all.
+			const float T = FMath::Max(WD->SunsetBlendSeconds, 3.f);
+			BlendChain({ { FName("Golden"), T * 0.35f }, { FName("Dusk"), T * 0.3f }, { FName("Night"), T * 0.35f } });
+		}
+		else
+		{
+			float T = 4.f;
+			if (Ph == ELDSDayPhase::Day) T = Was == "RedSun" ? 8.f : 6.f;           // the wave is cleared: night or red sun lifts
+			else if (Ph == ELDSDayPhase::Afternoon) T = 5.f;                       // the bell
+			else if (Ph == ELDSDayPhase::RedSun) T = 7.f;
+			BlendTo(Want, T);
+		}
+		return;
+	}
 	const int32 Key = bRun ? (WD->GetWave() * 4 + (WD->IsLull() ? 2 : 1)) : -1;
 	if (Key == LastHookKey) return;
 	LastHookKey = Key;
@@ -342,7 +378,10 @@ void ALDSAtmosphereDirector::TriggerLightning(float ThunderDelayOverride)
 	if (!GetCamera(Cam, Floor)) return;
 	const float Delay = ThunderDelayOverride >= 0.f ? ThunderDelayOverride : FMath::FRandRange(0.5f, 4.5f);
 	const FVector Dir = FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), 0.f).GetSafeNormal();
-	Thunders.Add({ Clock + Delay, Cam + Dir * FMath::FRandRange(6000.f, 15000.f), FMath::FRandRange(0.7f, 1.f) });
+	// The later the thunder, the farther the strike: quieter and deeper, and the nearest ones crack.
+	const float Far = FMath::Clamp(Delay / 4.5f, 0.f, 1.f);
+	Thunders.Add({ Clock + Delay, Cam + Dir * FMath::Lerp(5000.f, 15000.f, Far), FMath::FRandRange(0.8f, 1.f) * FMath::Lerp(1.f, 0.65f, Far), FMath::Lerp(1.08f, 0.88f, Far) * FMath::FRandRange(0.97f, 1.03f) });
+	UE_LOG(LogTemp, Log, TEXT("[atmos] lightning: thunder in %.1f s from %.0f m"), Delay, FMath::Lerp(50.f, 150.f, Far));
 }
 
 void ALDSAtmosphereDirector::UpdateLightning(float Dt)
@@ -363,7 +402,7 @@ void ALDSAtmosphereDirector::UpdateLightning(float Dt)
 		{
 			const FThunder T = Thunders[i];
 			Thunders.RemoveAtSwap(i);
-			if (ULDSSound::LoadSfx("thunder")) ULDSSound::PlayNamedAtLocation(this, "thunder", T.Loc, ELDSAttenuation::GunFar, T.Vol, FMath::FRandRange(0.9f, 1.1f));
+			if (ULDSSound::LoadSfx("thunder")) { UE_LOG(LogTemp, Log, TEXT("[atmos] thunder (vol %.2f pitch %.2f)"), T.Vol, T.Pitch); ULDSSound::PlayNamedAtLocation(this, "thunder", T.Loc, ELDSAttenuation::GunFar, T.Vol, T.Pitch); }
 			else ULDSSound::PlayNamedAtLocation(this, "explosion", T.Loc, ELDSAttenuation::GunFar, 0.55f * T.Vol, FMath::FRandRange(0.28f, 0.4f));   // stand-in until thunder.wav exists
 		}
 	}
@@ -425,6 +464,7 @@ void ALDSAtmosphereDirector::Apply(const FLDSAtmoState& S, float Dt)
 			L->SetBloomScale(0.25f * S.LightShafts); L->SetBloomThreshold(0.f);
 		}
 		SunA->SetActorRotation(FRotator(S.SunPitch, S.SunYaw, 0.f));
+		if (!FMath::IsNearlyEqual(L->LightSourceAngle, S.SunAngle, 0.01f)) L->SetLightSourceAngle(S.SunAngle);
 		L->SetAtmosphereSunDiskColorScale(FLinearColor(S.SunDisk, S.SunDisk, S.SunDisk, 1.f));
 	}
 	if (Moon)
@@ -526,6 +566,13 @@ void ALDSAtmosphereDirector::Tick(float Dt)
 		Elapsed = FMath::Min(Elapsed + Dt, Duration);
 		Cur = Lerp(From, To, SmoothStep01(Elapsed / Duration));
 	}
+	if (Elapsed >= Duration && Chain.Num() > 0)
+	{
+		const TPair<FName, float> Next = Chain[0];
+		TArray<TPair<FName, float>> Rest = Chain; Rest.RemoveAt(0);
+		BlendTo(Next.Key, Next.Value);
+		Chain = MoveTemp(Rest);
+	}
 	if (Clock >= NextHookPoll) { NextHookPoll = Clock + 0.5f; UpdateHook(); }
 	if (GetWorld()->GetNumLevels() != LastLevelCount && Clock >= NextLampScan) { NextLampScan = Clock + 2.f; ScanLamps(); }
 	UpdateLightning(Dt);
@@ -610,5 +657,5 @@ static FAutoConsoleCommandWithWorldAndArgs GAtmosSetCmd(TEXT("LDSAtmosSet"),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(AtmosSetCommand));
 
 static FAutoConsoleCommandWithWorldAndArgs GAtmosCmd(TEXT("LDSAtmos"),
-	TEXT("LDSAtmos <Afternoon|Golden|Dusk|Night|Dawn|Storm|RedMist|RedMistNight> [seconds] | auto | list | flash [thunderDelay] | status"),
+	TEXT("LDSAtmos <Afternoon|Golden|Dusk|Night|Dawn|Storm|RedMist|RedMistNight|Day|RedSun> [seconds] | auto | list | flash [thunderDelay] | status"),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(AtmosCommand));

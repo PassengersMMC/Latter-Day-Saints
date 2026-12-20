@@ -20,8 +20,11 @@ import random
 import unreal
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-LAYOUT = os.path.join(ROOT, "Data", "woods_layout.json")
-MAP = "/Game/Maps/Valley/L_Valley_Campaign"
+# LDS_WOODS_STANDALONE=1: the survey in the separate map L_Woods (/Game/Maps/Woods/L_Woods_Campaign), on the browser's own ground
+STANDALONE = os.environ.get("LDS_WOODS_STANDALONE") == "1"
+LAYOUT = os.path.join(ROOT, "Data", "woods_layout_flat.json" if STANDALONE else "woods_layout.json")
+MAP = "/Game/Maps/Woods/L_Woods_Campaign" if STANDALONE else "/Game/Maps/Valley/L_Valley_Campaign"
+MAP_FILE = os.path.join("Maps", "Woods", "L_Woods_Campaign.umap") if STANDALONE else os.path.join("Maps", "Valley", "L_Valley_Campaign.umap")
 MI_DIR = "/Game/World/Campaign"
 
 # SITE (main.js 7344)
@@ -57,8 +60,18 @@ def at(f, south=0.0):
     return x * 100.0, z * 100.0
 
 
+GRID = json.load(open(LAYOUT)).get("ground_grid") if STANDALONE else None
+
+
 def ground_z(x, y, trees):
-    """The landscape height under (x, y): inverse-distance from the layout's trees (their z is the heightmap)."""
+    """The landscape height under (x, y): the browser's ground grid (standalone), else inverse-distance from the layout's trees (their z is the heightmap)."""
+    if GRID:
+        fx = min(max(x / 100.0 - GRID["x0_m"], 0.0), GRID["nx"] - 1.001) / GRID["cs_m"]
+        fz = min(max(y / 100.0 - GRID["z0_m"], 0.0), GRID["nz"] - 1.001) / GRID["cs_m"]
+        i, j = int(fx), int(fz)
+        tx, tz = fx - i, fz - j
+        h = GRID["h_cm"]
+        return (h[j][i] * (1 - tx) * (1 - tz) + h[j][i + 1] * tx * (1 - tz) + h[j + 1][i] * (1 - tx) * tz + h[j + 1][i + 1] * tx * tz)
     near = sorted(trees, key=lambda t: (t["x"] - x) ** 2 + (t["y"] - y) ** 2)[:4]
     wsum = zsum = 0.0
     for t in near:
@@ -113,7 +126,7 @@ def prop(mesh, loc, rot, scale, mat, label, folder, tag="LDSCampaign"):
 def main():
     unreal.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous(["/Game"], True)
     trees = json.load(open(LAYOUT))["trees"]
-    if os.path.exists(os.path.join(ROOT, "Content", "Maps", "Valley", "L_Valley_Campaign.umap")):
+    if os.path.exists(os.path.join(ROOT, "Content", MAP_FILE)):
         if not levels.load_level(MAP):
             raise RuntimeError(f"could not load {MAP}")
         for a in actors.get_all_level_actors():

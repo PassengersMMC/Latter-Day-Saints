@@ -18,7 +18,7 @@ ALDSRuffian::ALDSRuffian()
 	MeleeDamage = 36.f;
 	MeleeCooldown = 1.5f;
 	MeleeRange = 240.f;
-	MeleeWindup = 0.3f;
+	MeleeWindup = 0.5f;      // heaviest hitter of the common enemies: half a second to read it
 	RunClipSpeed = 390.f;
 	WalkClipSpeed = 130.f;
 

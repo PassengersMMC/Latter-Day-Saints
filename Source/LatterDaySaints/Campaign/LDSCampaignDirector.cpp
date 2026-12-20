@@ -275,6 +275,18 @@ void ALDSCampaignDirector::StartCampaign()
 	UE_LOG(LogLDSCampaign, Log, TEXT("campaign started: first lull %.0fs, ring the muster bell to begin"), FirstLull);
 }
 
+void ALDSCampaignDirector::ResumeMatch(int32 InWave, float LullSeconds)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	StartCampaign();   // the survey, the spots, the first lull: replaced just below
+	if (InWave > 5) { Nums.AddUnique(9); }
+	if (InWave > 10) { Nums.AddUnique(15); }
+	Super::ResumeMatch(InWave, LullSeconds);
+}
+
 void ALDSCampaignDirector::JumpToWave(int32 N)
 {
 	if (!HasAuthority())

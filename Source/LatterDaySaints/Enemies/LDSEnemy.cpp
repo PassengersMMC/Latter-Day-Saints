@@ -9,11 +9,13 @@
 #include "Animation/AnimSequenceBase.h"
 #include "Combat/LDSCombatLibrary.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "NavigationPath.h"
+#include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 #include "World/LDSBreach.h"
 #include "NavigationSystem.h"
@@ -27,6 +29,8 @@ namespace
 {
 	// Tuning: stand still in a pose and never attack. 1 aim, 2 idle, 3 attack, 4 run, 5 walk.
 	TAutoConsoleVariable<int32> CVarPose(TEXT("lds.enemy.Pose"), 0, TEXT("Enemy test pose: 0 off, 1 aim, 2 idle, 3 attack, 4 run, 5 walk"));
+	TAutoConsoleVariable<float> CVarTelegraph(TEXT("lds.Feel.Telegraph"), 1.f, TEXT("Strength of the glow that builds through an enemy's wind-up (0 off)."));
+	TAutoConsoleVariable<float> CVarApproachCues(TEXT("lds.Feel.ApproachCues"), 1.f, TEXT("Volume of the growls and heavy footfalls of enemies closing in (0 off)."));
 }
 
 ALDSEnemy::ALDSEnemy()
@@ -65,6 +69,16 @@ ALDSEnemy::ALDSEnemy()
 	AbilitySystem->SetIsReplicated(true);
 	AbilitySystem->SetReplicationMode(EGameplayEffectReplicationMode::Minimal);
 	Attributes = CreateDefaultSubobject<ULDSAttributeSet>(TEXT("Attributes"));
+
+	TelegraphLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("TelegraphLight"));
+	TelegraphLight->SetupAttachment(RootComponent);
+	TelegraphLight->SetRelativeLocation(FVector(40.f, 0.f, 40.f));
+	TelegraphLight->SetLightColor(FLinearColor(1.f, 0.28f, 0.08f));
+	TelegraphLight->SetIntensityUnits(ELightUnits::Candelas);
+	TelegraphLight->SetIntensity(0.f);
+	TelegraphLight->SetAttenuationRadius(380.f);
+	TelegraphLight->SetCastShadows(false);
+	TelegraphLight->SetVisibility(false);
 }
 
 void ALDSEnemy::ConfigureBody(const TCHAR* MeshPath, float Radius, float HalfHeight, float MeshScale)
@@ -165,7 +179,7 @@ void ALDSEnemy::BeginPlay()
 	if (RiseClip)
 	{
 		RiseSeconds = FMath::Min(RiseClip->GetPlayLength(), 1.7f);
-		PlayOnce(RiseClip);
+		DoPlayOnce(RiseClip, 1.f);
 		AnimState = EAnimState::Rise;
 		bSinkWhenRising = false;
 	}
@@ -200,7 +214,53 @@ void ALDSEnemy::PlayLoop(EAnimState State, UAnimSequenceBase* Anim, float Rate)
 	Body->SetPlayRate(Rate);
 }
 
+void ALDSEnemy::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ALDSEnemy, bDead);
+	DOREPLIFETIME(ALDSEnemy, DeathVariant);
+}
+
 void ALDSEnemy::PlayOnce(UAnimSequenceBase* Anim, float Rate)
+{
+	// The server picks the clip and tells everyone; a client never starts one by itself.
+	if (GetNetMode() == NM_Client)
+	{
+		return;
+	}
+	DoPlayOnce(Anim, Rate);
+	if (Anim && HasAuthority() && GetNetMode() != NM_Standalone)
+	{
+		MulticastPlayOnce(Anim, Rate);
+	}
+}
+
+void ALDSEnemy::MulticastPlayOnce_Implementation(UAnimSequenceBase* Anim, float Rate)
+{
+	if (!HasAuthority() && !bDead)
+	{
+		DoPlayOnce(Anim, Rate);
+	}
+}
+
+void ALDSEnemy::MulticastSfx_Implementation(uint8 Event, float Volume)
+{
+	if (!HasAuthority())
+	{
+		PlaySfx(static_cast<ELDSEnemyEvent>(Event), Volume);
+	}
+}
+
+void ALDSEnemy::PlaySfxNet(ELDSEnemyEvent Event, float Volume) const
+{
+	PlaySfx(Event, Volume);
+	if (HasAuthority() && GetNetMode() != NM_Standalone)
+	{
+		const_cast<ALDSEnemy*>(this)->MulticastSfx(static_cast<uint8>(Event), Volume);
+	}
+}
+
+void ALDSEnemy::DoPlayOnce(UAnimSequenceBase* Anim, float Rate)
 {
 	USkeletalMeshComponent* Body = GetMesh();
 	if (!Anim || !Body)
@@ -264,7 +324,9 @@ void ALDSEnemy::BeginMelee(APawn* Target, float Now)
 	NextAttack = Now + MeleeCooldown;
 	PendingTarget = Target;
 	PendingMeleeAt = Now + MeleeWindup;
-	PlaySfx(ELDSEnemyEvent::Attack);
+	TelegraphFrom = Now;
+	TelegraphTo = PendingMeleeAt;
+	PlaySfxNet(ELDSEnemyEvent::Attack);
 	PlayOnce(PickAttackAnim(), AttackPlayRate);
 }
 
@@ -588,6 +650,8 @@ void ALDSEnemy::Tick(float DeltaSeconds)
 		return;
 	}
 
+	UpdateTelegraph(Now);
+
 	// A swing's wind-up runs out.
 	if (PendingMeleeAt > 0.f && Now >= PendingMeleeAt)
 	{
@@ -604,6 +668,21 @@ void ALDSEnemy::Tick(float DeltaSeconds)
 	APawn* Target = FindTarget(Dist);
 	const bool bBusy = IsBusy(Now);
 	const bool bRising = IsRising(Now);
+
+	if (!HasAuthority())
+	{
+		// A client only animates what the server decided: one-shots arrive by RPC, the loops follow the replicated velocity.
+		UpdateApproachCues(Now, Dist, bRising);
+		if (AnimState == EAnimState::Rise && !bBusy)
+		{
+			AnimState = EAnimState::None;
+		}
+		if (!bBusy && AnimState != EAnimState::Rise && !bRising)
+		{
+			UpdateLocomotionAnim(Now, Dist);
+		}
+		return;
+	}
 
 	if (!Target)
 	{
@@ -624,6 +703,7 @@ void ALDSEnemy::Tick(float DeltaSeconds)
 		bAlerted = true;
 		PlaySfx(ELDSEnemyEvent::Alert);
 	}
+	UpdateApproachCues(Now, Dist, bRising);
 	if (HasAuthority() && Now >= NextStuckCheck)
 	{
 		NextStuckCheck = Now + 0.5f;
@@ -688,6 +768,58 @@ void ALDSEnemy::Tick(float DeltaSeconds)
 	}
 }
 
+void ALDSEnemy::UpdateTelegraph(float Now)
+{
+	if (!TelegraphLight || GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	const float Strength = CVarTelegraph.GetValueOnGameThread();
+	const bool bOn = Strength > 0.f && TelegraphTo > TelegraphFrom && Now < TelegraphTo + 0.06f && PendingMeleeAt > 0.f;
+	if (!bOn)
+	{
+		if (TelegraphLight->IsVisible())
+		{
+			TelegraphLight->SetIntensity(0.f);
+			TelegraphLight->SetVisibility(false);
+		}
+		return;
+	}
+	// Ramps up (squared, so the last third is the loud part) and peaks at the moment of the blow.
+	const float U = FMath::Clamp((Now - TelegraphFrom) / (TelegraphTo - TelegraphFrom), 0.f, 1.f);
+	TelegraphLight->SetVisibility(true);
+	TelegraphLight->SetIntensity(Strength * (25.f + 700.f * U * U));
+}
+
+void ALDSEnemy::UpdateApproachCues(float Now, float Dist, bool bRising)
+{
+	const float Volume = CVarApproachCues.GetValueOnGameThread();
+	if (Volume <= 0.f || bRising || GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	const bool bHeavy = EnemyType == ELDSEnemyType::Brute || EnemyType == ELDSEnemyType::Ruffian;
+	const float Speed = GetVelocity().Size2D();
+	// The big ones are heard coming: a footfall about every 2.4 m, felt from further off than a person's.
+	if (bHeavy && Speed > 60.f && Dist < 2200.f && Now >= NextHeavyStep)
+	{
+		NextHeavyStep = Now + 240.f / Speed;
+		const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, BodyHalfHeight());
+		ULDSSound::PlayNamedAtLocation(this, FName(*FString::Printf(TEXT("step_dirt_%d"), FMath::RandRange(1, 3))), Feet, ELDSAttenuation::Footstep,
+			1.3f * Volume * FMath::Clamp(1.4f - Dist / 2200.f, 0.2f, 1.f), 0.55f);   // the same dirt step, heavier
+	}
+	// A growl every few seconds once within 18 m, the browser's growl(): louder the nearer (1.2 - dist/20 m, 0.2 to 1).
+	if (Dist < 1800.f && !IsBusy(Now) && Now >= NextApproachCue)
+	{
+		NextApproachCue = Now + FMath::FRandRange(3.2f, 6.f);
+		if (EnemyType != ELDSEnemyType::Bee)   // the bee has its buzz
+		{
+			PlaySfx(EnemyType == ELDSEnemyType::Hound ? ELDSEnemyEvent::Attack : ELDSEnemyEvent::Howl,
+				0.6f * Volume * FMath::Clamp(1.2f - Dist / 2000.f, 0.2f, 1.f));
+		}
+	}
+}
+
 void ALDSEnemy::HandleHealthChanged(const FOnAttributeChangeData& Data)
 {
 	if (bDead || Data.NewValue >= Data.OldValue || Data.NewValue <= 0.f)
@@ -715,6 +847,7 @@ void ALDSEnemy::HandleDeath(AActor* Victim, AActor* Killer, float Damage)
 		return;
 	}
 	bDead = true;
+	DeathVariant = FMath::RandBool() ? 0 : 1;
 	AnimState = EAnimState::Dead;
 	UE_LOG(LogTemp, Log, TEXT("[LDSEnemy] %s (%s) died"), *GetName(), LDSEnemies::TypeName(EnemyType));
 	PendingMeleeAt = 0.f;
@@ -728,12 +861,21 @@ void ALDSEnemy::HandleDeath(AActor* Victim, AActor* Killer, float Damage)
 		}
 	}
 
+	ApplyDeathVisuals();
+	OnDied();
+	SetLifeSpan(8.f);
+	OnEnemyDied.Broadcast(this);
+	OnEnemyKilled.Broadcast(this, Killer);
+}
+
+void ALDSEnemy::ApplyDeathVisuals()
+{
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, BodyBaseZ));
-	UAnimSequenceBase* Death = FMath::RandBool() ? DeathAClip.Get() : DeathBClip.Get();
+	UAnimSequenceBase* Death = DeathVariant == 0 ? DeathAClip.Get() : DeathBClip.Get();
 	if (!Death)
 	{
 		Death = DeathAClip ? DeathAClip.Get() : DeathBClip.Get();
@@ -743,10 +885,21 @@ void ALDSEnemy::HandleDeath(AActor* Victim, AActor* Killer, float Damage)
 		GetMesh()->PlayAnimation(Death, false);
 		GetMesh()->SetPlayRate(1.f);
 	}
+}
+
+void ALDSEnemy::OnRep_Dead()
+{
+	if (!bDead || HasAuthority())
+	{
+		return;
+	}
+	// A client learns of the death from the replicated flag: the same fall and the same cry as the server's.
+	AnimState = EAnimState::Dead;
+	PendingMeleeAt = 0.f;
+	PlaySfx(ELDSEnemyEvent::Death);
+	ApplyDeathVisuals();
 	OnDied();
-	SetLifeSpan(8.f);
 	OnEnemyDied.Broadcast(this);
-	OnEnemyKilled.Broadcast(this, Killer);
 }
 
 bool ULDSNavRebuild::ShouldCreateSubsystem(UObject* Outer) const

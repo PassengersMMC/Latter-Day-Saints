@@ -29,7 +29,7 @@ ALDSCraftsman::ALDSCraftsman()
 	MeleeDamage = 16.f;
 	MeleeCooldown = 1.6f;
 	MeleeRange = 300.f;
-	MeleeWindup = 0.3f;
+	MeleeWindup = 0.45f;     // a clear wind-up for the big swing
 	// The clips' ground speed is for a man; he is drawn twice as big.
 	RunClipSpeed = 250.f * BruteScale;
 	WalkClipSpeed = 90.f * BruteScale;
@@ -139,7 +139,7 @@ bool ALDSCraftsman::TryLash(APawn* Target, float Dist, float Now)
 	LashVictim = Victim;
 	LashStartAt = Now;
 	LashAim = Victim->GetActorLocation();
-	PlaySfx(ELDSEnemyEvent::Attack);
+	PlaySfxNet(ELDSEnemyEvent::Attack);
 	PlayOnce(Lash);
 	BusyUntil = FMath::Max(BusyUntil, Now + LashDuration);
 	UE_LOG(LogTemp, Log, TEXT("Craftsman %s lashes at %.1f m"), *GetName(), Dist / 100.f);

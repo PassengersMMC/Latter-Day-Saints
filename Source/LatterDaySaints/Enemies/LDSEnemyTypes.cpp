@@ -96,7 +96,7 @@ namespace LDSEnemies
 		return 0.f;
 	}
 
-	ALDSEnemy* Spawn(UWorld* World, ELDSEnemyType Type, const FVector& GroundPoint, float Yaw, int32 Wave)
+	ALDSEnemy* Spawn(UWorld* World, ELDSEnemyType Type, const FVector& GroundPoint, float Yaw, int32 Wave, bool bForce)
 	{
 		UClass* Class = ClassForType(Type);
 		if (!World || !Class)
@@ -105,7 +105,7 @@ namespace LDSEnemies
 		}
 		const FTransform Xf(FRotator(0.f, Yaw, 0.f), GroundPoint + FVector(0.f, 0.f, HalfHeightForType(Type) + 6.f));
 		ALDSEnemy* Enemy = World->SpawnActorDeferred<ALDSEnemy>(Class, Xf, nullptr, nullptr,
-			ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
+			bForce ? ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn : ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
 		if (!Enemy)
 		{
 			return nullptr;

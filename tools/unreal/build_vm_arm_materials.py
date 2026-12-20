@@ -84,6 +84,7 @@ def new_mat(name, shading):
     mat = tools.create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
     mat.set_editor_property("shading_model", shading)
     mat.set_editor_property("two_sided", False)
+    mat.set_editor_property("used_with_skeletal_mesh", True)
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     mat.set_editor_property("opacity_mask_clip_value", 0.5)
     return mat
@@ -102,39 +103,60 @@ def vec3(g, x, y, z):
     return e
 
 
-def arm(name="M_VmArm", wpo=True, shading=None):
+def arm(name="M_VmArm", wpo=True, shading=None, dbg=False):
     """One material for every Manny section. Skin or cloth is decided per pixel from the vertex's REFERENCE-pose position
     (Pre-Skinned Local Position): past the wrist plane of either hand it is skin, everything else (forearms, upper arms, the
     torso that shows when looking down) is shirt. The cloth is also puffed out a little along the normal, with a flared cuff."""
     mat = new_mat(name, shading or unreal.MaterialShadingModel.MSM_SUBSURFACE)
     g = G(mat)
-    skin_col = g.vp("SkinColor", (0.62, 0.36, 0.26, 1))
-    deep = g.vp("SubsurfaceColor", (0.55, 0.08, 0.04, 1))
+    skin_col = g.vp("SkinColor", (0.40, 0.27, 0.21, 1))
+    deep = g.vp("SubsurfaceColor", (0.42, 0.16, 0.10, 1))
     cloth_col = g.vp("ClothColor", (0.55, 0.47, 0.34, 1))
     dirt = g.vp("DirtColor", (0.09, 0.07, 0.05, 1))
     wrist_off = g.sp("WristOffset", -1.2)    # cm along the forearm from the hand bone: skin begins past it
     puff = g.sp("Puff", 0.7)                 # cm the sleeve stands off the arm
-    # --- the mask, from the reference pose
-    pre = g.n(unreal.MaterialExpressionPreSkinnedPosition)
-    px, py, pz = g.comp(pre, "r"), g.comp(pre, "g"), g.comp(pre, "b")
-    ax = g.un(unreal.MaterialExpressionAbs, px)                       # mirrored arms: one formula
-    p = g.bin(unreal.MaterialExpressionAppendVector, g.bin(unreal.MaterialExpressionAppendVector, ax, py, "A", "B"), pz, "A", "B")
-    hand_ref = vec3(g, 47.8, 15.7, 104.5)
-    axis = vec3(g, 0.47, 0.65, -0.60)
-    rel = g.sub(p, hand_ref)
-    d = g.bin(unreal.MaterialExpressionDotProduct, rel, axis)                       # + toward the fingers
-    dist = g.un(unreal.MaterialExpressionLength, rel)
-    past = g.sat(g.mul(g.sub(d, wrist_off), g.c(2.5)))                # ~0.4 cm soft edge
-    near = g.sat(g.sub(g.c(1.0), g.mul(g.sub(dist, g.c(24.0)), g.c(0.5))))   # only within 24 cm of the wrist
-    skin_mask = g.mul(past, near)
-    # keep only the arms: drop the torso, neck, head and legs by where the vertex sits in the reference pose (no stretched neck, no chest when looking down)
-    keep = g.mul(g.sat(g.mul(g.sub(ax, g.c(13.0)), g.c(5.0))), g.sat(g.mul(g.sub(pz, g.c(85.0)), g.c(5.0))))
+    # --- masks, in world space. The view model code (ULDSViewModelComponent::UpdateManny) feeds HandL/HandR (world position of the hand bones),
+    # AxisL/AxisR (forearm direction) and Manny's own frame (BodyO origin, BodyX/Y/Z unit axes, BodyScale). Skin starts at the wrist and
+    # reaches 24 cm toward the fingers; the torso, neck, head and legs are cut away by their place in Manny's frame.
+    scale = g.sp("BodyScale", 1.0)
+    inv_scale = g.pw(scale, g.c(-1.0))
+    wp = g.n(unreal.MaterialExpressionWorldPosition)
+
+    def dot3(a_, b_): return g.bin(unreal.MaterialExpressionDotProduct, a_, b_)
+
+    def hand_terms(hname, aname):
+        rel = g.sub(wp, g.vp(hname, (0, 0, 0, 0)))
+        d_ = g.mul(dot3(rel, g.vp(aname, (1, 0, 0, 0))), inv_scale)             # cm toward the fingers
+        dist_ = g.mul(g.un(unreal.MaterialExpressionLength, rel), inv_scale)
+        return d_, dist_
+
+    def skin_of(dd, dst):
+        past = g.sat(g.mul(g.sub(dd, wrist_off), g.c(2.5)))                # ~0.4 cm soft edge
+        near = g.sat(g.sub(g.c(1.0), g.mul(g.sub(dst, g.c(24.0)), g.c(0.5))))   # only within 24 cm of the wrist
+        return g.mul(past, near)
+    dL, distL = hand_terms("HandL", "AxisL")
+    dR, distR = hand_terms("HandR", "AxisR")
+    skin_mask = g.bin(unreal.MaterialExpressionMax, skin_of(dL, distL), skin_of(dR, distR), "A", "B")
+    # Manny's frame: x across (left +), y forward, z up, in cm of the mannequin
+    q = g.sub(wp, g.vp("BodyO", (0, 0, 0, 0)))
+    lx = g.mul(dot3(q, g.vp("BodyX", (1, 0, 0, 0))), inv_scale)
+    ly = g.mul(dot3(q, g.vp("BodyY", (0, 1, 0, 0))), inv_scale)
+    lz = g.mul(dot3(q, g.vp("BodyZ", (0, 0, 1, 0))), inv_scale)
+    front = g.sat(g.mul(g.sub(g.c(22.0), ly), g.c(0.5)))              # behind the arms' plane: 1
+    chest = g.mul(g.sat(g.mul(g.sub(g.c(13.0), g.abs_(lx)), g.c(0.5))), front)
+    legs = g.mul(g.sat(g.mul(g.sub(g.c(85.0), lz), g.c(0.5))), front)
+    keep = g.sub(g.c(1.0), g.bin(unreal.MaterialExpressionMax, chest, legs, "A", "B"))
     mel.connect_material_property(keep, "", P.MP_OPACITY_MASK)
     # --- the cloth bulges along its normal; ramps in over 3 cm so the cuff flares and the sleeve billows above the elbow
-    ramp = g.sat(g.mul(g.sub(g.sub(wrist_off, d), g.c(-0.6)), g.c(0.45)))
+    ramp_L = g.sat(g.mul(g.sub(g.sub(wrist_off, dL), g.c(-0.6)), g.c(0.45)))
+    ramp_R = g.sat(g.mul(g.sub(g.sub(wrist_off, dR), g.c(-0.6)), g.c(0.45)))
+    # the sleeve ramp belongs to whichever forearm the pixel is nearer to
+    ramp = g.lerp(ramp_R, ramp_L, g.sat(g.add(g.mul(g.sub(distR, distL), g.c(0.2)), g.c(0.5))))
     nrm = g.n(unreal.MaterialExpressionVertexNormalWS)
     if wpo:
         mel.connect_material_property(g.mul(nrm, g.mul(g.mul(puff, ramp), g.sub(g.c(1.0), skin_mask))), "", P.MP_WORLD_POSITION_OFFSET)
+    d = g.lerp(dR, dL, g.sat(g.add(g.mul(g.sub(distR, distL), g.c(0.2)), g.c(0.5))))   # for the cuff
+    ax_p = g.abs_(lx)
     # --- surfaces
     uv = g.n(unreal.MaterialExpressionTextureCoordinate)
     u, v = g.comp(uv, "r"), g.comp(uv, "g")
@@ -142,7 +164,7 @@ def arm(name="M_VmArm", wpo=True, shading=None):
     mottle = g.mul(g.sin(g.mul(u, g.c(37.0))), g.sin(g.mul(v, g.c(29.0))))
     tone = g.add(g.c(1.0), g.add(g.mul(grain, g.c(0.05)), g.mul(mottle, g.c(0.08))))
     f = fresnel(g, 2.5, 0.0)
-    skin_base = g.lerp(g.mul(skin_col, tone), g.mul(skin_col, vec3(g, 1.7, 0.8, 0.7)), g.mul(f, g.c(0.6)))
+    skin_base = g.lerp(g.mul(skin_col, tone), g.mul(skin_col, vec3(g, 1.25, 0.95, 0.9)), g.mul(f, g.c(0.4)))
     # linen: plain weave and slubs; the cuff and shoulder pick up dirt and sweat
     weave = g.mul(g.sin(g.mul(u, g.c(900.0))), g.sin(g.mul(v, g.c(900.0))))
     slub = g.mul(g.sin(g.mul(u, g.c(53.0))), g.sin(g.mul(v, g.c(61.0))))
@@ -150,10 +172,12 @@ def arm(name="M_VmArm", wpo=True, shading=None):
     cuff = g.sat(g.sub(g.c(1.0), g.mul(g.abs_(g.sub(g.sub(d, wrist_off), g.c(-3.0))), g.c(0.5))))
     cloth_base = g.lerp(g.mul(cloth_col, shade), dirt, g.sat(g.add(g.mul(g.add(slub, g.c(0.2)), g.c(0.25)), g.mul(cuff, g.c(0.35)))))
     base = g.lerp(cloth_base, skin_base, skin_mask)
+    if dbg:   # mask visualisation: red = skin mask, green = kept (arms), blue = |x|/40
+        base = g.bin(unreal.MaterialExpressionAppendVector, g.bin(unreal.MaterialExpressionAppendVector, skin_mask, keep, "A", "B"), g.sat(g.mul(ax_p, g.c(0.025))), "A", "B")
     mel.connect_material_property(base, "", P.MP_BASE_COLOR)
-    mel.connect_material_property(g.lerp(g.c(0.92), g.add(g.sp("SkinRoughness", 0.5), g.mul(grain, g.c(0.05))), skin_mask), "", P.MP_ROUGHNESS)
+    mel.connect_material_property(g.lerp(g.c(0.92), g.add(g.sp("SkinRoughness", 0.55), g.mul(grain, g.c(0.05))), skin_mask), "", P.MP_ROUGHNESS)
     mel.connect_material_property(deep, "", P.MP_SUBSURFACE_COLOR)
-    mel.connect_material_property(g.mul(skin_mask, g.sp("Subsurface", 0.5)), "", P.MP_OPACITY)
+    mel.connect_material_property(g.mul(skin_mask, g.sp("Subsurface", 0.3)), "", P.MP_OPACITY)
     mel.connect_material_property(g.lerp(g.c(0.15), g.c(0.4), skin_mask), "", P.MP_SPECULAR)
     mel.recompile_material(mat)
     assets.save_loaded_asset(mat)
@@ -164,6 +188,7 @@ def arm(name="M_VmArm", wpo=True, shading=None):
 arm("M_VmArm", True)
 arm("M_VmArmFlat", False)
 arm("M_VmArmLit", False, unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
+arm("M_VmArmDbg", False, unreal.MaterialShadingModel.MSM_DEFAULT_LIT, True)
 
 state = {"n": 0, "h": None}
 

@@ -1,0 +1,27 @@
+{
+  "heightmap": "town_ground.png",
+  "size_px": 1009,
+  "metres_per_px": 1.0,
+  "landscape_scale_cm": [
+    100.0,
+    100.0,
+    100.0
+  ],
+  "landscape_location_cm": [
+    -8400.0,
+    -50400.0,
+    4900.0
+  ],
+  "height_range_m": [
+    -34.6,
+    132.04089856070777
+  ],
+  "floor_cm": -3000.0,
+  "landscape_components": "1009 px = 8 x 8 components, 2 x 2 sections, 63 quads per section",
+  "note": "Rows are Unreal +Y (browser z), columns Unreal +X (browser x). Heights are absolute Unreal metres.",
+  "town_origin_cm": [
+    42000.0,
+    0.0,
+    -3000.0
+  ]
+}

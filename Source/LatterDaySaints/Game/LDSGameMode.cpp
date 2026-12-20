@@ -3,8 +3,11 @@
 #include "Campaign/LDSCampaignDirector.h"
 #include "Modes/LDSExploreDirector.h"
 #include "Modes/LDSModeDirector.h"
+#include "Modes/LDSPvpDirector.h"
 #include "Game/LDSPlayerState.h"
+#include "Game/LDSTravel.h"
 #include "EngineUtils.h"
+#include "GameFramework/PlayerStart.h"
 #include "GameFramework/PlayerController.h"
 #include "Interaction/LDSInteractComponent.h"
 #include "World/LDSDoor.h"
@@ -24,6 +27,9 @@ void ALDSGameMode::StartPlay()
 {
 	Super::StartPlay();
 
+	// Arriving through the pillars from the other map (Game/LDSTravel): the snapshot is applied in a moment, once the pawn and the portals are up.
+	if (ULDSTravelSubsystem* Travel = ULDSTravelSubsystem::Get(this)) { Travel->BeginArrival(GetWorld()); }
+
 	// ?mode=explore | walk (?study=woods|town|river) | rig | monsters: the single-player modes (Modes/*), each with no survival waves.
 	{
 		const FString ModeOpt = UGameplayStatics::ParseOption(OptionsString, TEXT("mode"));
@@ -37,6 +43,17 @@ void ALDSGameMode::StartPlay()
 				const ELDSWalkStudy Study = ALDSExploreDirector::ParseStudy(UGameplayStatics::ParseOption(OptionsString, TEXT("study")));
 				if (bWalk) { E->StartWalk(Study == ELDSWalkStudy::None ? ELDSWalkStudy::Woods : Study); }
 				else { E->StartExplore(); }
+			}
+			return;
+		}
+		// ?mode=duel | gungame (&goal=N): the PvP games, hosted with ?listen (Modes/LDSPvpDirector); no waves, no monsters.
+		const ELDSPvpKind Pvp = ALDSPvpDirector::ParseOption(ModeOpt);
+		if (Pvp != ELDSPvpKind::None)
+		{
+			if (ALDSPvpDirector* P = GetWorld()->SpawnActorDeferred<ALDSPvpDirector>(ALDSPvpDirector::StaticClass(), FTransform::Identity))
+			{
+				P->Configure(Pvp, UGameplayStatics::HasOption(OptionsString, TEXT("goal")) ? FCString::Atoi(*UGameplayStatics::ParseOption(OptionsString, TEXT("goal"))) : 5);
+				P->FinishSpawning(FTransform::Identity);
 			}
 			return;
 		}
@@ -59,6 +76,12 @@ void ALDSGameMode::StartPlay()
 	// ?mode=campaign: "The gold of Bentley Branch" (an ALDSWaveDirector subclass; see Campaign/LDSCampaignDirector.h).
 	const bool bCampaign = UGameplayStatics::ParseOption(OptionsString, TEXT("mode")).Equals(TEXT("campaign"), ESearchCase::IgnoreCase);
 	WaveDirector = GetWorld()->SpawnActor<ALDSWaveDirector>(bCampaign ? ALDSCampaignDirector::StaticClass() : ALDSWaveDirector::StaticClass(), FTransform::Identity, Params);
+	// The run carried over from the other map carries on at the same wave, in the lull it was in.
+	if (const ULDSTravelSubsystem* Travel = ULDSTravelSubsystem::Get(this); WaveDirector && Travel && Travel->HasPending() && Travel->GetPending().bWaveRunning)
+	{
+		WaveDirector->ResumeMatch(Travel->GetPending().Wave, Travel->GetPending().LullLeft);
+		return;
+	}
 	if (WaveDirector && !FApp::IsUnattended())
 	{
 		if (ALDSCampaignDirector* Campaign = Cast<ALDSCampaignDirector>(WaveDirector))
@@ -94,6 +117,39 @@ void ALDSGameMode::LDSWaves(const FString& Action)
 	{
 		WaveDirector->KillAll();
 	}
+	else if (Action == TEXT("sunset"))
+	{
+		// Force the night phase now (only in an afternoon: a normal wave with a night list waiting).
+		UE_LOG(LogTemp, Log, TEXT("[LDSDay] LDSWaves sunset: %s"), WaveDirector->ForceSunset() ? TEXT("sun going down") : TEXT("no afternoon to end"));
+	}
+}
+
+void ALDSGameMode::LDSTravel(const FString& Map, int32 ArrivalPortalId)
+{
+#if !UE_BUILD_SHIPPING
+	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	{
+		if (ULDSTravelSubsystem* Travel = ULDSTravelSubsystem::Get(this))
+		{
+			Travel->Go(PC->GetPawn(), Map, ArrivalPortalId, Map, FString());
+		}
+	}
+#endif
+}
+
+AActor* ALDSGameMode::ChoosePlayerStart_Implementation(AController* Player)
+{
+	TArray<AActor*> Starts;
+	for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
+	{
+		Starts.Add(*It);
+	}
+	if (Starts.Num() == 0)
+	{
+		return Super::ChoosePlayerStart_Implementation(Player);
+	}
+	static int32 Next = 0;
+	return Starts[(Next++) % Starts.Num()];
 }
 
 void ALDSGameMode::RestartPlayer(AController* NewPlayer)

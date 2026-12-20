@@ -24,6 +24,12 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DATA = os.path.join(ROOT, "Data", "hills.json")
 BUILD = os.path.join(ROOT, "Saved", "HillsBuild")
 MAP_DIR, MAP_NAME = "/Game/Maps/Valley", "L_Valley_Hills"
+# LDS_HILLS_TARGET=woods|town: the mountain ring of L_Woods or the hills round L_Town (Data/woods_ring_trees.json, town_hill_trees.json from
+# tools/terrain/make_map_grounds.py). Reuses the far-tree mesh and material already built for L_Valley and puts no collision on the trees.
+TARGET = os.environ.get("LDS_HILLS_TARGET")
+if TARGET:
+    DATA = os.path.join(ROOT, "Data", "woods_ring_trees.json" if TARGET == "woods" else "town_hill_trees.json")
+    MAP_DIR, MAP_NAME = ("/Game/Maps/Woods", "L_Woods_Hills") if TARGET == "woods" else ("/Game/Maps/Town", "L_Town_Hills")
 VEG = "/Game/Imported/BrowserGame/Vegetation"
 MESH_DIR = "/Game/Meshes/Hills"
 MAT_DIR = "/Game/Materials/Hills"
@@ -298,7 +304,7 @@ def build_level(data, far_mesh):
     path = f"{MAP_DIR}/{MAP_NAME}"
     unreal.EditorLoadingAndSavingUtils.new_blank_map(False)
     unreal.SystemLibrary.collect_garbage()
-    file = os.path.join(ROOT, "Content", "Maps", "Valley", MAP_NAME + ".umap")
+    file = os.path.join(ROOT, "Content", *MAP_DIR.split("/")[2:], MAP_NAME + ".umap")
     if os.path.exists(file):
         os.remove(file)
         unreal.AssetRegistryHelpers.get_asset_registry().scan_files_synchronous([file], True)
@@ -334,15 +340,16 @@ def build_level(data, far_mesh):
         log(f"species {sp}: {len(trs)} trees")
     # Trunk blockers: radius from the browser's trunk fit (about 1.8% of the tree's height times its girth, 15-60 cm).
     trunks = []
-    for x, y, z, yaw, h_m, girth, sp in data["trees"]:
+    for x, y, z, yaw, h_m, girth, sp in ([] if TARGET else data["trees"]):
         r = min(60.0, max(15.0, 0.018 * h_m * 100.0 * girth * (1.35 if sp == 3 else 1.0)))
         trunks.append(xf(x, y, z + TRUNK_H / 2 - 50.0, sx=r * 2 / 100.0, sz=TRUNK_H / 100.0))
-    o = owner("HillTrunks")
-    tc = lib.add_instanced_mesh(o, trunk_proxy(), trunks, 0, 0, True, False)
-    solid_no_camera(tc)
-    tc.set_hidden_in_game(True)
-    tc.set_visibility(False)
-    log(f"trunk blockers: {len(trunks)}")
+    if trunks:
+        o = owner("HillTrunks")
+        tc = lib.add_instanced_mesh(o, trunk_proxy(), trunks, 0, 0, True, False)
+        solid_no_camera(tc)
+        tc.set_hidden_in_game(True)
+        tc.set_visibility(False)
+        log(f"trunk blockers: {len(trunks)}")
     o = owner("HillTrees_far")
     lib.add_instanced_mesh(o, far_mesh, far, 0, 0, False, False)
     log(f"far proxies: {len(far)}")
@@ -352,8 +359,10 @@ def build_level(data, far_mesh):
     per = [[] for _ in rocks]
     for x, y, z, pitch, yaw, roll, sxy, sz, t in data["rocks"]:
         per[t].append(xf(x, y, z, pitch, yaw, roll, sxy, sxy, sz))
-    o = owner("HillRocks")
+    o = owner("HillRocks") if data["rocks"] else None
     for m, trs in zip(rocks, per):
+        if o is None:
+            break
         ensure_rock_collision(m)
         c = lib.add_instanced_mesh(o, m, trs, 30000, 60000, True, True)
         if c is not None:
@@ -367,12 +376,15 @@ def main():
     unreal.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous(["/Game"], True)
     data = json.load(open(DATA))
     os.makedirs(BUILD, exist_ok=True)
-    mat = far_tree_material()
-    p = os.path.join(BUILD, "SM_FarTree.glb")
-    write_glb(p, *make_far_tree())
-    mesh = import_glb(p, MESH_DIR, "SM_FarTree")
-    mesh.set_material(0, mat)
-    assets.save_loaded_asset(mesh)
+    if TARGET and assets.does_asset_exist(f"{MESH_DIR}/SM_FarTree"):
+        mesh = load(f"{MESH_DIR}/SM_FarTree")   # built by the valley's hills level: its material and mesh stay as they are
+    else:
+        mat = far_tree_material()
+        p = os.path.join(BUILD, "SM_FarTree.glb")
+        write_glb(p, *make_far_tree())
+        mesh = import_glb(p, MESH_DIR, "SM_FarTree")
+        mesh.set_material(0, mat)
+        assets.save_loaded_asset(mesh)
     build_level(data, mesh)
 
 

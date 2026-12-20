@@ -6,7 +6,19 @@
 #include "LDSWaveDirector.generated.h"
 
 class ALDSEnemy;
-class SLDSWaveOverlay;
+
+/**
+ * The time of day the wave loop asks for (docs/time_of_day.md). Day: the lull. Afternoon: the first part of a normal wave, only the
+ * living come out. Night: the sun has set, the rest of the wave rises. RedSun: a boss round (every 5th wave), all of it under a red sun.
+ */
+UENUM(BlueprintType)
+enum class ELDSDayPhase : uint8
+{
+	Day,
+	Afternoon,
+	Night,
+	RedSun,
+};
 
 /**
  * Survival mode, after the browser game's wave loop (main.js ~7905, waveList, mobSpawn):
@@ -36,6 +48,8 @@ public:
 
 	/** Server. Starts a fresh match: wave 0, a lull, then wave 1. */
 	virtual void StartMatch();
+	/** Server. Map travel (Game/LDSTravel): carry on at wave InWave in a lull with LullSeconds left, keeping points and guns. */
+	virtual void ResumeMatch(int32 InWave, float LullSeconds);
 	/** Server. Ends the lull now. */
 	void SkipLull();
 	/**
@@ -55,7 +69,23 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Waves") float GetLullLeft() const;
 	UFUNCTION(BlueprintPure, Category = "Waves") bool IsWiped() const { return bWiped; }
 	/** How many of the wave are still to come (not yet risen). */
-	int32 GetQueued() const { return Queue.Num(); }
+	int32 GetQueued() const { return Queue.Num() + NightQueue.Num(); }
+
+	/** The time of day (replicated; the atmosphere director follows it). Day outside a match. */
+	UFUNCTION(BlueprintPure, Category = "Waves") ELDSDayPhase GetDayPhase() const { return DayPhase; }
+	/** False for modes with their own sky (campaign, rig, monsters): the wave loop then neither splits waves nor reports a phase. */
+	virtual bool UsesDayCycle() const { return true; }
+	/** Server. Forces the sunset now (LDSWaves sunset). Returns false unless an afternoon is under way. */
+	bool ForceSunset();
+	/** True for a boss round: every 5th wave, a red sun all through, no afternoon split. */
+	static bool IsBossWave(int32 WaveNumber) { return WaveNumber > 0 && WaveNumber % 5 == 0; }
+	/** The types that come out in the afternoon: the living (Craftsman, ruffian, bee). */
+	static bool IsLivingType(ELDSEnemyType T) { return T == ELDSEnemyType::Brute || T == ELDSEnemyType::Ruffian || T == ELDSEnemyType::Bee; }
+	/**
+	 * Splits a built wave list (spawn order is from the back) into the afternoon part (OutAfternoon) and the night part (OutNight),
+	 * giving the afternoon a minimum share by turning shamblers into bees (waves 1-2) or Craftsmen and bees (wave 3 on). Size is kept.
+	 */
+	static void SplitDayList(int32 WaveNumber, const TArray<ELDSEnemyType>& In, TArray<ELDSEnemyType>& OutAfternoon, TArray<ELDSEnemyType>& OutNight);
 
 	/** The mix for wave n, in the order they're drawn: they are spawned from the back. Types with no class yet are dropped or replaced. */
 	virtual TArray<ELDSEnemyType> BuildWaveList(int32 WaveNumber) const;
@@ -73,6 +103,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Waves") float FirstLull = 100.f;   // before wave 1
 	UPROPERTY(EditAnywhere, Category = "Waves") float Lull = 75.f;         // after each wave
 	UPROPERTY(EditAnywhere, Category = "Waves") float BellDelay = 2.5f;
+	// Time of day: the sun sets when the afternoon list is all risen and this few or fewer of the living are up, or after the cap.
+	UPROPERTY(EditAnywhere, Category = "Waves|Day") int32 SunsetAliveThreshold = 2;
+	UPROPERTY(EditAnywhere, Category = "Waves|Day") float AfternoonCapSeconds = 75.f;
+	UPROPERTY(EditAnywhere, Category = "Waves|Day") float SunsetBlendSeconds = 10.f;
 	UPROPERTY(EditAnywhere, Category = "Waves") float TrickleInterval = 0.7f;
 	UPROPERTY(EditAnywhere, Category = "Waves") int32 MaxAlive = 22;
 	UPROPERTY(EditAnywhere, Category = "Waves") float RestartDelay = 6.f;
@@ -85,8 +119,6 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Waves") float TownMinX = 20000.f;
 
 protected:
-	virtual void BeginPlay() override;
-	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 	bool TrySpawn();
 	/** A point on the floor where the next enemy may rise, or false. Town zones if the first player is in Chapmanville. */
@@ -97,17 +129,22 @@ protected:
 	bool FindTownSpot(const TArray<FVector>& Players, FVector& Out) const;
 	void OnEnemyDied(ALDSEnemy* Enemy);
 	void BeginWave();
+	void SetDayPhase(ELDSDayPhase NewPhase);
+	void AnnouncePhase() const;   // caption and sting for the local players
 	void CheckPlayers();
 	void ResetPlayers();
-	void AddOverlay();
-	void RemoveOverlay();
 
-	UPROPERTY(Replicated) int32 Wave = 0;
+	UFUNCTION() void OnRep_Wave(int32 OldWave);   // clients: the wave sting (the server plays it in BeginWave)
+	UPROPERTY(ReplicatedUsing = OnRep_Wave) int32 Wave = 0;
 	UPROPERTY(Replicated) int32 Remaining = 0;   // still to come plus alive
 	UPROPERTY(Replicated) bool bLull = true;
 	UPROPERTY(Replicated) bool bRunning = false;
 	UPROPERTY(Replicated) bool bWiped = false;
 	UPROPERTY(Replicated) float LullEndsAt = 0.f;
+	UFUNCTION() void OnRep_DayPhase(ELDSDayPhase OldPhase);
+	UPROPERTY(ReplicatedUsing = OnRep_DayPhase) ELDSDayPhase DayPhase = ELDSDayPhase::Day;
+	TArray<ELDSEnemyType> NightQueue;   // what waits for the sunset; the back spawns first
+	float AfternoonSince = 0.f;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<ALDSEnemy>> Alive;
 	struct FTrack { FVector Pos = FVector::ZeroVector; float Since = 0.f; };
@@ -119,5 +156,4 @@ protected:
 	float NextTrickle = 0.f;
 	float RestartAt = 0.f;
 
-	TSharedPtr<SLDSWaveOverlay> Overlay;
 };

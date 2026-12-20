@@ -1,0 +1,106 @@
+[
+ {
+  "name": "s1_carbine_a",
+  "weapon": "carbine",
+  "aim": false,
+  "pre": [
+   "LDSAtmos Afternoon"
+  ],
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "s1_carbine_b",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42,
+   "lds.vm.M.SupThick": 3.5
+  }
+ },
+ {
+  "name": "s1_carbine_c",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42,
+   "lds.vm.M.SupThick": 2,
+   "lds.vm.M.SupFlip": 1
+  }
+ },
+ {
+  "name": "s1_carbine_d",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42,
+   "lds.vm.M.SupFlip": 0,
+   "lds.vm.M.L": "0 0 0 0 0 180"
+  }
+ },
+ {
+  "name": "s1_carbine_hip",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100,
+   "lds.vm.M.L": "0 0 0 0 0 0"
+  }
+ },
+ {
+  "name": "s1_pump_a",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "s1_pump_side",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "s1_pump_wide",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 120,
+   "lds.vm.Orbit.Yaw": -150,
+   "lds.vm.Orbit.Pitch": -5,
+   "lds.vm.Fov": 60
+  }
+ },
+ {
+  "name": "s1_pump_hip",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ }
+]

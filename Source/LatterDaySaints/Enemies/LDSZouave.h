@@ -51,6 +51,8 @@ protected:
 	// The officers' extras; null on the plain soldier.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> Accessories;
 
+	UFUNCTION(NetMulticast, Unreliable) void MulticastMusket(FVector_NetQuantize Muzzle);
+
 private:
 	void FireMusket(APawn* Target, float Dist);
 	void Stab(APawn* Target);

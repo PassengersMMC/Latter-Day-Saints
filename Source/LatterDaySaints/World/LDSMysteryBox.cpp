@@ -5,6 +5,7 @@
 #include "Components/TextRenderComponent.h"
 #include "Engine/DataTable.h"
 #include "GameFramework/Pawn.h"
+#include "Net/UnrealNetwork.h"
 #include "Progression/LDSProgressionSubsystem.h"
 #include "Weapons/LDSWeaponComponent.h"
 #include "Weapons/LDSWeaponTypes.h"
@@ -34,15 +35,54 @@ ALDSMysteryBox::ALDSMysteryBox()
 	Result->SetHiddenInGame(true);
 }
 
+void ALDSMysteryBox::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ALDSMysteryBox, SpotIndex);
+	DOREPLIFETIME(ALDSMysteryBox, bRolling);
+	DOREPLIFETIME(ALDSMysteryBox, ResultName);
+	DOREPLIFETIME(ALDSMysteryBox, ResultSeq);
+}
+
 void ALDSMysteryBox::BeginPlay()
 {
 	Super::BeginPlay();
 	EggBaseZ = Egg->GetRelativeLocation().Z;
 	MoveAfter = FMath::RandRange(5, 8);
-	if (Spots.Num() > 0)
+	// The server picks the spot; a client is moved there by the replicated index.
+	if (HasAuthority() && Spots.Num() > 0)
 	{
 		PlaceAt(FMath::RandRange(0, Spots.Num() - 1));
 	}
+	else if (SpotIndex >= 0)
+	{
+		OnRep_Spot();
+	}
+}
+
+void ALDSMysteryBox::OnRep_Spot()
+{
+	if (Spots.IsValidIndex(SpotIndex) && !HasAuthority())
+	{
+		SetActorLocation(Spots[SpotIndex]);
+		SetActorRotation(FRotator(0.f, SpotYaws.IsValidIndex(SpotIndex) ? SpotYaws[SpotIndex] : 0.f, 0.f));
+		SnapToFloor();
+	}
+}
+
+void ALDSMysteryBox::OnRep_Rolling()
+{
+	if (bRolling)
+	{
+		RollStarted = GetWorld()->GetTimeSeconds();
+	}
+}
+
+void ALDSMysteryBox::OnRep_ResultSeq()
+{
+	Result->SetText(FText::FromString(ResultName));
+	Result->SetHiddenInGame(false);
+	ResultUntil = GetWorld()->GetTimeSeconds() + 3.5f;
 }
 
 void ALDSMysteryBox::PlaceAt(int32 Index)
@@ -210,9 +250,9 @@ void ALDSMysteryBox::Grant()
 	}
 	Weapons->GiveWeapon(Key);
 	Shop->RecordWeapon(Key, Row->Slot);
-	Result->SetText(FText::FromString(Row->DisplayName.ToString()));
-	Result->SetHiddenInGame(false);
-	ResultUntil = GetWorld()->GetTimeSeconds() + 3.5f;
+	ResultName = Row->DisplayName.ToString();
+	++ResultSeq;
+	OnRep_ResultSeq();
 	UE_LOG(LogTemp, Log, TEXT("[box] drew %s"), *Key.ToString());
 	if (Uses >= MoveAfter)
 	{

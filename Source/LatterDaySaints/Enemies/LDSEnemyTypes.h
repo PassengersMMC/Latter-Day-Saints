@@ -37,7 +37,7 @@ namespace LDSEnemies
 	 * Server. Spawns the type standing on GroundPoint (a point on the floor), scaled for the wave.
 	 * Returns null if the class is missing or the spot is blocked.
 	 */
-	LATTERDAYSAINTS_API ALDSEnemy* Spawn(UWorld* World, ELDSEnemyType Type, const FVector& GroundPoint, float Yaw, int32 Wave);
+	LATTERDAYSAINTS_API ALDSEnemy* Spawn(UWorld* World, ELDSEnemyType Type, const FVector& GroundPoint, float Yaw, int32 Wave, bool bForce = false);
 
 	/** The kill bounty in the browser's mobKill table. */
 	LATTERDAYSAINTS_API int32 Bounty(ELDSEnemyType Type);

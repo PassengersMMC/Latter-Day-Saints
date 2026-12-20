@@ -1,0 +1,71 @@
+[
+ {
+  "name": "p3_pump_hip",
+  "weapon": "pump",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ },
+ {
+  "name": "p3_pump_orb",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "p3_pump_side",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "p3_pump_wide",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 120,
+   "lds.vm.Orbit.Yaw": -150,
+   "lds.vm.Orbit.Pitch": -5,
+   "lds.vm.Fov": 60
+  }
+ },
+ {
+  "name": "p3_carbine_dbg_orb",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.M.Material": 3,
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "p3_carbine_dbg_wide",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 120,
+   "lds.vm.Orbit.Yaw": -150,
+   "lds.vm.Orbit.Pitch": -5,
+   "lds.vm.Fov": 60
+  }
+ }
+]

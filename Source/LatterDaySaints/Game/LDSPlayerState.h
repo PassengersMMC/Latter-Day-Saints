@@ -39,6 +39,11 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Points")
 	FLDSPointsChanged OnPointsChanged;
 
+	// PvP scoreboard (Modes/LDSPvpDirector): kills this match, the gun game's rung (0-based; 11 = won), and deaths.
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "PvP") int32 PvpKills = 0;
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "PvP") int32 PvpRank = 0;
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "PvP") int32 PvpDeaths = 0;
+
 	/** Server: world time until which positive AddPoints deltas are doubled (the double-points coin, World/LDSDrop*). */
 	double DoublePointsUntil = 0.0;
 

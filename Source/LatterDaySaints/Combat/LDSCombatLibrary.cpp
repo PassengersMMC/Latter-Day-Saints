@@ -5,6 +5,18 @@
 #include "Abilities/LDSBurnEffect.h"
 #include "Abilities/LDSDamageEffect.h"
 #include "Abilities/LDSGameplayTags.h"
+#include "Modes/LDSPvpDirector.h"
+#include "Player/LDSCharacter.h"
+
+namespace
+{
+	/** Player against player: only in a live duel or gun game (co-op has no friendly fire). Hurting yourself (your own rocket) is always allowed. */
+	bool PlayerHitBlocked(const AActor* Instigator, const AActor* Target)
+	{
+		return Instigator && Target && Instigator != Target && Cast<ALDSCharacter>(Target) && Cast<ALDSCharacter>(Instigator)
+			&& !ALDSPvpDirector::PlayersCanHurt(Target->GetWorld());
+	}
+}
 
 FGameplayTag ULDSCombatLibrary::HitZoneFromBone(FName BoneName)
 {
@@ -59,7 +71,7 @@ float ULDSCombatLibrary::HitZoneMultiplier(FGameplayTag Zone, float HeadMultipli
 bool ULDSCombatLibrary::ApplyDamage(AActor* Instigator, AActor* Causer, AActor* Target, float Damage,
 	FGameplayTag DamageType, FGameplayTag Zone)
 {
-	if (!Target || !Target->HasAuthority() || Damage <= 0.f)
+	if (!Target || !Target->HasAuthority() || Damage <= 0.f || PlayerHitBlocked(Instigator, Target))
 	{
 		return false;
 	}
@@ -94,7 +106,7 @@ bool ULDSCombatLibrary::IsBlockedByArmour(AActor* Target, FGameplayTag Zone)
 
 bool ULDSCombatLibrary::ApplyBurn(AActor* Instigator, AActor* Causer, AActor* Target, float DamagePerSecond, float Duration)
 {
-	if (!Target || !Target->HasAuthority() || DamagePerSecond <= 0.f || Duration <= 0.f)
+	if (!Target || !Target->HasAuthority() || DamagePerSecond <= 0.f || Duration <= 0.f || PlayerHitBlocked(Instigator, Target))
 	{
 		return false;
 	}

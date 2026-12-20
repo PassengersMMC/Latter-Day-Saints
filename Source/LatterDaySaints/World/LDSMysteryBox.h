@@ -24,6 +24,7 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual bool GetInteractionPrompt(const APawn* User, FText& OutPrompt) const override;
 	virtual FText Interact(APawn* User) override;
 
@@ -52,12 +53,19 @@ private:
 	UPROPERTY() TObjectPtr<UPointLightComponent> Light;
 	UPROPERTY() TObjectPtr<UTextRenderComponent> Result;
 
+	// Replicated so every machine shows the same serpent: where it sits, the turn, and the weapon it gave.
+	UFUNCTION() void OnRep_Spot();
+	UFUNCTION() void OnRep_Rolling();
+	UFUNCTION() void OnRep_ResultSeq();
+
 	TWeakObjectPtr<APawn> Buyer;
 	float RollStarted = -100.f;
-	bool bRolling = false;
+	UPROPERTY(ReplicatedUsing = OnRep_Rolling) bool bRolling = false;
 	float ResultUntil = 0.f;
 	float EggBaseZ = 0.f;
 	int32 Uses = 0;
 	int32 MoveAfter = 6;
-	int32 SpotIndex = -1;
+	UPROPERTY(ReplicatedUsing = OnRep_Spot) int32 SpotIndex = -1;
+	UPROPERTY(Replicated) FString ResultName;
+	UPROPERTY(ReplicatedUsing = OnRep_ResultSeq) int32 ResultSeq = 0;
 };

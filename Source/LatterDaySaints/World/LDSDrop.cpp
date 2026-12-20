@@ -30,7 +30,7 @@ ALDSDrop::ALDSDrop()
 	Visual->SetupAttachment(R);
 	Glow = CreateDefaultSubobject<UPointLightComponent>(TEXT("Glow"));
 	Glow->SetupAttachment(R);
-	Glow->SetIntensity(3.f);
+	Glow->SetIntensity(2.2f);
 	Glow->SetAttenuationRadius(300.f);
 	Glow->SetCastShadows(false);
 }
@@ -89,7 +89,7 @@ void ALDSDrop::BuildVisual()
 		Glow->SetLightColor(FLinearColor(1.f, 0.85f, 0.54f));
 	}
 	// a soft glow round each, so they are found
-	ULDSForgeLibrary::AddPart(this, GetRootComponent(), TEXT("Sphere"), FVector::ZeroVector, FRotator::ZeroRotator, FVector(0.8f), ULDSForgeLibrary::MakeGlow(O, Halo, 1.5f, 0.12f));
+	ULDSForgeLibrary::AddPart(this, GetRootComponent(), TEXT("Sphere"), FVector::ZeroVector, FRotator::ZeroRotator, FVector(0.8f), ULDSForgeLibrary::MakeGlow(O, Halo, 1.4f, 0.11f));
 }
 
 void ALDSDrop::Tick(float DeltaSeconds)

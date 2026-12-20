@@ -137,7 +137,7 @@ Each sweep is: run the harness, triage, fix, re-run.
 - LODs and HLOD.
 - PSO precompile against stutter.
 
-### Phase I5: packaging
+### Phase I5: packaging ✅ (Development build, 1.6 GB, see docs/packaging.md)
 - Cook and package a Windows build, then fix cook errors.
 - Smoke-test the packaged game for shipping-only bugs, such as console commands and editor-only paths.
 

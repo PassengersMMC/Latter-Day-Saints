@@ -14,6 +14,7 @@ class ALDSBreach;
 class UAnimSequenceBase;
 class ULDSAttributeSet;
 class USkeletalMeshComponent;
+class UPointLightComponent;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FLDSEnemyDied, class ALDSEnemy* /*Enemy*/);
 /** As FLDSEnemyDied, with whoever landed the killing blow (may be null): for the kill feed. */
@@ -40,6 +41,7 @@ public:
 
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	/** Server: set the wave scaling before (or just after) BeginPlay. */
 	void SetWave(int32 Wave);
@@ -121,6 +123,8 @@ protected:
 	static bool IsAlivePlayer(const APawn* Pawn);
 	void BeginMelee(APawn* Target, float Now);
 	void PlaySfx(ELDSEnemyEvent Event, float Volume = 1.f) const;
+	/** PlaySfx here and on every client (an attack's cry: the server's event, not a cue relative to the local player). */
+	void PlaySfxNet(ELDSEnemyEvent Event, float Volume = 1.f) const;
 	void Hurt(APawn* Target, float Damage, FGameplayTag Type, FGameplayTag Zone) const;
 
 	void PlayLoop(EAnimState State, UAnimSequenceBase* Anim, float Rate = 1.f);
@@ -160,8 +164,16 @@ protected:
 	float BodyBaseZ = 0.f;      // the mesh's resting height relative to the capsule
 	bool bSinkWhenRising = true; // no rise clip: come up out of the ground instead
 
+	// Multiplayer: the server decides one-shot clips (rise, flinch, swing); clients play what they are told and derive loops from replicated velocity.
+	UFUNCTION(NetMulticast, Unreliable) void MulticastPlayOnce(UAnimSequenceBase* Anim, float Rate);
+	UFUNCTION(NetMulticast, Unreliable) void MulticastSfx(uint8 Event, float Volume);
+	void DoPlayOnce(UAnimSequenceBase* Anim, float Rate);
+
 private:
-	bool bDead = false;
+	UPROPERTY(ReplicatedUsing = OnRep_Dead) bool bDead = false;
+	UPROPERTY(Replicated) uint8 DeathVariant = 0;
+	UFUNCTION() void OnRep_Dead();
+	void ApplyDeathVisuals();
 	void HandleDeath(AActor* Victim, AActor* Killer, float Damage);
 	void HandleHealthChanged(const struct FOnAttributeChangeData& Data);
 
@@ -182,6 +194,16 @@ private:
 	FVector PathDirection(const FVector& Goal, float Now);
 	bool bTriedMove = false;
 	bool bAlerted = false;
+
+	// Readability: a glow that builds through a swing's wind-up (the hit lands when it peaks), and a growl now and then
+	// on the way in, louder the nearer it is. Both are local cosmetics: the wind-up itself is MeleeWindup.
+	UPROPERTY(Transient) TObjectPtr<UPointLightComponent> TelegraphLight;
+	float TelegraphFrom = 0.f;
+	float TelegraphTo = 0.f;
+	float NextApproachCue = 0.f;
+	float NextHeavyStep = 0.f;
+	void UpdateTelegraph(float Now);
+	void UpdateApproachCues(float Now, float Dist, bool bRising);
 
 	// The fort's gate (main.js gateStep ~6406): a ground, melee enemy that starts outside the wire makes for the nearest
 	// breach, walks to its outside point, tears a plank every 1.25-1.75 s until it is open, then walks to the inside point

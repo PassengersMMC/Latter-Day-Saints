@@ -16,6 +16,7 @@
 #include "Weapons/LDSGripPose.h"
 #include "Weapons/LDSViewModelAnimInstance.h"
 #include "Weapons/LDSViewModelManny.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "AnimationRuntime.h"
 #include "Rendering/SkeletalMeshRenderData.h"
 #include "Rendering/SkeletalMeshLODRenderData.h"
@@ -76,7 +77,7 @@ namespace
 	TAutoConsoleVariable<int32> CVarMannyMaterial(TEXT("lds.vm.M.Material"), 1, TEXT("Manny: 1 = the period arms material (linen sleeves, bare skin hands), 0 = Epic's grey mannequin."));
 	TAutoConsoleVariable<int32> CVarMannySupport(TEXT("lds.vm.M.Support"), 1, TEXT("Manny: 1 = the left palm goes to the fore-end underside found from the gun's geometry; 0 = follow the old rig's hand."));
 	TAutoConsoleVariable<int32> CVarMannySupFlip(TEXT("lds.vm.M.SupFlip"), 0, TEXT("Manny: 1 = turn the support palm over (if it lands back of hand up)."));
-	TAutoConsoleVariable<float> CVarMannySupThick(TEXT("lds.vm.M.SupThick"), 0.f, TEXT("Manny: how far below the gun's underside the palm centre sits (cm)."));
+	TAutoConsoleVariable<float> CVarMannySupThick(TEXT("lds.vm.M.SupThick"), 2.f, TEXT("Manny: how far below the gun's underside the palm centre sits (cm)."));
 	TAutoConsoleVariable<int32> CVarMannyHide(TEXT("lds.vm.M.Hide"), 1, TEXT("Manny: hide the head, neck and legs."));
 
 	void ParseVec(const FString& Text, float* Out, int32 N)
@@ -259,7 +260,7 @@ void ULDSViewModelComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	}
 
 	// A scoped weapon hides its view model while aiming: the scope overlay takes over.
-	const bool bScoped = Weapons->IsAiming() && Row.ScopedByDefault && !Weapons->IsReloading();
+	const bool bScoped = Weapons->IsAiming() && Weapons->IsScopedWeapon() && !Weapons->IsReloading();   // or the telescopic sight is fitted
 	ScopeAlpha = FMath::FInterpConstantTo(ScopeAlpha, bScoped ? 1.f : 0.f, GetWorld()->GetDeltaSeconds(), 1.f / 0.12f);
 	const bool bHide = bScoped && ScopeAlpha >= 0.5f;
 	GunMesh->SetVisibility(!bHide, true);
@@ -576,23 +577,29 @@ void ULDSViewModelComponent::SetupManny(const FLDSWeaponRow& Row)
 	MannyMesh->SetSkeletalMeshAsset(MannyAsset);
 	MannyMesh->SetAnimInstanceClass(ULDSMannyAnimInstance::StaticClass());
 	MannyMesh->SetVisibility(true, true);
+	bool bArmMaterialOn = false;
 	if (CVarMannyMaterial.GetValueOnGameThread() != 0)
 	{
 		// one material for every section: linen sleeves to the wrist, bare skin hands (tools/unreal/build_vm_arm_materials.py)
 		const int32 Variant = CVarMannyMaterial.GetValueOnGameThread();
-		const TCHAR* MatName = Variant == 2 ? TEXT("M_VmArmFlat") : Variant == 3 ? TEXT("M_VmArmLit") : TEXT("M_VmArm");
+		const TCHAR* MatName = Variant == 2 ? TEXT("M_VmArmFlat") : Variant == 3 ? TEXT("M_VmArmLit") : Variant == 4 ? TEXT("M_VmArmDbg") : TEXT("M_VmArm");
 		if (UMaterialInterface* Arm = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Characters/Mannequins/Materials/VmArms/%s.%s"), MatName, MatName)))
 		{
+			MannyMIDs.Reset();
 			for (int32 Slot = 0; Slot < MannyMesh->GetNumMaterials(); ++Slot)
 			{
-				MannyMesh->SetMaterial(Slot, Arm);
+				UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Arm, this);
+				MannyMesh->SetMaterial(Slot, Mid);
+				MannyMIDs.Add(Mid);
 			}
+			bArmMaterialOn = true;
 		}
 	}
 	// both meshes are posed by hand, in order, each frame: the gun first, then Manny's hands onto it
 	MannyMesh->SetComponentTickEnabled(false);
 	GunMesh->SetComponentTickEnabled(false);
-	if (CVarMannyHide.GetValueOnGameThread() != 0)
+	// torso, neck, head and legs: the arm material drops them per pixel (its opacity mask); if that material is not in use, collapse their bones instead
+	if (CVarMannyHide.GetValueOnGameThread() != 0 && !bArmMaterialOn)
 	{
 		for (const TCHAR* Bone : { TEXT("neck_01"), TEXT("thigh_l"), TEXT("thigh_r") })
 		{
@@ -667,8 +674,9 @@ void ULDSViewModelComponent::SetupManny(const FLDSWeaponRow& Row)
 			const float Length = FMath::Max(1.f, static_cast<float>((FAnimationRuntime::GetComponentSpaceTransformRefPose(GRef, MuzzleBone).GetLocation() - W.GetLocation()).Size()));
 			const FQuat GunQ = FRotationMatrix::MakeFromXZ(Fwd, FVector::UpVector).ToQuat();
 			const FVector Right = GunQ.GetAxisY(), Up = GunQ.GetAxisZ();
-			const float Fraction = Row.MnLAlong > 0.f ? Row.MnLAlong : (Row.GripFamily == TEXT("rifle") ? 0.62f : 0.5f);
-			TArray<FVector> Slab;
+			float Fraction = Row.MnLAlong > 0.f ? Row.MnLAlong : (Row.GripFamily == TEXT("rifle") ? 0.62f : 0.5f);
+			// every vertex in the gun's frame: along the barrel, to the right, up
+			TArray<FVector> Verts;
 			if (const FSkeletalMeshRenderData* RenderData = Gun->GetResourceForRendering(); RenderData && RenderData->LODRenderData.Num() > 0)
 			{
 				const FPositionVertexBuffer& Positions = RenderData->LODRenderData[0].StaticVertexBuffers.PositionVertexBuffer;
@@ -677,12 +685,75 @@ void ULDSViewModelComponent::SetupManny(const FLDSWeaponRow& Row)
 					for (uint32 i = 0; i < Positions.GetNumVertices(); ++i)
 					{
 						const FVector Rel = FVector(Positions.VertexPosition(i)) - W.GetLocation();
-						const float A = static_cast<float>(FVector::DotProduct(Rel, Fwd)) / Length;
-						if (FMath::Abs(A - Fraction) < 0.06f && FMath::Abs(FVector::DotProduct(Rel, Right)) < 9.f)
+						const FVector G(FVector::DotProduct(Rel, Fwd), FVector::DotProduct(Rel, Right), FVector::DotProduct(Rel, Up));
+						if (FMath::Abs(G.Y) < 9.f && G.X > -0.1f * Length && G.X < 1.1f * Length)
 						{
-							Slab.Add(FVector(FVector::DotProduct(Rel, Fwd), FVector::DotProduct(Rel, Right), FVector::DotProduct(Rel, Up)));
+							Verts.Add(G);
 						}
 					}
+				}
+			}
+			if (Row.MnLAlong <= 0.f && Row.GripFamily != TEXT("rifle") && Verts.Num() > 50)
+			{
+				// Fore-end from geometry: the underside profile along the barrel (lowest points in 1.5 cm bins). The pump's slide, a handguard or a
+				// fore-grip hangs below the barrel/tube line, so take the middle of the longest stretch that dips clearly below the line of the forward third.
+				const float Bin = 1.5f;
+				const int32 NumBins = FMath::CeilToInt(Length * 1.2f / Bin);
+				TArray<TArray<float>> PerBin;
+				PerBin.SetNum(NumBins);
+				for (const FVector& V : Verts)
+				{
+					const int32 B = FMath::FloorToInt((V.X + 0.1f * Length) / Bin);
+					if (PerBin.IsValidIndex(B)) { PerBin[B].Add(V.Z); }
+				}
+				TArray<float> Under;
+				Under.Init(TNumericLimits<float>::Max(), NumBins);
+				for (int32 B = 0; B < NumBins; ++B)
+				{
+					if (PerBin[B].Num() > 3)
+					{
+						PerBin[B].Sort();
+						Under[B] = PerBin[B][PerBin[B].Num() / 33];
+					}
+				}
+				auto BinX = [&](int32 B) { return (B + 0.5f) * Bin - 0.1f * Length; };
+				TArray<float> Front;
+				for (int32 B = 0; B < NumBins; ++B)
+				{
+					if (Under[B] < 1e8f && BinX(B) > 0.6f * Length && BinX(B) < 0.95f * Length) { Front.Add(Under[B]); }
+				}
+				if (Front.Num() > 3)
+				{
+					Front.Sort();
+					const float Line = Front[Front.Num() / 2];
+					const float Dip = 1.2f;
+					int32 BestStart = -1, BestLen = 0, Start = -1;
+					for (int32 B = 0; B <= NumBins; ++B)
+					{
+						const bool bIn = B < NumBins && Under[B] < Line - Dip && BinX(B) > 0.12f * Length && BinX(B) < 0.92f * Length;
+						if (bIn && Start < 0) { Start = B; }
+						if (!bIn && Start >= 0)
+						{
+							if (B - Start > BestLen) { BestLen = B - Start; BestStart = Start; }
+							Start = -1;
+						}
+					}
+					UE_LOG(LogTemp, Log, TEXT("LDSViewModel: fore-end search for %s: line %.1f, dip run %d bins from %.1f cm"), *Row.ViewModel.ToString(), Line, BestLen, BestStart >= 0 ? BinX(BestStart) : -1.f);
+					if (BestLen >= 3)
+					{
+						Fraction = BinX(BestStart + BestLen / 2) / Length;
+					}
+				}
+				FString Profile;
+				for (int32 B = 0; B < NumBins; B += 2) { Profile += Under[B] < 1e8f ? FString::Printf(TEXT(" %.0f:%.1f"), BinX(B), Under[B]) : TEXT(" -"); }
+				UE_LOG(LogTemp, Log, TEXT("LDSViewModel: underside profile %s (cm along: z)%s"), *Row.ViewModel.ToString(), *Profile);
+			}
+			TArray<FVector> Slab;
+			for (const FVector& V : Verts)
+			{
+				if (FMath::Abs(V.X / Length - Fraction) < 0.06f)
+				{
+					Slab.Add(V);
 				}
 			}
 			float Side = 0.f, Bottom = -4.f;
@@ -697,12 +768,14 @@ void ULDSViewModelComponent::SetupManny(const FLDSWeaponRow& Row)
 				Bottom = Heights.Num() > 0 ? Heights[FMath::Min(Heights.Num() - 1, Heights.Num() / 33)] : -4.f;
 			}
 			const FVector PointRef = W.GetLocation() + Fwd * (Fraction * Length) + Right * Side + Up * Bottom;
-			const FQuat FrameRef = FRotationMatrix::MakeFromXZ(Right, Up).ToQuat();   // fingers across to the right, palm up
+			// The left palm lies up against the underside with the fingers across to the gun's right and curling up its far side, the index
+			// finger toward the muzzle. Manny's left palm frame has X along the fingers, Y toward the index finger and Z out of the BACK of the
+			// hand (derived from the reference pose), so: X = right, Y = muzzle, Z = down.
+			const FQuat FrameRef = FRotationMatrix::MakeFromXY(Right, Fwd).ToQuat();
 			const FQuat WInv = W.GetRotation().Inverse();
 			SupWeaponBone = GunMesh->GetBoneIndex(TEXT("weapon"));
 			SupLocal = WInv.RotateVector(PointRef - W.GetLocation());
-			// the palm lies flat under the gun with the fingers curling up the far side (found by testing Manny's hand axes: turn 90 about up, then over)
-			SupRotLocal = WInv * FrameRef * FQuat(FVector::ZAxisVector, PI * 0.5) * FQuat(FVector::XAxisVector, PI);
+			SupRotLocal = WInv * FrameRef;
 			SupGunFrameLocal = WInv * GunQ;
 			bSupportOk = SupWeaponBone != INDEX_NONE;
 			UE_LOG(LogTemp, Log, TEXT("LDSViewModel: support point for %s: slab %d verts, along %.1f cm of %.1f, side %.1f, underside %.1f"), *Row.ViewModel.ToString(), Slab.Num(), Fraction * Length, Length, Side, Bottom);
@@ -815,4 +888,28 @@ void ULDSViewModelComponent::UpdateManny(float DeltaTime, float Hip)
 
 	MannyMesh->TickAnimation(DeltaTime, false);
 	MannyMesh->RefreshBoneTransforms();
+
+	// the arm material works in world space: where each hand is and which way its forearm points (skin starts at the wrist), and Manny's own frame
+	// (the torso, neck, head and legs are cut away by where they are in that frame)
+	if (MannyMIDs.Num() > 0)
+	{
+		const FTransform MT = MannyMesh->GetComponentTransform();
+		auto Param = [this](FName Name, const FVector& V)
+		{
+			for (UMaterialInstanceDynamic* M : MannyMIDs) { if (M) { M->SetVectorParameterValue(Name, FLinearColor(static_cast<float>(V.X), static_cast<float>(V.Y), static_cast<float>(V.Z), 0.f)); } }
+		};
+		for (int32 Hand = 0; Hand < 2; ++Hand)
+		{
+			const TCHAR* Side = Hand == 0 ? TEXT("l") : TEXT("r");
+			const FVector H = MannyMesh->GetBoneLocation(FName(*FString::Printf(TEXT("hand_%s"), Side)), EBoneSpaces::WorldSpace);
+			const FVector E = MannyMesh->GetBoneLocation(FName(*FString::Printf(TEXT("lowerarm_%s"), Side)), EBoneSpaces::WorldSpace);
+			Param(Hand == 0 ? TEXT("HandL") : TEXT("HandR"), H);
+			Param(Hand == 0 ? TEXT("AxisL") : TEXT("AxisR"), (H - E).GetSafeNormal());
+		}
+		Param(TEXT("BodyO"), MT.GetLocation());
+		Param(TEXT("BodyX"), MT.GetUnitAxis(EAxis::X));
+		Param(TEXT("BodyY"), MT.GetUnitAxis(EAxis::Y));
+		Param(TEXT("BodyZ"), MT.GetUnitAxis(EAxis::Z));
+		for (UMaterialInstanceDynamic* M : MannyMIDs) { if (M) { M->SetScalarParameterValue(TEXT("BodyScale"), static_cast<float>(MT.GetScale3D().X)); } }
+	}
 }

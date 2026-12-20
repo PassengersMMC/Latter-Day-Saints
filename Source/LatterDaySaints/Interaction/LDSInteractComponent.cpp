@@ -14,6 +14,9 @@
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
 #include "Audio/LDSSound.h"
+#include "Abilities/LDSAttributeSet.h"
+#include "Game/LDSPlayerState.h"
+#include "Modes/LDSPvpDirector.h"
 #include "Interaction/LDSInteractable.h"
 #include "Widgets/DeclarativeSyntaxSupport.h"
 #include "Widgets/SBoxPanel.h"
@@ -170,6 +173,15 @@ void ULDSInteractComponent::ServerUse_Implementation(AActor* Target)
 	ILDSInteractable* I = Cast<ILDSInteractable>(Target);
 	if (!Pawn || !I)
 	{
+		return;
+	}
+	if (const ALDSPlayerState* Own = Pawn->GetPlayerState<ALDSPlayerState>(); Own && Own->GetAttributes() && Own->GetAttributes()->IsDead())
+	{
+		return;   // the fallen use nothing
+	}
+	if (ALDSPvpDirector::IsPvp(GetWorld()) && !Cast<ACharacter>(Target))
+	{
+		ClientMessage(TEXT("Not during the gun game"), TEXT("deny"));   // the browser's words: no buying, no forge
 		return;
 	}
 	const FVector P = I->GetInteractionPoint();

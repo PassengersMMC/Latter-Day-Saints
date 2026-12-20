@@ -138,8 +138,7 @@ private:
 
 	TArray<FRingFx> Rings;
 	TArray<FBlast> Blasts;
-	TSharedPtr<SWidget> BossBar;
-	double BarCheckAt = 0.0;        // next self-heal check of the boss bar (B-026)
+	bool bBarShown = false;         // the HUD boss bar is up for this Rig (B-026)
 
 	float GroundOffset = 0.f;       // actor centre above the ground
 	float MeshBaseZ = 0.f;

@@ -22,6 +22,7 @@ static TAutoConsoleVariable<int32> CVarStings(TEXT("lds.Audio.Stings"), 1, TEXT(
 
 static const FName InteriorReverbTag(TEXT("LDSInterior"));
 
+static TAutoConsoleVariable<int32> CVarMusicPad(TEXT("lds.Audio.MusicPad"), 1, TEXT("Play the background chord pad (music_drone)."));
 static TAutoConsoleVariable<int32> CVarAmbience(TEXT("lds.Audio.Ambience"), 1, TEXT("Spawn the woods/town ambience loops in game worlds."));
 
 ALDSAmbienceActor::ALDSAmbienceActor()
@@ -37,6 +38,7 @@ ALDSAmbienceActor::ALDSAmbienceActor()
 	StormLoop = MakeBed(TEXT("StormLoop"));
 	RainLightLoop = MakeBed(TEXT("RainLightLoop"));
 	RainHeavyLoop = MakeBed(TEXT("RainHeavyLoop"));
+	MusicLoop = MakeBed(TEXT("MusicLoop"));
 }
 
 UAudioComponent* ALDSAmbienceActor::MakeBed(const TCHAR* Name)
@@ -83,6 +85,10 @@ void ALDSAmbienceActor::BeginPlay()
 	{
 		if (USoundBase* S = ULDSSound::LoadSfx(B.Name)) { B.C->SetSound(S); B.C->SetVolumeMultiplier(0.f); B.C->Play(); }
 	}
+	if (CVarMusicPad.GetValueOnGameThread() != 0)
+	{
+		if (USoundBase* M = ULDSSound::LoadSfx("music_drone")) { MusicLoop->SetSound(M); MusicLoop->SetVolumeMultiplier(0.f); MusicLoop->Play(); }
+	}
 	UE_LOG(LogLDSAudio, Log, TEXT("Ambience started: woods=%s town=%s (components playing: %d/%d)"),
 		Woods ? TEXT("yes") : TEXT("MISSING"), Town ? TEXT("yes") : TEXT("MISSING"), WoodsLoop->IsPlaying() ? 1 : 0, TownLoop->IsPlaying() ? 1 : 0);
 	SetActorTickEnabled(true);
@@ -122,6 +128,9 @@ void ALDSAmbienceActor::Tick(float DeltaSeconds)
 	const float Heavy = FMath::SmoothStep(0.45f, 0.85f, RainLevel);
 	RainLightLoop->SetVolumeMultiplier(0.7f * RainLevel * (1.f - Heavy) * Dry);
 	RainHeavyLoop->SetVolumeMultiplier(0.85f * RainLevel * Heavy * Dry);
+	// the browser runs its pad at half the music setting, always on; fade it in over the first seconds
+	MusicLevel = FMath::FInterpTo(MusicLevel, 1.f, DeltaSeconds, 0.3f);
+	MusicLoop->SetVolumeMultiplier(0.5f * MusicLevel * (bInterior ? 0.7f : 1.f));
 }
 
 namespace
@@ -143,7 +152,7 @@ void ALDSAmbienceActor::UpdateWeather(float)
 	WeatherRain = FMath::Clamp(ReadField(Desc, TEXT(" rain=")), 0.f, 1.f);
 	WeatherNight = FMath::SmoothStep(0.25f, 0.9f, ReadField(Desc, TEXT(" stars=")));   // stars fade in with the dark
 	const FString P = D->GetPresetName().ToString();
-	WeatherStorm = P == TEXT("Storm") ? 1.f : (P.StartsWith(TEXT("RedMist")) ? 0.45f : (WeatherRain > 0.6f ? 0.6f : 0.f));
+	WeatherStorm = P == TEXT("Storm") ? 1.f : ((P.StartsWith(TEXT("RedMist")) || P == TEXT("RedSun")) ? 0.45f : (WeatherRain > 0.6f ? 0.6f : 0.f));
 }
 
 void ALDSAmbienceActor::SetInterior(bool bOn, float Size)

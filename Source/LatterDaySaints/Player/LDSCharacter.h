@@ -3,12 +3,15 @@
 #include "CoreMinimal.h"
 #include "AbilitySystemInterface.h"
 #include "GameFramework/Character.h"
+#include "Interaction/LDSInteractable.h"
 #include "LDSCharacter.generated.h"
 
 class UAbilitySystemComponent;
 class UCameraComponent;
 class ULDSWeaponComponent;
 class ULDSViewModelComponent;
+class ULDSBodyComponent;
+class ULDSInteractComponent;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
@@ -19,7 +22,7 @@ struct FInputActionValue;
  * Input actions are created in code when none are assigned, so the project runs with no input assets.
  */
 UCLASS()
-class LATTERDAYSAINTS_API ALDSCharacter : public ACharacter, public IAbilitySystemInterface
+class LATTERDAYSAINTS_API ALDSCharacter : public ACharacter, public IAbilitySystemInterface, public ILDSInteractable
 {
 	GENERATED_BODY()
 
@@ -31,6 +34,15 @@ public:
 	virtual void PawnClientRestart() override;
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void OnRep_PlayerState() override;
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+	// A fallen player can be raised by a teammate with F (co-op): this pawn is an interactable while its player is down.
+	virtual bool GetInteractionPrompt(const APawn* User, FText& OutPrompt) const override;
+	virtual FText Interact(APawn* User) override;
+	virtual FVector GetInteractionPoint() const override { return GetActorLocation(); }
+	virtual float GetInteractionRadius() const override { return 170.f; }
+	virtual FName GetResultSound() const override { return TEXT("chime"); }
 
 	// The ability system lives on the player state (ALDSPlayerState).
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
@@ -48,6 +60,26 @@ public:
 	UFUNCTION(Exec)
 	void LDSWeapon(const FString& Action, const FString& Arg);
 
+	/** Console: toggle the debug camera behind the player (shows the full body). LDSThirdPerson [on|off] [distance cm]. */
+	UFUNCTION(Exec)
+	void LDSThirdPerson(const FString& OnOff, float Distance = 260.f);
+
+	/** Console: LDSHost [map] [mode] opens a listen server (default L_Valley, survival co-op); mode: coop | duel | gungame | rig | monsters ... */
+	UFUNCTION(Exec)
+	void LDSHost(const FString& Map, const FString& Mode);
+	/** Console: LDSJoin <ip[:port]> joins a listen server (same as `open <ip>`). */
+	UFUNCTION(Exec)
+	void LDSJoin(const FString& Address);
+	/** Console: LDSNet logs what this machine sees of the game (players, points, wave, enemies, doors) as [netcheck] lines, for the 2-client tests. */
+	UFUNCTION(Exec)
+	void LDSNet(const FString& Tag);
+	/** Console (tests): LDSUseNow presses F on this machine's player, whoever it is (works on a client: the use goes to the server). */
+	UFUNCTION(Exec)
+	void LDSUseNow();
+	/** Console (tests, server): LDSDownOther fells every other player as the world would (no instigator), to try raising. */
+	UFUNCTION(Exec)
+	void LDSDownOther();
+
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<UCameraComponent> FirstPersonCamera;
@@ -58,6 +90,14 @@ protected:
 	// First-person gun and arms, on the camera.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon")
 	TObjectPtr<ULDSViewModelComponent> ViewModel;
+
+	// F to use. A default subobject (not added at RestartPlayer) so it exists on the owning client too.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Interaction")
+	TObjectPtr<ULDSInteractComponent> InteractComp;
+
+	// The full body other players see (hidden from the owner).
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Body")
+	TObjectPtr<ULDSBodyComponent> Body;
 
 	// Optional overrides. Left empty, defaults are built in code (WASD, mouse, Space, Shift, C/Ctrl).
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
@@ -110,6 +150,8 @@ protected:
 	float CrouchEyeHeight = 110.f;
 
 private:
+	UFUNCTION(Server, Reliable) void ServerSetSprinting(bool bNewSprinting);
+	UFUNCTION(Server, Reliable) void ServerSlide();
 	void InitAbilityActorInfo();
 	void BuildDefaultInput();
 	void AddMappingContext() const;
@@ -139,6 +181,10 @@ private:
 	float DefaultBrakingDecel = 2048.f;
 	float CurrentEyeHeight = 166.f;
 	float StepBob = 0.f;        // distance walked since the last footstep (cm)
+	float BobPhase = 0.f;       // head bob and footfalls: one footfall per pi
+	float BobAmount = 0.f;      // 0..1 smoothed walking intensity
+	int32 LastStepIndex = 0;
+	float BobZ = 0.f, BobY = 0.f;
 	float LastHealth = -1.f;
 	bool bDeathPlayed = false;
 	void UpdateFootsteps(float DeltaSeconds);

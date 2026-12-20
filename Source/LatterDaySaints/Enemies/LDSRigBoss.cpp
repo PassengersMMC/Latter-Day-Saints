@@ -22,6 +22,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "Styling/CoreStyle.h"
+#include "UI/LDSHUDSubsystem.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -58,87 +59,6 @@ UBodySetup* ULDSRigEyeComponent::GetBodySetup()
 	}
 	return Setup;
 }
-
-// ------------------------------------------------------------------------------------------ boss bar
-
-class SLDSRigBar : public SCompoundWidget
-{
-public:
-	SLATE_BEGIN_ARGS(SLDSRigBar) {}
-		SLATE_ARGUMENT(TWeakObjectPtr<ALDSRigBoss>, Boss)
-	SLATE_END_ARGS()
-
-	void Construct(const FArguments& Args)
-	{
-		Boss = Args._Boss;
-		const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", 20);
-		const FSlateBrush* White = FCoreStyle::Get().GetBrush("GenericWhiteBox");
-		ChildSlot
-		[
-			SNew(SBox).HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0.f, 70.f, 0.f, 0.f)
-			.Visibility(this, &SLDSRigBar::BarVisibility)
-			[
-				SNew(SBox).WidthOverride(Width)
-				[
-					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
-					[
-						SNew(STextBlock).Font(Font).ColorAndOpacity(FLinearColor(0.95f, 0.89f, 0.76f))
-							.ShadowOffset(FVector2D(1.5f, 1.5f)).Text(this, &SLDSRigBar::Title)
-					]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f, 0.f, 0.f)
-					[
-						SNew(SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor(0.03f, 0.02f, 0.02f, 0.85f)).Padding(3.f)
-						[
-							SNew(SBox).HeightOverride(14.f).HAlign(HAlign_Left)
-							[
-								SNew(SBox).WidthOverride(this, &SLDSRigBar::FillWidth)
-								[
-									SNew(SBorder).BorderImage(White).BorderBackgroundColor(this, &SLDSRigBar::FillColour)
-								]
-							]
-						]
-					]
-				]
-			]
-		];
-	}
-
-	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& CullingRect, FSlateWindowElementList& Out,
-		int32 LayerId, const FWidgetStyle& Style, bool bParentEnabled) const override
-	{
-		LastPaint = FPlatformTime::Seconds();
-		return SCompoundWidget::OnPaint(Args, Geometry, CullingRect, Out, LayerId, Style, bParentEnabled);
-	}
-	double SecondsSincePaint() const { return FPlatformTime::Seconds() - LastPaint; }
-
-private:
-	static constexpr float Width = 560.f;
-	mutable double LastPaint = FPlatformTime::Seconds();
-
-	EVisibility BarVisibility() const
-	{
-		const ALDSRigBoss* B = Boss.Get();
-		return B && !B->IsDead() ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
-	}
-	FOptionalSize FillWidth() const
-	{
-		const ALDSRigBoss* B = Boss.Get();
-		return FOptionalSize((Width - 6.f) * (B ? B->GetHealthFraction() : 0.f));
-	}
-	FSlateColor FillColour() const
-	{
-		const ALDSRigBoss* B = Boss.Get();
-		return B && B->IsFrenzied() ? FLinearColor(1.f, 0.35f, 0.08f) : FLinearColor(0.72f, 0.14f, 0.1f);
-	}
-	FText Title() const
-	{
-		const ALDSRigBoss* B = Boss.Get();
-		return B && B->IsFrenzied() ? FText::FromString(TEXT("THE RIG  -  FRENZIED")) : FText::FromString(TEXT("THE RIG"));
-	}
-
-	TWeakObjectPtr<ALDSRigBoss> Boss;
-};
 
 // ------------------------------------------------------------------------------------------------ boss
 
@@ -435,18 +355,12 @@ void ALDSRigBoss::Tick(float DeltaSeconds)
 {
 	AActor::Tick(DeltaSeconds);   // not ALDSEnemy::Tick: that is the zouave's musket AI
 	const float Now = GetWorld()->GetTimeSeconds();
-	// B-026: the bar was missing once. Self-heal: while the Rig lives, a bar that has not painted for 1.5 s (never added, or dropped from
-	// the viewport) is added again. Checked twice a second.
-	if (!IsDead() && Now > BarCheckAt && GetNetMode() != NM_DedicatedServer)
+	// B-026: the bar is the HUD's own boss bar (the same one the campaign uses), refreshed every frame, so it cannot be dropped from the
+	// viewport as the old stand-alone Slate widget was. Cleared when the Rig dies.
+	if (GetNetMode() != NM_DedicatedServer)
 	{
-		BarCheckAt = Now + 0.5;
-		if (!BossBar.IsValid()) { AddBossBar(); }
-		else if (StaticCastSharedPtr<SLDSRigBar>(BossBar)->SecondsSincePaint() > 1.5)
-		{
-			UE_LOG(LogTemp, Warning, TEXT("LDSRigBoss: boss bar was not painting, re-adding it"));
-			RemoveBossBar();
-			AddBossBar();
-		}
+		if (!IsDead()) { AddBossBar(); }
+		else if (bBarShown) { RemoveBossBar(); }
 	}
 	if (HasAuthority() && !IsDead())
 	{
@@ -738,31 +652,27 @@ void ALDSRigBoss::TickFx(float Now, float DeltaSeconds)
 void ALDSRigBoss::AddBossBar()
 {
 	UWorld* World = GetWorld();
-	if (BossBar.IsValid() || !World || World->GetNetMode() == NM_DedicatedServer || !GEngine)
+	if (!World || World->GetNetMode() == NM_DedicatedServer) { return; }
+	const FText Name = IsFrenzied() ? FText::FromString(TEXT("THE RIG  -  FRENZIED")) : FText::FromString(TEXT("THE RIG"));
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
 	{
-		return;
-	}
-	if (UGameViewportClient* Viewport = World->GetGameViewport())
-	{
-		BossBar = SNew(SLDSRigBar).Boss(this);
-		Viewport->AddViewportWidgetContent(BossBar.ToSharedRef(), 6);
+		if (It->Get() && It->Get()->IsLocalController())
+		{
+			ULDSHUDSubsystem::SetBossBar(It->Get(), Name, GetHealthFraction());
+			bBarShown = true;
+		}
 	}
 }
 
 void ALDSRigBoss::RemoveBossBar()
 {
-	if (!BossBar.IsValid())
+	UWorld* World = GetWorld();
+	if (!World) { return; }
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
 	{
-		return;
+		if (It->Get() && It->Get()->IsLocalController()) { ULDSHUDSubsystem::ClearBossBar(It->Get()); }
 	}
-	if (UWorld* World = GetWorld())
-	{
-		if (UGameViewportClient* Viewport = World->GetGameViewport())
-		{
-			Viewport->RemoveViewportWidgetContent(BossBar.ToSharedRef());
-		}
-	}
-	BossBar.Reset();
+	bBarShown = false;
 }
 
 // -------------------------------------------------------------------------------------- test command

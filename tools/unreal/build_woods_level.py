@@ -23,14 +23,19 @@ import os
 import unreal
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-LAYOUT = os.path.join(ROOT, "Data", "woods_layout.json")
+# LDS_WOODS_STANDALONE=1: the woods of the separate map L_Woods (docs/maps.md): /Game/Maps/Woods/L_Woods_Scan, on the browser's own ground
+# (Data/woods_layout_flat.json: every Z re-based, the flat level at -30 m), sharing the cleaned scan meshes already built for L_Valley.
+STANDALONE = os.environ.get("LDS_WOODS_STANDALONE") == "1"
+LAYOUT = os.path.join(ROOT, "Data", "woods_layout_flat.json" if STANDALONE else "woods_layout.json")
 CLEAN = os.path.join(ROOT, "SourceArt", "Woods", "scan_clean.json")
-MAP = "/Game/Maps/Valley/L_Valley_Woods"
-MESH_DIR = "/Game/Maps/Valley/Woods"
+MAP = "/Game/Maps/Woods/L_Woods_Scan" if STANDALONE else "/Game/Maps/Valley/L_Valley_Woods"
+MAP_FILE = os.path.join("Maps", "Woods", "L_Woods_Scan.umap") if STANDALONE else os.path.join("Maps", "Valley", "L_Valley_Woods.umap")
+MESH_DIR = "/Game/Maps/Valley/Woods"   # the cleaned scan meshes; standalone reuses them, it never rebuilds them
 VEG = "/Game/Imported/BrowserGame/Vegetation"
 SCAN = "/Game/Imported/BrowserGame/Scan/scan/scan/StaticMeshes/scan_node_%d"
 SCAN_CLEAN = os.environ.get("LDS_WOODS_RAW_SCAN") != "1"
 SCAN_LIFT_CM = float(os.environ.get("LDS_WOODS_SCAN_LIFT", "6"))   # raise the scan over the landscape if they z-fight
+GROUND_OFFSET_CM = json.load(open(LAYOUT)).get("ground_offset_cm", 0.0) if STANDALONE else 0.0   # browser Z (cm) -> Unreal Z (cm)
 
 # species -> (wood mesh, leaves mesh or None)
 TREE_MESH = {
@@ -137,15 +142,20 @@ def build_scan():
     for m in clean["meshes"]:
         idx = m["index"]
         mesh = load(SCAN % idx)
-        if SCAN_CLEAN and verify_triangle_order(idx, m["checks"]):
-            mesh = clean_scan_mesh(idx, m["remove"])
-        elif SCAN_CLEAN:
-            log(f"scan_node_{idx}: triangle order differs from the glb, keeping the raw scan")
-        gm = ground_material(idx)
+        gm = None
+        if STANDALONE and os.path.exists(os.path.join(ROOT, "Content", "Maps", "Valley", "Woods", f"SM_ScanGround_{idx}.uasset")):   # (the registry misses them in a commandlet)
+            mesh = load(f"{MESH_DIR}/SM_ScanGround_{idx}")   # shared with L_Valley_Woods: its material and smoothing are already on it
+        else:
+            if SCAN_CLEAN and verify_triangle_order(idx, m["checks"]):
+                mesh = clean_scan_mesh(idx, m["remove"])
+            elif SCAN_CLEAN:
+                log(f"scan_node_{idx}: triangle order differs from the glb, keeping the raw scan")
+            gm = ground_material(idx)
         if gm is not None:
             mesh.set_material(0, gm)
             assets.save_loaded_asset(mesh)
-        a = spawn(unreal.StaticMeshActor, (0, 0, SCAN_LIFT_CM), f"ScanGround_{idx}")
+        # The scan keeps its own heights (browser y * 100); the standalone map's ground is re-based to -30 m, so lift it by the same offset.
+        a = spawn(unreal.StaticMeshActor, (0, 0, SCAN_LIFT_CM + GROUND_OFFSET_CM), f"ScanGround_{idx}")
         c = a.static_mesh_component
         c.set_static_mesh(mesh)
         c.set_editor_property("mobility", unreal.ComponentMobility.STATIC)
@@ -220,11 +230,11 @@ unreal.EditorLoadingAndSavingUtils.new_blank_map(False)
 unreal.SystemLibrary.collect_garbage()
 if assets.does_asset_exist(MAP):   # a previous run: the blank map is loaded, so the old level can go
     assets.delete_asset(MAP)
-p = os.path.join(ROOT, "Content", "Maps", "Valley", "L_Valley_Woods.umap")
+p = os.path.join(ROOT, "Content", MAP_FILE)
 if os.path.exists(p):
     os.remove(p)
 ar = unreal.AssetRegistryHelpers.get_asset_registry()
-ar.scan_paths_synchronous(["/Game/Maps/Valley"], True)
+ar.scan_paths_synchronous([os.path.dirname(MAP)], True)
 if assets.does_asset_exist(MAP):   # the registry still lists the deleted file: drop it by rescanning the missing path
     ar.scan_files_synchronous([p], True)
 log(f"level asset still registered: {assets.does_asset_exist(MAP)}")

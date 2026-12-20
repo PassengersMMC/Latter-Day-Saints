@@ -5,6 +5,7 @@
 #include "Abilities/LDSAttributeSet.h"
 #include "Abilities/LDSGameplayTags.h"
 #include "Audio/LDSSound.h"
+#include "Components/AudioComponent.h"
 #include "Combat/LDSCombatLibrary.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -129,6 +130,10 @@ void ALDSProjectile::BeginPlay()
 	if (GetNetMode() != NM_DedicatedServer)
 	{
 		BuildVisuals();
+		if (Kind == ELDSProjectileKind::Rocket)
+		{
+			FlightLoop = ULDSSound::StartLoopAttached(GetRootComponent(), TEXT("flame_loop"), ELDSAttenuation::GunNear, 0.5f);
+		}
 		if (!Velocity.IsNearlyZero())
 		{
 			SetActorRotation(Velocity.Rotation());
@@ -292,8 +297,18 @@ void ALDSProjectile::Trail(float Dt)
 	}
 }
 
+void ALDSProjectile::StopFlightLoop()
+{
+	if (FlightLoop)
+	{
+		FlightLoop->FadeOut(0.1f, 0.f);
+		FlightLoop = nullptr;
+	}
+}
+
 void ALDSProjectile::Freeze()
 {
+	StopFlightLoop();
 	bFrozen = true;
 	Velocity = FVector::ZeroVector;
 }
@@ -422,6 +437,7 @@ void ALDSProjectile::OnHitSurface(const FHitResult& Hit)
 		{
 			Fx->Impact(ULDSWeaponFX::ClassifyHit(Hit), Hit.ImpactPoint, Normal, Dir, FLinearColor::White);
 		}
+		ULDSSound::PlayNamedAtLocation(this, TEXT("melee_hit"), Hit.ImpactPoint, ELDSAttenuation::GunNear, 0.7f);
 		if (bBody)
 		{
 			SetLifeSpan(0.05f);   // a bolt that finds a body is gone, as in the browser

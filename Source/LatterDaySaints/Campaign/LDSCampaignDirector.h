@@ -46,12 +46,14 @@ public:
 	// The base wave loop's hooks.
 	virtual void StartMatch() override;   // a campaign director starts the campaign
 	virtual void StopMatch() override;
+	virtual void ResumeMatch(int32 InWave, float LullSeconds) override;   // map travel: the same campaign, the same wave, in the other map
 	virtual void KillAll() override;
 	virtual TArray<ELDSEnemyType> BuildWaveList(int32 WaveNumber) const override;
 	virtual void OnWaveBegan(int32 WaveNumber) override;
 	virtual void OnWaveCleared(int32 WaveNumber) override;
 	virtual float GetLullSeconds(int32 ClearedWave) const override;
 	virtual bool OnPlayersWiped() override;
+	virtual bool UsesDayCycle() const override { return !bCampaignOn; }   // the campaign keeps its own sky
 
 	/** The URL option a menu appends to the valley's URL to start the campaign: OpenLevel("L_Valley", true, "mode=campaign"). */
 	static FString MapOptions() { return TEXT("mode=campaign"); }

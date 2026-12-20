@@ -179,7 +179,7 @@ void FLDSMannyAnimProxy::ApplyMannyCurl(FPoseContext& Output) const
 		{
 			continue;
 		}
-		const float Direction = Hand == 0 ? 1.f : -1.f;   // the right mannequin hand is the left one mirrored
+		const float Direction = Hand == 0 ? -1.f : 1.f;   // + curls toward the palm (tested on the left hand; the right mannequin hand is the left one mirrored)
 		auto Bend = [&](const FFingerAxis& Axis, float Degrees)
 		{
 			if (Axis.MeshIndex == INDEX_NONE)

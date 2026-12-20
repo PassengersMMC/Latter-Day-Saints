@@ -26,28 +26,11 @@
 
 #define LOCTEXT_NAMESPACE "LDSHUD"
 
-static TAutoConsoleVariable<int32> CVarHideLegacy(TEXT("lds.HUD.HideLegacyOverlay"), 1,
-	TEXT("Collapse the temporary SLDSWaveOverlay read-out so only this HUD shows."), ECVF_Default);
 static TAutoConsoleVariable<int32> CVarHUD(TEXT("lds.HUD"), 1, TEXT("Show the LDS HUD."), ECVF_Default);
 
 namespace
 {
 	constexpr int32 ViewportZ = 4;
-
-	void HideLegacy(const TSharedRef<SWidget>& W, bool& bFound)
-	{
-		if (W->GetTypeAsString().Contains(TEXT("SLDSWaveOverlay")))
-		{
-			W->SetVisibility(EVisibility::Collapsed);
-			bFound = true;
-			return;
-		}
-		FChildren* Kids = W->GetChildren();
-		for (int32 I = 0; Kids && I < Kids->Num(); ++I)
-		{
-			HideLegacy(Kids->GetChildAt(I), bFound);
-		}
-	}
 
 	FText EnemyName(const AActor* Enemy)
 	{
@@ -210,7 +193,6 @@ void ULDSHUDSubsystem::EnsureWidget(UWorld* World, APlayerController* PC)
 	Widget = SNew(SLDSHUDWidget).Owner(this);
 	VC->AddViewportWidgetContent(Widget.ToSharedRef(), ViewportZ);
 	WidgetWorld = World;
-	LegacyHideIn = 0.f;
 	Model = FLDSHUDModel();
 	BoundEnemies.Reset();
 	PrevWave = -1;
@@ -410,22 +392,6 @@ void ULDSHUDSubsystem::UpdateModel(float Dt, APlayerController* PC)
 		DirectorPollIn = 0.5f;
 		for (TActorIterator<ALDSWaveDirector> It(World); It; ++It) { Director = *It; break; }
 	}
-	if (CVarHideLegacy.GetValueOnGameThread() != 0 && Widget.IsValid())
-	{
-		LegacyHideIn -= Dt;
-		if (LegacyHideIn <= 0.f)
-		{
-			LegacyHideIn = 1.f;
-			if (UGameViewportClient* VC = World->GetGameViewport())
-			{
-				if (TSharedPtr<SWindow> Win = VC->GetWindow())
-				{
-					bool bFound = false;
-					HideLegacy(Win.ToSharedRef(), bFound);
-				}
-			}
-		}
-	}
 
 	// Camera yaw, for the damage indicators.
 	FVector CamLoc; FRotator CamRot;
@@ -440,7 +406,7 @@ void ULDSHUDSubsystem::UpdateModel(float Dt, APlayerController* PC)
 		const FLDSCarriedWeapon Carried = BoundWeapon->GetCurrentWeapon();
 		M.WeaponName = Row.DisplayName;
 		M.Ammo = Carried.Ammo;
-		M.Magazine = Row.Magazine;
+		M.Magazine = Row.Magazine > 0 ? BoundWeapon->GetMagazineSize() : Row.Magazine;   // forge, Kola and attachments included
 		M.bMelee = Row.IsMelee();
 		M.bAiming = BoundWeapon->IsAiming();
 		const bool bWasReloading = M.bReloading;

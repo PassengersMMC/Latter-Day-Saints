@@ -74,7 +74,7 @@ the Guyandotte River (427, -60; Dawn): "The Guyandotte" / "First light at the la
 
 Rig (card, rise, boss bar, helpers, win and lose cards), Monsters (spawn mix, wipe caption, respawn), Explore (33 stones, order warning, captions,
 atmosphere stages, completion) and all three walks (arms and gun hidden) were driven through `LDSMode` and looked at in screenshots.
-The `?mode=` URL path and the pause-menu Restart were not run, only the console route. The HUD still shows points and ammo during walks.
+The `?mode=` URL path was run for rig, monsters, explore and the three walks (`tools/unreal/run_url_modes.sh`, logs `Saved/Logs/Url_*.txt`): each started its mode, walks set weapons safe. The pause-menu Restart was not run. The HUD still shows points and ammo during walks.
 
 ## Integration hooks (HUD, weapons, progression)
 

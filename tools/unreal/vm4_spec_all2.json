@@ -1,0 +1,675 @@
+[
+ {
+  "name": "s3_dbg",
+  "weapon": "carbine",
+  "aim": false,
+  "pre": [
+   "LDSAtmos Afternoon"
+  ],
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42,
+   "lds.vm.M.Material": 4
+  }
+ },
+ {
+  "name": "s3_dbg_wide",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 120,
+   "lds.vm.Orbit.Yaw": -150,
+   "lds.vm.Orbit.Pitch": -5,
+   "lds.vm.Fov": 60
+  }
+ },
+ {
+  "name": "s3_pump_curl0",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42,
+   "lds.vm.M.CurlL": 0,
+   "lds.vm.M.Material": 1
+  }
+ },
+ {
+  "name": "s3_pump_curl40",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42,
+   "lds.vm.M.CurlL": 40
+  }
+ },
+ {
+  "name": "s3_pump_curlm50",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42,
+   "lds.vm.M.CurlL": -50
+  }
+ },
+ {
+  "name": "s3_pump_curlm100",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42,
+   "lds.vm.M.CurlL": -100
+  }
+ },
+ {
+  "name": "s3_carbine_curl0",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42,
+   "lds.vm.M.CurlL": 0,
+   "lds.vm.M.Material": 1
+  }
+ },
+ {
+  "name": "s3_carbine_curl40",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42,
+   "lds.vm.M.CurlL": 40
+  }
+ },
+ {
+  "name": "s3_carbine_curlm50",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42,
+   "lds.vm.M.CurlL": -50
+  }
+ },
+ {
+  "name": "s3_carbine_curlm100",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42,
+   "lds.vm.M.CurlL": -100
+  }
+ },
+ {
+  "name": "w1_carbine_hip",
+  "weapon": "carbine",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100,
+   "lds.vm.M.CurlL": 0,
+   "lds.vm.M.Material": 1
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ },
+ {
+  "name": "w1_carbine_orb",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "w1_carbine_side",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "w1_battle_hip",
+  "weapon": "battle",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ },
+ {
+  "name": "w1_battle_orb",
+  "weapon": "battle",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "w1_battle_side",
+  "weapon": "battle",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "w1_lever_hip",
+  "weapon": "lever",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ },
+ {
+  "name": "w1_lever_orb",
+  "weapon": "lever",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "w1_lever_side",
+  "weapon": "lever",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "w1_bolt_hip",
+  "weapon": "bolt",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ },
+ {
+  "name": "w1_bolt_orb",
+  "weapon": "bolt",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "w1_bolt_side",
+  "weapon": "bolt",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "w1_smg_hip",
+  "weapon": "smg",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ },
+ {
+  "name": "w1_smg_orb",
+  "weapon": "smg",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "w1_smg_side",
+  "weapon": "smg",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "w1_pump_hip",
+  "weapon": "pump",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ },
+ {
+  "name": "w1_pump_orb",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "w1_pump_side",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "w1_autoshot_hip",
+  "weapon": "autoshot",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ },
+ {
+  "name": "w1_autoshot_orb",
+  "weapon": "autoshot",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "w1_autoshot_side",
+  "weapon": "autoshot",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "w1_sawn_hip",
+  "weapon": "sawn",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ },
+ {
+  "name": "w1_sawn_orb",
+  "weapon": "sawn",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "w1_sawn_side",
+  "weapon": "sawn",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "w1_lmg_hip",
+  "weapon": "lmg",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ },
+ {
+  "name": "w1_lmg_orb",
+  "weapon": "lmg",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "w1_lmg_side",
+  "weapon": "lmg",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "w1_minigun_hip",
+  "weapon": "minigun",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ },
+ {
+  "name": "w1_minigun_orb",
+  "weapon": "minigun",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "w1_minigun_side",
+  "weapon": "minigun",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "w1_rocket_hip",
+  "weapon": "rocket",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ },
+ {
+  "name": "w1_rocket_orb",
+  "weapon": "rocket",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "w1_rocket_side",
+  "weapon": "rocket",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "w1_nade_hip",
+  "weapon": "nade",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ },
+ {
+  "name": "w1_nade_orb",
+  "weapon": "nade",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "w1_nade_side",
+  "weapon": "nade",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "w1_plasma_hip",
+  "weapon": "plasma",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ },
+ {
+  "name": "w1_plasma_orb",
+  "weapon": "plasma",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "w1_plasma_side",
+  "weapon": "plasma",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "w1_rail_hip",
+  "weapon": "rail",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ },
+ {
+  "name": "w1_rail_orb",
+  "weapon": "rail",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "w1_rail_side",
+  "weapon": "rail",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "w1_crossbow_hip",
+  "weapon": "crossbow",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ },
+ {
+  "name": "w1_crossbow_orb",
+  "weapon": "crossbow",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "w1_crossbow_side",
+  "weapon": "crossbow",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "w1_flame_hip",
+  "weapon": "flame",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ },
+ {
+  "name": "w1_flame_orb",
+  "weapon": "flame",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "w1_flame_side",
+  "weapon": "flame",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ },
+ {
+  "name": "w1_ray_hip",
+  "weapon": "ray",
+  "aim": false,
+  "settle": 150,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 100
+  }
+ },
+ {
+  "name": "w1_ray_orb",
+  "weapon": "ray",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 75,
+   "lds.vm.Orbit.Yaw": -70,
+   "lds.vm.Orbit.Pitch": -10,
+   "lds.vm.Fov": 42
+  }
+ },
+ {
+  "name": "w1_ray_side",
+  "weapon": "ray",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 90,
+   "lds.vm.Orbit.Yaw": -90,
+   "lds.vm.Orbit.Pitch": 0,
+   "lds.vm.Fov": 50
+  }
+ }
+]

@@ -35,10 +35,16 @@ DATA = os.path.join(ROOT, "SourceArt", "Town", "chapmanville_data.json")
 VALLEY = os.path.join(ROOT, "SourceArt", "Terrain", "bentley_valley.json")
 BUILD = os.path.join(ROOT, "Saved", "FortBuild")
 MAP_DIR, MAP_NAME = "/Game/Maps/Valley", "L_Valley_Fort"
+# LDS_FORT_TARGET=woods: the fort of the separate map L_Woods (docs/maps.md): /Game/Maps/Woods/L_Woods_Fort, floor traced in L_Woods, the woods' four
+# pairs only. Pairs 0 and 1 are the way to L_Town (cross-map: DestMap/DestPortalId, the run carried by Game/LDSTravel), 2 and 3 pair each other.
+# Existing materials and meshes are reused (nothing is rebuilt), and a muster bell stands by each of the two pairs that lead to the town.
+WOODS = os.environ.get("LDS_FORT_TARGET") == "woods"
+if WOODS:
+    MAP_DIR, MAP_NAME = "/Game/Maps/Woods", "L_Woods_Fort"
 FOLDER = "/Game/World/Fort"
 TEX = "/Game/Imported/BrowserGame/Textures/Materials"
 LIFT_CM = float(os.environ.get("LDS_TOWN_LIFT_CM", "6"))
-SKIP_MESHES = os.environ.get("LDS_FORT_SKIP_MESHES") == "1"
+SKIP_MESHES = os.environ.get("LDS_FORT_SKIP_MESHES") == "1" or WOODS   # the woods map reuses the generated meshes
 HX, HZ = 50.0, 56.0
 
 mel = unreal.MaterialEditingLibrary
@@ -209,31 +215,47 @@ def lamp_builder(mat, h):
 def veil_builder(mat, h):
     uv = h.node(unreal.MaterialExpressionTextureCoordinate, -1800)
     u, v = h.mask(uv, "r"), h.mask(uv, "g")
-    side = h.un(unreal.MaterialExpressionSine, u)
-    side.set_editor_property("period", 2.0)                      # sin(pi * u): 0 at the pillars, 1 between
     t = h.node(unreal.MaterialExpressionTime, -1800)
-    band = h.un(unreal.MaterialExpressionSine, h.op(unreal.MaterialExpressionSubtract, h.op(unreal.MaterialExpressionMultiply, v, h.const(4.0)),
-                                                    h.op(unreal.MaterialExpressionMultiply, t, h.const(0.35))))
-    pat = h.op(unreal.MaterialExpressionAdd, h.const(0.75), h.op(unreal.MaterialExpressionMultiply, band, h.const(0.25)))
-    col = h.op(unreal.MaterialExpressionMultiply, h.vparam("Color", (0.56, 0.78, 1.0, 1.0)), h.param("Intensity", 3.2))
+    # Soft at both sides and at top and bottom (the orientation of the plane's UVs doesn't matter then).
+    su = h.un(unreal.MaterialExpressionSine, u); su.set_editor_property("period", 2.0)
+    sv = h.un(unreal.MaterialExpressionSine, v); sv.set_editor_property("period", 2.0)
+    edge = h.op(unreal.MaterialExpressionMultiply, h.op(unreal.MaterialExpressionMultiply, su, su), sv)
+    # Streaks: two incommensurate stripe patterns across, broken up along the length and scrolling.
+    s1 = h.un(unreal.MaterialExpressionSine, h.op(unreal.MaterialExpressionMultiply, u, h.const(23.0)))
+    s2 = h.un(unreal.MaterialExpressionSine, h.op(unreal.MaterialExpressionMultiply, u, h.const(9.7)))
+    scroll = h.op(unreal.MaterialExpressionSubtract, h.op(unreal.MaterialExpressionMultiply, v, h.const(5.0)),
+                  h.op(unreal.MaterialExpressionMultiply, t, h.const(0.35)))
+    s3 = h.un(unreal.MaterialExpressionSine, h.op(unreal.MaterialExpressionAdd, scroll, h.op(unreal.MaterialExpressionMultiply, s2, h.const(2.0))))
+    streak = h.op(unreal.MaterialExpressionMultiply, s1, s3)
+    streak = h.op(unreal.MaterialExpressionAdd, h.const(0.6), h.op(unreal.MaterialExpressionMultiply, streak, h.const(0.4)))
+    col = h.op(unreal.MaterialExpressionMultiply, h.vparam("Color", (0.56, 0.78, 1.0, 1.0)), h.param("Intensity", 1.1))
     return h.op(unreal.MaterialExpressionMultiply, h.op(unreal.MaterialExpressionMultiply, col, h.param("Open", 0.5)),
-                h.op(unreal.MaterialExpressionMultiply, side, pat))
+                h.op(unreal.MaterialExpressionMultiply, edge, streak))
 
 
-def make_materials():
+def make_materials(only=None):
+    """only: optional set of keys to build (LDS_FORT_ONLY=grave,plank also works). Rebuilding several existing materials in one editor
+    session has crashed the editor, so tint passes rebuild one per session."""
+    if only is None and os.environ.get("LDS_FORT_ONLY"):
+        only = set(os.environ["LDS_FORT_ONLY"].split(","))
     if not assets.does_directory_exist(FOLDER):
         assets.make_directory(FOLDER)
     m = {}
-    m["wood"] = build_material("M_FortWood", textured("wood_weathered", (0.62, 0.58, 0.52), 1.0, 2.0))
-    m["plank"] = build_material("M_FortPlank", textured("wood_weathered", (0.60, 0.45, 0.31), 2.0, 1.0, 1.15))
-    m["grave"] = build_material("M_FortGrave", textured("wood_weathered", (0.6, 0.57, 0.52), 1.0, 1.0))
-    m["stone"] = build_material("M_FortStone", textured("stone_weathered", (0.60, 0.57, 0.52), 1.0, 2.0, 1.12))
-    m["soil"] = build_material("M_FortSoil", earth("soil_loose", (0.58, 0.44, 0.34), (0.107, 0.078, 0.053), 0.6))
-    m["iron"] = build_material("M_FortIron", flat((0.045, 0.04, 0.035), 0.55, 0.85))
-    m["brass"] = build_material("M_FortBrass", flat((0.79, 0.6, 0.24), 0.3, 1.0))
-    m["lamp"] = build_material("M_FortLamp", lamp_builder, unlit=True)
-    m["mosaic"] = build_material("M_FortMosaic", mosaic_builder)
-    m["veil"] = build_material("M_FortVeil", veil_builder, unlit=True, additive=True)
+    specs = (
+        ("wood", "M_FortWood", textured("wood_weathered", (0.62, 0.58, 0.52), 1.0, 2.0), {}),
+        ("plank", "M_FortPlank", textured("wood_weathered", (0.84, 0.64, 0.45), 2.0, 1.0, 1.15), {}),
+        ("grave", "M_FortGrave", textured("wood_weathered", (0.86, 0.82, 0.74), 1.0, 1.0), {}),
+        ("stone", "M_FortStone", textured("stone_weathered", (0.60, 0.57, 0.52), 1.0, 2.0, 1.12), {}),
+        ("soil", "M_FortSoil", earth("soil_loose", (0.58, 0.44, 0.34), (0.107, 0.078, 0.053), 0.6), {}),
+        ("iron", "M_FortIron", flat((0.045, 0.04, 0.035), 0.55, 0.85), {}),
+        ("brass", "M_FortBrass", flat((0.79, 0.6, 0.24), 0.3, 1.0), {}),
+        ("lamp", "M_FortLamp", lamp_builder, {"unlit": True}),
+        ("mosaic", "M_FortMosaic", mosaic_builder, {}),
+        ("veil", "M_FortVeil", veil_builder, {"unlit": True, "additive": True}),
+    )
+    for key, name, builder, kw in specs:
+        if only is None or key in only:
+            m[key] = build_material(name, builder, **kw)
     return m
 
 
@@ -682,7 +704,7 @@ def gather(gy):
     for x, z, pair in woods:
         a = math.atan2(-x, -z)
         G["portals"].append({"x": x * 100, "y": z * 100, "z": gy(x * 100, z * 100), "yaw": 90 - math.degrees(a), "town": False})
-    town = json.load(open(DATA))["portals"]
+    town = [] if WOODS else json.load(open(DATA))["portals"]
     valley = json.load(open(VALLEY))
     cx, cy, cz = valley["town_centre_world_cm"]
     for q in town:
@@ -701,13 +723,25 @@ def spawn_hism_owner(actors, label):
     return owner
 
 
+def gy_bell(x, y, z_near):
+    """Floor under (x, y) in the loaded woods: a trace down from just above the neighbouring portal's floor."""
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    r = unreal.SystemLibrary.line_trace_single(world, unreal.Vector(x, y, z_near + 300.0), unreal.Vector(x, y, z_near - 600.0),
+                                               unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, True, [], unreal.DrawDebugTrace.NONE, True)
+    h = r[-1] if isinstance(r, tuple) else r
+    try:
+        return h.to_tuple()[5].z
+    except Exception:  # noqa: BLE001
+        return z_near
+
+
 def build_level(G, mats, meshes):
     level_sub = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     path = f"{MAP_DIR}/{MAP_NAME}"
     unreal.EditorLoadingAndSavingUtils.new_blank_map(False)
     unreal.SystemLibrary.collect_garbage()
-    file = os.path.join(ROOT, "Content", "Maps", "Valley", MAP_NAME + ".umap")
+    file = os.path.join(ROOT, "Content", *MAP_DIR.split("/")[2:], MAP_NAME + ".umap")
     if os.path.exists(file):
         os.remove(file)
         unreal.AssetRegistryHelpers.get_asset_registry().scan_files_synchronous([file], True)
@@ -784,6 +818,19 @@ def build_level(G, mats, meshes):
         if b < len(ps):
             ps[a].set_editor_property("partner", ps[b])
             ps[b].set_editor_property("partner", ps[a])
+    if WOODS:
+        for i, a in enumerate(ps):
+            a.set_editor_property("portal_id", i)
+        for i in (0, 1):   # across the map change: out of the town's pair i
+            ps[i].set_editor_property("dest_map", "L_Town")
+            ps[i].set_editor_property("dest_portal_id", i)
+        # muster bells by the two pairs that lead to the town (main.js 7080): beside the pair, 2.6 m along its face
+        for i in (0, 1):
+            p = G["portals"][i]
+            a = math.radians(90.0 - p["yaw"])   # the browser's portal angle
+            bx, by = p["x"] + math.cos(a) * 260.0, p["y"] - math.sin(a) * 260.0
+            bell = actors.spawn_actor_from_class(unreal.LDSMusterBell, unreal.Vector(bx, by, gy_bell(bx, by, p["z"])), unreal.Rotator(roll=0, pitch=0, yaw=0))
+            bell.set_actor_label(f"Fort_MusterBell_{i}")
     # the caption is shown on arrival, so it sits on the pair you come out of
     for i, a in enumerate(ps):
         title, line = (("Chapmanville", "The town on the Guyandotte, 1863") if G["portals"][i]["town"] else
@@ -807,8 +854,9 @@ def tick(_dt):
     try:
         if state["phase"] == "start" and f >= 5:
             unreal.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous(["/Game"], True)
-            state["mats"] = make_materials()
-            unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level("/Game/Maps/L_Valley")
+            state["mats"] = ({k: unreal.load_asset(f"{FOLDER}/M_Fort{k.capitalize()}") for k in
+                              ("wood", "plank", "grave", "stone", "soil", "iron", "brass", "lamp", "mosaic", "veil")} if WOODS else make_materials())
+            unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level("/Game/Maps/L_Woods" if WOODS else "/Game/Maps/L_Valley")
             state["phase"], state["at"] = "wait", f + 240
         elif state["phase"] == "wait" and f >= state["at"]:
             world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()

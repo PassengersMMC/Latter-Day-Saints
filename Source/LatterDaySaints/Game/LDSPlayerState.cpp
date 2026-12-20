@@ -4,6 +4,7 @@
 #include "Abilities/LDSAttributeSet.h"
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
+#include "World/LDSShopComponent.h"
 
 ALDSPlayerState::ALDSPlayerState()
 {
@@ -12,6 +13,9 @@ ALDSPlayerState::ALDSPlayerState()
 	AbilitySystem->SetReplicationMode(EGameplayEffectReplicationMode::Mixed);
 
 	Attributes = CreateDefaultSubobject<ULDSAttributeSet>(TEXT("Attributes"));
+
+	// A default subobject so every machine has it (perks, forge levels, relics and carried weapons replicate from it).
+	CreateDefaultSubobject<ULDSShopComponent>(TEXT("ShopComponent"));
 
 	// Ability systems on a player state need a faster update than the 1 Hz default.
 	SetNetUpdateFrequency(100.f);
@@ -59,4 +63,7 @@ void ALDSPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ALDSPlayerState, Points);
+	DOREPLIFETIME(ALDSPlayerState, PvpKills);
+	DOREPLIFETIME(ALDSPlayerState, PvpRank);
+	DOREPLIFETIME(ALDSPlayerState, PvpDeaths);
 }

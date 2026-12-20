@@ -51,7 +51,8 @@ public:
 
 	FLDSOnDeath OnDeath;
 
-	bool IsDead() const { return bDead; }
+	// bDead is server state; clients read it from the replicated health (0 is always down, a second life resets it before it counts).
+	bool IsDead() const { return bDead || Health.GetCurrentValue() <= 0.f; }
 
 	/** Server only. Back to full health and alive, for a respawn. */
 	void Revive() { bDead = false; SetHealth(GetMaxHealth()); }

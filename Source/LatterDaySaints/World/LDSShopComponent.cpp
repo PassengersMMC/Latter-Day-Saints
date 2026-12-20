@@ -97,6 +97,29 @@ void ULDSShopComponent::ResetPerks()
 	Carried = { TEXT("carbine"), TEXT("ray"), TEXT("claw") };
 }
 
+void ULDSShopComponent::ExportState(uint8& OutPerkBits, TArray<FLDSForgeEntry>& OutForged, TArray<FName>& OutCarried, TMap<FName, FName>& OutSlotOf) const
+{
+	OutPerkBits = PerkBits;
+	OutForged = Forged;
+	OutCarried = Carried;
+	OutSlotOf = SlotOf;
+}
+
+void ULDSShopComponent::ImportState(uint8 InPerkBits, const TArray<FLDSForgeEntry>& InForged, const TArray<FName>& InCarried, const TMap<FName, FName>& InSlotOf)
+{
+	if (!GetOwner()->HasAuthority())
+	{
+		return;
+	}
+	for (int32 i = 0; i < static_cast<int32>(ELDSPerk::Count); ++i)
+	{
+		if (InPerkBits & (1 << i)) { GrantPerk(static_cast<ELDSPerk>(i)); }   // the tonic's health effect is applied again
+	}
+	Forged = InForged;
+	Carried = InCarried;
+	SlotOf = InSlotOf;
+}
+
 void ULDSShopComponent::RecordWeapon(FName Key, FName Slot)
 {
 	if (!GetOwner()->HasAuthority())

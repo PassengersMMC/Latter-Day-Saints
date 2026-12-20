@@ -28,6 +28,7 @@ struct FLDSAtmoState
 	// Sun (the level's DirectionalLight) and moon (the director's own, atmosphere light index 1). Rotation is pitch/yaw in degrees: pitch -90 is straight down.
 	float SunPitch = -42.f, SunYaw = -35.f, SunMul = 1.f;
 	FLinearColor SunColor = FLinearColor::White;
+	float SunAngle = 0.5357f;        // the sun disk's angular diameter in degrees (also softens its shadows): the red sun is a big one
 	float SunVolScatter = 1.f;       // directional light's volumetric scattering intensity multiplier
 	float SunDisk = 1.f;
 	float MoonPitch = -50.f, MoonYaw = 40.f, MoonMul = 0.f;   // MoonMul is a multiple of the baseline sun intensity
@@ -69,7 +70,8 @@ struct FLDSAtmoState
  * between named presets over a few seconds. Spawned by ULDSAtmosphereSubsystem into any game world
  * that has a DirectionalLight and a SkyAtmosphere.
  *
- * Console: LDSAtmos <preset> [seconds] | auto | list | flash | status.  Presets: Afternoon Golden Dusk Night Dawn Storm RedMist RedMistNight.
+ * Console: LDSAtmos <preset> [seconds] | auto | list | flash | status.  Presets: Afternoon Golden Dusk Night Dawn Storm RedMist RedMistNight Day RedSun.
+ * With a wave director that UsesDayCycle() the hook follows its day phase (Day / Afternoon / Night / RedSun, docs/time_of_day.md).
  */
 UCLASS(NotPlaceable, Transient)
 class LATTERDAYSAINTS_API ALDSAtmosphereDirector : public AActor
@@ -100,6 +102,8 @@ public:
 
 	/** The gameplay hook: which preset the wave director's state asks for. Edit this to change what plays when. */
 	static FName PresetForWaveState(int32 Wave, bool bRunning, bool bLull);
+	/** Queues presets to blend through one after another (the sunset goes Golden, Dusk, Night); clears any chain in progress. */
+	void BlendChain(const TArray<TPair<FName, float>>& Steps);
 	float HookBlendTime = 4.f;
 
 	/** Blend finished, ignoring the slow weather drifts. */
@@ -154,11 +158,13 @@ private:
 	int32 LastHookKey = -999;
 	float NextHookPoll = 0.f;
 	TWeakObjectPtr<ALDSWaveDirector> Waves;
+	int32 LastPhaseKey = -1;
+	TArray<TPair<FName, float>> Chain;   // blends still to come after the current one
 
 	// Weather state
 	float Wet = 0.f, GustPhase = 0.f;
 	float Flash = 0.f, FlashAge = 99.f, NextStrike = 6.f;
-	struct FThunder { float At; FVector Loc; float Vol; };
+	struct FThunder { float At; FVector Loc; float Vol; float Pitch = 1.f; };
 	TArray<FThunder> Thunders;
 	float Clock = 0.f;
 	float SmoothFloorZ = 0.f; bool bFloorInit = false;

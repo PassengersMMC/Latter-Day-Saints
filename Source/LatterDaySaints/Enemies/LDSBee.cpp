@@ -35,7 +35,7 @@ ALDSBee::ALDSBee()
 	MeleeDamage = 5.f;
 	MeleeCooldown = 1.2f;
 	MeleeRange = 130.f;
-	MeleeWindup = 0.18f;
+	MeleeWindup = 0.25f;
 	bSinkWhenRising = false;
 
 	GetCapsuleComponent()->InitCapsuleSize(36.f, 36.f);
