@@ -120,7 +120,12 @@ private:
 	int32 MannyHandRBone = INDEX_NONE;
 	bool bAnchorPoseValid = false;
 	void FeedMannyMaterial(bool bCutBody);
-	float WallTuck = 0.f;   // 0..1, eased: how far the gun is tucked away from a wall in front
+	float WallTuck = 0.f;
+	float OpenBlend = 0.f;                        // anchored: 0 idle, 1 while draw/reload/inspect hold the body still
+	FTransform MannyRelCam;                       // anchored: Manny's idle place relative to the camera
+	bool bMannyRelValid = false;
+	FQuat RightRelGun = FQuat::Identity;          // anchored: Manny's right hand rotation relative to the gun frame at idle
+	FVector PalmEIdle = FVector(-17.f, 10.f, 140.f);   // 0..1, eased: how far the gun is tucked away from a wall in front
 	void UpdateMannyAnchored(float DeltaTime, float Hip);
 
 	ULDSViewModelAnimInstance* GetAnim() const;

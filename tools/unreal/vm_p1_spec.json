@@ -1,0 +1,262 @@
+[
+ {
+  "name": "p1_pistol_hip",
+  "weapon": "pistol",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "pre": [
+   "LDSAtmos Afternoon"
+  ]
+ },
+ {
+  "name": "p1_revolver_hip",
+  "weapon": "revolver",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  }
+ },
+ {
+  "name": "m_carbine_fire",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "pre": [
+   "LDSWeapon fire"
+  ],
+  "settle": 3
+ },
+ {
+  "name": "m_carbine_r0",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "pre": [
+   "LDSWeapon reload"
+  ],
+  "settle": 10
+ },
+ {
+  "name": "m_carbine_r1",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "settle": 1,
+  "pre": []
+ },
+ {
+  "name": "m_carbine_r2",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "settle": 1,
+  "pre": []
+ },
+ {
+  "name": "m_carbine_r3",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "settle": 1,
+  "pre": []
+ },
+ {
+  "name": "m_carbine_insp",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "pre": [
+   "LDSWeapon inspect"
+  ],
+  "settle": 40
+ },
+ {
+  "name": "m_pump_fire",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "pre": [
+   "LDSWeapon fire"
+  ],
+  "settle": 3
+ },
+ {
+  "name": "m_pump_r0",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "pre": [
+   "LDSWeapon reload"
+  ],
+  "settle": 10
+ },
+ {
+  "name": "m_pump_r1",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "settle": 1,
+  "pre": []
+ },
+ {
+  "name": "m_pump_r2",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "settle": 1,
+  "pre": []
+ },
+ {
+  "name": "m_pump_r3",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "settle": 1,
+  "pre": []
+ },
+ {
+  "name": "m_pump_insp",
+  "weapon": "pump",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "pre": [
+   "LDSWeapon inspect"
+  ],
+  "settle": 40
+ },
+ {
+  "name": "m_pistol_fire",
+  "weapon": "pistol",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "pre": [
+   "LDSWeapon fire"
+  ],
+  "settle": 3
+ },
+ {
+  "name": "m_pistol_r0",
+  "weapon": "pistol",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "pre": [
+   "LDSWeapon reload"
+  ],
+  "settle": 10
+ },
+ {
+  "name": "m_pistol_r1",
+  "weapon": "pistol",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "settle": 1,
+  "pre": []
+ },
+ {
+  "name": "m_pistol_r2",
+  "weapon": "pistol",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "settle": 1,
+  "pre": []
+ },
+ {
+  "name": "m_pistol_r3",
+  "weapon": "pistol",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "settle": 1,
+  "pre": []
+ },
+ {
+  "name": "m_pistol_insp",
+  "weapon": "pistol",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "pre": [
+   "LDSWeapon inspect"
+  ],
+  "settle": 40
+ },
+ {
+  "name": "w1_carbine_wall",
+  "weapon": "carbine",
+  "aim": false,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "pre": [
+   "Teleport"
+  ],
+  "settle": 90
+ },
+ {
+  "name": "w1_carbine_wall_ads",
+  "weapon": "carbine",
+  "aim": true,
+  "cvars": {
+   "lds.vm.Orbit.Dist": 0,
+   "lds.vm.Fov": 90
+  },
+  "settle": 60
+ }
+]

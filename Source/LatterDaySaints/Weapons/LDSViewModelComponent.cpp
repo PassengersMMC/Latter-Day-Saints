@@ -90,10 +90,11 @@ namespace
 	TAutoConsoleVariable<float> CVarMannyAnchorBulk(TEXT("lds.vm.M.AnchorBulk"), 1.f, TEXT("Manny anchored: arm thickness. Above 1 the shoulder skin tears away from the torso, so it stays 1."));
 	TAutoConsoleVariable<int32> CVarMannyFpPrim(TEXT("lds.vm.M.FpPrim"), 0, TEXT("Manny anchored: draw gun and arms as 5.9 first-person primitives. Off by default: that projection breaks down for vertices at or behind the eye, and Epic's aim pose puts the shoulders there (long torn ribbons across the screen)."));
 	TAutoConsoleVariable<FString> CVarMannyHip(TEXT("lds.vm.M.Hip"), TEXT("-6 -1 1 3"), TEXT("Manny anchored: added hip offset, forward right up (cm) and yaw (deg), framed against Modern Warfare's hip view: bigger, closer, muzzle toward the centre."));
-	TAutoConsoleVariable<FString> CVarMannyHipPistol(TEXT("lds.vm.M.HipPistol"), TEXT("4 -1 4 0"), TEXT("Manny anchored, pistols: hip offset as lds.vm.M.Hip (both hands up in the lower centre, not at the screen edge)."));
+	TAutoConsoleVariable<FString> CVarMannyHipPistol(TEXT("lds.vm.M.HipPistol"), TEXT("12 1 1 0"), TEXT("Manny anchored, pistols: hip offset as lds.vm.M.Hip (both hands up in the lower centre, not at the screen edge)."));
 	TAutoConsoleVariable<FString> CVarMannyCloth(TEXT("lds.vm.M.Cloth"), TEXT(""), TEXT("Arm material: sleeve colour override, linear r g b (empty = the material's own)."));
 	TAutoConsoleVariable<FString> CVarMannySkin(TEXT("lds.vm.M.Skin"), TEXT(""), TEXT("Arm material: skin colour override, linear r g b (empty = the material's own)."));
 	TAutoConsoleVariable<float> CVarMannyRollL(TEXT("lds.vm.M.RollL"), 0.f, TEXT("Manny anchored: left hand rolled about the barrel (deg, + toward the near/left side) so it wraps the handguard you can see."));
+	TAutoConsoleVariable<int32> CVarMannyFreeze(TEXT("lds.vm.M.Freeze"), 1, TEXT("Manny anchored: during draw, reload and inspect the body holds its idle place by the camera, the right arm follows the grip by IK and the left hand follows the gun rig's own reload hand (0 = the body follows the gun)."));
 	TAutoConsoleVariable<float> CVarWallReach(TEXT("lds.vm.WallReach"), 75.f, TEXT("View model: a wall closer than this (cm, along the view) tucks the gun back and muzzle-down. 0 = off."));
 	TAutoConsoleVariable<FString> CVarMannyThumbL(TEXT("lds.vm.M.ThumbL"), TEXT("45 0 0"), TEXT("Manny anchored: left thumb base rotation, pitch yaw roll (deg)."));
 	TAutoConsoleVariable<float> CVarMannyNearCut(TEXT("lds.vm.M.NearCut"), 14.f, TEXT("Manny anchored: the arm material drops skin within this many cm of the eye (the aim pose sweeps the shoulder past the camera)."));
@@ -594,7 +595,8 @@ ULDSMannyAnimInstance* ULDSViewModelComponent::GetMannyAnim() const
 
 void ULDSViewModelComponent::MannyPlayOnce(FName Name, float Duration)
 {
-	if (!bMannyActive)
+	// the anchored rig keeps Epic's idle hold and moves the hands with the gun rig's clips: Epic's own reload and equip are for Epic's rifle
+	if (!bMannyActive || (bAnchorOk && CVarMannyAnchor.GetValueOnGameThread() != 0 && CVarMannyFreeze.GetValueOnGameThread() != 0))
 	{
 		return;
 	}
@@ -1038,8 +1040,36 @@ void ULDSViewModelComponent::UpdateMannyAnchored(float DeltaTime, float Hip)
 	const FQuat FrameE = FRotationMatrix::MakeFromXZ(AnchorAimE, FVector::UpVector).ToQuat();
 	float Tw[3];
 	ParseVec(CVarMannyAimTwist.GetValueOnGameThread(), Tw, 3);
-	const FQuat MannyRot = (GunAxes * FRotator(Tw[0], Tw[1], Tw[2]).Quaternion() * FrameE.Inverse()).GetNormalized();
-	const FVector MannyLoc = Grip - MannyRot.RotateVector(PalmE * Scale);
+	const FQuat MannyRotA = (GunAxes * FRotator(Tw[0], Tw[1], Tw[2]).Quaternion() * FrameE.Inverse()).GetNormalized();
+
+	// draw, reload and inspect: the gun rig spins and drops the gun. Hung on the gun, the whole mannequin would spin with it (arms sweeping across
+	// the screen), so the body holds its idle place by the camera and the arms reach for the gun instead
+	const bool bOpen = Weapons->IsReloading() || GetWorld()->GetTimeSeconds() < OpenUntil;
+	OpenBlend = FMath::FInterpTo(OpenBlend, bOpen && CVarMannyFreeze.GetValueOnGameThread() != 0 ? 1.f : 0.f, DeltaTime, 10.f);
+	const bool bIdle = OpenBlend < 0.01f;
+	if (bIdle)
+	{
+		PalmEIdle = PalmE;   // the last pose had no right-hand IK in it
+	}
+	const FVector MannyLocA = Grip - MannyRotA.RotateVector(PalmEIdle * Scale);
+	const FTransform Cam = GetAttachParent() ? GetAttachParent()->GetComponentTransform() : GetComponentTransform();
+	FVector MannyLoc = MannyLocA;
+	FQuat MannyRot = MannyRotA;
+	if (bIdle)
+	{
+		MannyRelCam = FTransform(MannyRotA, MannyLocA).GetRelativeTransform(FTransform(Cam.GetRotation(), Cam.GetLocation()));
+		bMannyRelValid = true;
+		if (bAnchorPoseValid)
+		{
+			RightRelGun = (GunAxes.Inverse() * MannyRotA * MannyMesh->GetBoneTransform(MannyHandRBone, FTransform::Identity).GetRotation()).GetNormalized();
+		}
+	}
+	else if (bMannyRelValid)
+	{
+		const FTransform Frozen = MannyRelCam * FTransform(Cam.GetRotation(), Cam.GetLocation());
+		MannyLoc = FMath::Lerp(MannyLocA, Frozen.GetLocation(), OpenBlend);
+		MannyRot = FQuat::Slerp(MannyRotA, Frozen.GetRotation(), OpenBlend).GetNormalized();
+	}
 	MannyMesh->SetWorldLocationAndRotation(MannyLoc, MannyRot);
 	MannyMesh->SetRelativeScale3D(FVector(Scale));
 	const FTransform MannyToWorld = MannyMesh->GetComponentTransform();
@@ -1050,6 +1080,22 @@ void ULDSViewModelComponent::UpdateMannyAnchored(float DeltaTime, float Hip)
 	MannyHandWeight = FMath::FInterpTo(MannyHandWeight, CVarMannyHands.GetValueOnGameThread(), DeltaTime, 12.f);
 	FLDSMannyHand& L = MA->Hands[0];
 	L = FLDSMannyHand();
+	// the gun rig's own left palm: on the fore-end at idle, on the magazine or the pump during its reload and draw clips
+	FVector OldL = FVector::ZeroVector;
+	if (OldPalm[0].bOk)
+	{
+		const FTransform OH = GunMesh->GetBoneTransform(OldPalm[0].Bone);
+		OldL = OH.GetLocation() + OH.GetRotation().RotateVector(OldPalm[0].Location * OH.GetScale3D());
+	}
+	const bool bFollowOld = OldPalm[0].bOk && OpenBlend > 0.001f;
+	if (bFollowOld && !(bSupportOk && SupportBlend > 0.001f))
+	{
+		L.Location = MannyToWorld.InverseTransformPosition(OldL);
+		L.bKeepRotation = true;
+		L.PalmLocal = MannyPalm[0].Location;
+		L.Weight = OpenBlend * MannyHandWeight;
+		L.Curl = CVarMannyAnchorCurlL.GetValueOnGameThread() * 0.6f * OpenBlend;   // a working hand, not a flat one
+	}
 	if (bSupportOk && SupportBlend > 0.001f)
 	{
 		const float GunScale = static_cast<float>(WB.GetScale3D().X);
@@ -1068,16 +1114,25 @@ void ULDSViewModelComponent::UpdateMannyAnchored(float DeltaTime, float Hip)
 		// under the bore, not beside it: rails and sling studs pull the geometry search's side estimate off the centre line
 		const FVector Side = GunAxes.GetAxisY();
 		SupLoc -= Side * FVector::DotProduct(SupLoc - WB.GetLocation(), Side);
-		L.Location = MannyToWorld.InverseTransformPosition(SupLoc);
+		L.Location = MannyToWorld.InverseTransformPosition(bFollowOld ? FMath::Lerp(SupLoc, OldL, OpenBlend) : SupLoc);
 		L.bKeepRotation = true;
 		L.PalmLocal = MannyPalm[0].Location;
-		L.Weight = SupportBlend * MannyHandWeight;
-		L.Curl = CVarMannyAnchorCurlL.GetValueOnGameThread() * SupportBlend;
+		L.Weight = (bFollowOld ? FMath::Max(SupportBlend, OpenBlend) : SupportBlend) * MannyHandWeight;
+		L.Curl = CVarMannyAnchorCurlL.GetValueOnGameThread() * FMath::Max(SupportBlend, bFollowOld ? 0.6f * OpenBlend : 0.f);
 		// roll about the barrel, expressed in Manny's component space
 		const FVector MuzzleC = MannyRot.Inverse().RotateVector(Muzzle);
 		L.ExtraRotation = FQuat(MuzzleC, FMath::DegreesToRadians(CVarMannyRollL.GetValueOnGameThread() * SupportBlend));
 	}
-	MA->Hands[1] = FLDSMannyHand();
+	// right hand: on the grip by IK while the body is held still, turned as it was on the gun at idle
+	FLDSMannyHand& R = MA->Hands[1];
+	R = FLDSMannyHand();
+	if (!bIdle && bMannyRelValid)
+	{
+		const FQuat WantW = (GunAxes * RightRelGun).GetNormalized();
+		R.Location = MannyToWorld.InverseTransformPosition(Grip - WantW.RotateVector(MannyPalm[1].Location * Scale));
+		R.Rotation = (MannyRot.Inverse() * WantW).GetNormalized();
+		R.Weight = OpenBlend;
+	}
 	MA->MannyArmBulk = CVarMannyAnchorBulk.GetValueOnGameThread();
 	MA->MannyHandBulk = CVarMannyHandBulk.GetValueOnGameThread();
 	MA->ThumbCurlAdd = 0.f;
