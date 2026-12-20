@@ -120,6 +120,7 @@ private:
 	int32 MannyHandRBone = INDEX_NONE;
 	bool bAnchorPoseValid = false;
 	void FeedMannyMaterial(bool bCutBody);
+	float WallTuck = 0.f;   // 0..1, eased: how far the gun is tucked away from a wall in front
 	void UpdateMannyAnchored(float DeltaTime, float Hip);
 
 	ULDSViewModelAnimInstance* GetAnim() const;

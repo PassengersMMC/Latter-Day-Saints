@@ -19,6 +19,9 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "AnimationRuntime.h"
 #include "Rendering/SkeletalMeshRenderData.h"
+#include "Engine/World.h"
+#include "Engine/HitResult.h"
+#include "CollisionQueryParams.h"
 #include "Rendering/SkeletalMeshLODRenderData.h"
 #include "ReferenceSkeleton.h"
 #include "Weapons/LDSWeaponComponent.h"
@@ -69,7 +72,7 @@ namespace
 	TAutoConsoleVariable<float> CVarMannyHandBulk(TEXT("lds.vm.M.HandBulk"), 1.f, TEXT("Manny: hand size."));
 	TAutoConsoleVariable<float> CVarMannyScale(TEXT("lds.vm.M.Scale"), 1.f, TEXT("Manny: size of the whole mannequin about the camera."));
 	TAutoConsoleVariable<FString> CVarMannyR(TEXT("lds.vm.M.R"), TEXT("0 0 0 0 0 0"), TEXT("Manny right palm, added to the weapon's MnR*: x y z (cm along fingers, across, palm normal) pitch yaw roll (deg)."));
-	TAutoConsoleVariable<FString> CVarMannyL(TEXT("lds.vm.M.L"), TEXT("0 0 0 0 0 0"), TEXT("Manny left palm, added to the weapon's MnL*: x y z (cm along fingers, across, palm normal) pitch yaw roll (deg)."));
+	TAutoConsoleVariable<FString> CVarMannyL(TEXT("lds.vm.M.L"), TEXT("6 0 0 0 0 0"), TEXT("Manny left palm, added to the weapon's MnL*: x y z (cm along fingers, across, palm normal) pitch yaw roll (deg)."));
 	TAutoConsoleVariable<float> CVarMannyCurlL(TEXT("lds.vm.M.CurlL"), 0.f, TEXT("Manny: extra finger curl on the left hand (deg), added to the weapon's MnLCurl."));
 	TAutoConsoleVariable<float> CVarMannyCurlR(TEXT("lds.vm.M.CurlR"), 0.f, TEXT("Manny: extra finger curl on the right hand (deg), added to the weapon's MnRCurl."));
 	TAutoConsoleVariable<float> CVarMannyThumb(TEXT("lds.vm.M.Thumb"), 0.f, TEXT("Manny: extra thumb curl (deg)."));
@@ -83,9 +86,15 @@ namespace
 	TAutoConsoleVariable<FString> CVarMannyAimRifle(TEXT("lds.vm.M.AimRifle"), TEXT("7.15 32.27 1.77"), TEXT("Manny anchored: the rifle clip's barrel direction in Manny's component space (right hand to left hand on Epic's rifle)."));
 	TAutoConsoleVariable<FString> CVarMannyAimPistol(TEXT("lds.vm.M.AimPistol"), TEXT("0 1 0"), TEXT("Manny anchored: the pistol clip's barrel direction in Manny's component space."));
 	TAutoConsoleVariable<FString> CVarMannyGripOff(TEXT("lds.vm.M.GripOff"), TEXT("0 0 0"), TEXT("Manny anchored: right palm offset from the gun's grip, in the gun's frame (cm: along the barrel, right, up)."));
-	TAutoConsoleVariable<float> CVarMannySupReach(TEXT("lds.vm.M.SupReach"), 34.f, TEXT("Manny anchored: the furthest the left palm goes up the barrel from the right palm (cm, at gun scale 1); Epic's rifle hold is about 36."));
+	TAutoConsoleVariable<float> CVarMannySupReach(TEXT("lds.vm.M.SupReach"), 40.f, TEXT("Manny anchored: the furthest the left palm goes up the barrel from the right palm (cm, at gun scale 1); Epic's rifle hold is about 36."));
 	TAutoConsoleVariable<float> CVarMannyAnchorBulk(TEXT("lds.vm.M.AnchorBulk"), 1.f, TEXT("Manny anchored: arm thickness. Above 1 the shoulder skin tears away from the torso, so it stays 1."));
 	TAutoConsoleVariable<int32> CVarMannyFpPrim(TEXT("lds.vm.M.FpPrim"), 0, TEXT("Manny anchored: draw gun and arms as 5.9 first-person primitives. Off by default: that projection breaks down for vertices at or behind the eye, and Epic's aim pose puts the shoulders there (long torn ribbons across the screen)."));
+	TAutoConsoleVariable<FString> CVarMannyHip(TEXT("lds.vm.M.Hip"), TEXT("-6 -1 1 3"), TEXT("Manny anchored: added hip offset, forward right up (cm) and yaw (deg), framed against Modern Warfare's hip view: bigger, closer, muzzle toward the centre."));
+	TAutoConsoleVariable<FString> CVarMannyHipPistol(TEXT("lds.vm.M.HipPistol"), TEXT("4 -1 4 0"), TEXT("Manny anchored, pistols: hip offset as lds.vm.M.Hip (both hands up in the lower centre, not at the screen edge)."));
+	TAutoConsoleVariable<FString> CVarMannyCloth(TEXT("lds.vm.M.Cloth"), TEXT(""), TEXT("Arm material: sleeve colour override, linear r g b (empty = the material's own)."));
+	TAutoConsoleVariable<FString> CVarMannySkin(TEXT("lds.vm.M.Skin"), TEXT(""), TEXT("Arm material: skin colour override, linear r g b (empty = the material's own)."));
+	TAutoConsoleVariable<float> CVarMannyRollL(TEXT("lds.vm.M.RollL"), 0.f, TEXT("Manny anchored: left hand rolled about the barrel (deg, + toward the near/left side) so it wraps the handguard you can see."));
+	TAutoConsoleVariable<float> CVarWallReach(TEXT("lds.vm.WallReach"), 75.f, TEXT("View model: a wall closer than this (cm, along the view) tucks the gun back and muzzle-down. 0 = off."));
 	TAutoConsoleVariable<FString> CVarMannyThumbL(TEXT("lds.vm.M.ThumbL"), TEXT("45 0 0"), TEXT("Manny anchored: left thumb base rotation, pitch yaw roll (deg)."));
 	TAutoConsoleVariable<float> CVarMannyNearCut(TEXT("lds.vm.M.NearCut"), 14.f, TEXT("Manny anchored: the arm material drops skin within this many cm of the eye (the aim pose sweeps the shoulder past the camera)."));
 	TAutoConsoleVariable<float> CVarMannyAnchorCurlL(TEXT("lds.vm.M.AnchorCurlL"), 35.f, TEXT("Manny anchored: extra left finger curl (deg) so Epic's foregrip hand closes on a slimmer handguard."));
@@ -355,6 +364,36 @@ void ULDSViewModelComponent::UpdateFraming(float DeltaTime)
 		+ FVector(Row.VmAdsX + CVarAdsX.GetValueOnGameThread(), 0.f, 0.f) * (1.f - Hip);
 	FVector Location = HipOffset;
 	FQuat Rotation = HipRotation.Quaternion() * FRotator(0.f, 90.f, 0.f).Quaternion();
+	if (bMannyActive && bAnchorOk && CVarMannyAnchor.GetValueOnGameThread() != 0)
+	{
+		float MH[4];
+		ParseVec((bMannyPistol ? CVarMannyHipPistol : CVarMannyHip).GetValueOnGameThread(), MH, 4);
+		Location += FVector(MH[0], MH[1], MH[2]) * Hip;
+		Rotation = FRotator(0.f, MH[3] * Hip, 0.f).Quaternion() * Rotation;
+	}
+
+	// up against a wall: pull the gun in and dip the muzzle (turned about the grip) instead of pushing it through the wall
+	float TuckTarget = 0.f;
+	const float Reach = CVarWallReach.GetValueOnGameThread();
+	if (const USceneComponent* Eye = GetAttachParent(); Eye && Reach > 0.f && CVarOrbitDist.GetValueOnGameThread() <= 0.f)
+	{
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(LDSViewModelWall), false, GetOwner());
+		const FVector From = Eye->GetComponentLocation();
+		if (GetWorld()->SweepSingleByChannel(Hit, From, From + Eye->GetForwardVector() * Reach, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(4.f), Params))
+		{
+			TuckTarget = FMath::Clamp((Reach - Hit.Distance) / (Reach * 0.6f), 0.f, 1.f);
+		}
+	}
+	WallTuck = FMath::FInterpTo(WallTuck, TuckTarget, DeltaTime, 10.f);
+	if (WallTuck > 0.001f)
+	{
+		const float T = FMath::InterpEaseInOut(0.f, 1.f, WallTuck, 2.f);
+		const FVector Pivot(30.f, 8.f, -16.f);
+		const FQuat Tuck = FRotator(-32.f * T, 14.f * T, -8.f * T).Quaternion();
+		Location = Pivot + Tuck.RotateVector(Location - Pivot) + FVector(-14.f, 0.f, -4.f) * T;
+		Rotation = Tuck * Rotation;
+	}
 	if (CVarOrbitDist.GetValueOnGameThread() > 0.f)
 	{
 		FVector Pivot(32.f, 6.f, -14.f);
@@ -1034,6 +1073,9 @@ void ULDSViewModelComponent::UpdateMannyAnchored(float DeltaTime, float Hip)
 		L.PalmLocal = MannyPalm[0].Location;
 		L.Weight = SupportBlend * MannyHandWeight;
 		L.Curl = CVarMannyAnchorCurlL.GetValueOnGameThread() * SupportBlend;
+		// roll about the barrel, expressed in Manny's component space
+		const FVector MuzzleC = MannyRot.Inverse().RotateVector(Muzzle);
+		L.ExtraRotation = FQuat(MuzzleC, FMath::DegreesToRadians(CVarMannyRollL.GetValueOnGameThread() * SupportBlend));
 	}
 	MA->Hands[1] = FLDSMannyHand();
 	MA->MannyArmBulk = CVarMannyAnchorBulk.GetValueOnGameThread();
@@ -1075,6 +1117,15 @@ void ULDSViewModelComponent::FeedMannyMaterial(bool bCutBody)
 		Param(TEXT("BodyY"), MT.GetUnitAxis(EAxis::Y));
 		Param(TEXT("BodyZ"), MT.GetUnitAxis(EAxis::Z));
 		for (UMaterialInstanceDynamic* M : MannyMIDs) { if (M) { M->SetScalarParameterValue(TEXT("BodyScale"), static_cast<float>(MT.GetScale3D().X)); } }
+		for (const auto& [CVar, ParamName] : { TPair<FString, const TCHAR*>(CVarMannyCloth.GetValueOnGameThread(), TEXT("ClothColor")), TPair<FString, const TCHAR*>(CVarMannySkin.GetValueOnGameThread(), TEXT("SkinColor")) })
+		{
+			if (!CVar.IsEmpty())
+			{
+				float RGB[3];
+				ParseVec(CVar, RGB, 3);
+				Param(ParamName, FVector(RGB[0], RGB[1], RGB[2]));
+			}
+		}
 		const float NearCut = bCutBody ? 0.f : CVarMannyNearCut.GetValueOnGameThread();
 		for (UMaterialInstanceDynamic* M : MannyMIDs) { if (M) { M->SetScalarParameterValue(TEXT("NearCut"), NearCut); } }
 	}

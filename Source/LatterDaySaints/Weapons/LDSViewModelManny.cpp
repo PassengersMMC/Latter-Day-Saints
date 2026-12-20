@@ -87,7 +87,8 @@ void FLDSMannyAnimProxy::SolveHand(FPoseContext& Output, bool bRight) const
 	const FTransform HandC = CompOf(Pose, Hand);
 	const FVector R = UpperC.GetLocation(), J = ForeC.GetLocation(), E = HandC.GetLocation();
 	// anchored: the target is the palm centre; the hand bone sits behind it along the clip's own hand orientation
-	const FVector HandGoal = Target.bKeepRotation ? Target.Location - HandC.GetRotation().RotateVector(Target.PalmLocal * HandC.GetScale3D()) : Target.Location;
+	const FQuat KeptRotation = (Target.ExtraRotation * HandC.GetRotation()).GetNormalized();
+	const FVector HandGoal = Target.bKeepRotation ? Target.Location - KeptRotation.RotateVector(Target.PalmLocal * HandC.GetScale3D()) : Target.Location;
 	const FVector Goal = FMath::Lerp(E, HandGoal, Target.Weight);
 
 	const float L1 = (J - R).Size(), L2 = (E - J).Size();
@@ -108,7 +109,7 @@ void FLDSMannyAnimProxy::SolveHand(FPoseContext& Output, bool bRight) const
 	const FVector EndPoint = R + ToTarget * Dist;
 	const FQuat ForeDelta = FQuat::FindBetweenNormals((HandNow - ForeNow.GetLocation()).GetSafeNormal(), (EndPoint - ForeNow.GetLocation()).GetSafeNormal());
 	SetCompRotation(Pose, Fore, ForeDelta * ForeNow.GetRotation());
-	SetCompRotation(Pose, Hand, Target.bKeepRotation ? HandC.GetRotation() : FQuat::Slerp(CompOf(Pose, Hand).GetRotation(), Target.Rotation, Target.Weight).GetNormalized());
+	SetCompRotation(Pose, Hand, Target.bKeepRotation ? KeptRotation : FQuat::Slerp(CompOf(Pose, Hand).GetRotation(), Target.Rotation, Target.Weight).GetNormalized());
 }
 
 void FLDSMannyAnimProxy::BuildMannyAxes(const FBoneContainer& Bones)

@@ -17,6 +17,7 @@ struct FLDSMannyHand
 	 * clip's own orientation, so Epic's authored grip survives. PalmLocal is the palm centre in the hand bone's frame.
 	 */
 	bool bKeepRotation = false;
+	FQuat ExtraRotation = FQuat::Identity;   // with bKeepRotation: turned on top of the clip's hand (component space), e.g. rolled about the barrel
 	FVector PalmLocal = FVector::ZeroVector;
 };
 

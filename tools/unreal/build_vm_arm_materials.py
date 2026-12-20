@@ -111,7 +111,7 @@ def arm(name="M_VmArm", wpo=True, shading=None, dbg=False):
     g = G(mat)
     skin_col = g.vp("SkinColor", (0.40, 0.27, 0.21, 1))
     deep = g.vp("SubsurfaceColor", (0.42, 0.16, 0.10, 1))
-    cloth_col = g.vp("ClothColor", (0.55, 0.47, 0.34, 1))
+    cloth_col = g.vp("ClothColor", (0.10, 0.085, 0.07, 1))   # dark wool coat sleeve: reads as cloth next to the skin in any light
     dirt = g.vp("DirtColor", (0.09, 0.07, 0.05, 1))
     wrist_off = g.sp("WristOffset", -1.2)    # cm along the forearm from the hand bone: skin begins past it
     puff = g.sp("Puff", 0.7)                 # cm the sleeve stands off the arm
@@ -132,8 +132,11 @@ def arm(name="M_VmArm", wpo=True, shading=None, dbg=False):
 
     def skin_of(dd, dst):
         past = g.sat(g.mul(g.sub(dd, wrist_off), g.c(2.5)))                # ~0.4 cm soft edge
-        near = g.sat(g.sub(g.c(1.0), g.mul(g.sub(dst, g.c(24.0)), g.c(0.5))))   # only within 24 cm of the wrist
-        return g.mul(past, near)
+        near = g.sat(g.sub(g.c(1.0), g.mul(g.sub(dst, g.c(22.0)), g.c(0.5))))   # only within 22 cm of the wrist
+        # and only close to that forearm's line: the other arm passing near this hand stays cloth
+        lat = g.un(unreal.MaterialExpressionSquareRoot, g.bin(unreal.MaterialExpressionMax, g.sub(g.mul(dst, dst), g.mul(dd, dd)), g.c(0.0), "A", "B"))
+        cone = g.sat(g.mul(g.sub(g.c(9.0), lat), g.c(0.5)))
+        return g.mul(g.mul(past, near), cone)
     dL, distL = hand_terms("HandL", "AxisL")
     dR, distR = hand_terms("HandR", "AxisR")
     skin_mask = g.bin(unreal.MaterialExpressionMax, skin_of(dL, distL), skin_of(dR, distR), "A", "B")
@@ -179,8 +182,9 @@ def arm(name="M_VmArm", wpo=True, shading=None, dbg=False):
         base = g.bin(unreal.MaterialExpressionAppendVector, g.bin(unreal.MaterialExpressionAppendVector, skin_mask, keep, "A", "B"), g.sat(g.mul(ax_p, g.c(0.025))), "A", "B")
     mel.connect_material_property(base, "", P.MP_BASE_COLOR)
     mel.connect_material_property(g.lerp(g.c(0.92), g.add(g.sp("SkinRoughness", 0.55), g.mul(grain, g.c(0.05))), skin_mask), "", P.MP_ROUGHNESS)
-    mel.connect_material_property(deep, "", P.MP_SUBSURFACE_COLOR)
-    mel.connect_material_property(g.mul(skin_mask, g.sp("Subsurface", 0.3)), "", P.MP_OPACITY)
+    mel.connect_material_property(g.mul(deep, skin_mask), "", P.MP_SUBSURFACE_COLOR)   # only skin scatters; wool gets none
+    # subsurface model: Opacity 1 = no scattering. Cloth is opaque wool; skin scatters a little (it was inverted: the sleeves glowed orange)
+    mel.connect_material_property(g.sub(g.c(1.0), g.mul(skin_mask, g.sp("Subsurface", 0.3))), "", P.MP_OPACITY)
     mel.connect_material_property(g.lerp(g.c(0.15), g.c(0.4), skin_mask), "", P.MP_SPECULAR)
     mel.recompile_material(mat)
     assets.save_loaded_asset(mat)
