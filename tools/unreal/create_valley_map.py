@@ -38,6 +38,44 @@ assets = unreal.EditorAssetLibrary
 
 # ---------------------------------------------------------------- material
 
+GRASS_DIR = "/Game/World/Grass"
+VEG = "/Game/Imported/BrowserGame/Vegetation"
+
+
+def build_grass_types():
+    """/Game/World/Grass/LGT_Meadow: the browser's grass clump, dense, with a few weed clumps; Nanite meshes, no shadows, gone by ~55 m."""
+    path = f"{GRASS_DIR}/LGT_Meadow"
+    if assets.does_asset_exist(path):
+        lgt = unreal.load_asset(path)
+    else:
+        factory = unreal.LandscapeGrassTypeFactory() if hasattr(unreal, "LandscapeGrassTypeFactory") else None
+        lgt = unreal.AssetToolsHelpers.get_asset_tools().create_asset("LGT_Meadow", GRASS_DIR, unreal.LandscapeGrassType, factory)
+    if lgt is None:
+        unreal.log_warning("[valley] no grass type")
+        return None
+
+    def variety(mesh_path, density, cull, scale):
+        v = unreal.GrassVariety()
+        v.set_editor_property("grass_mesh", unreal.load_asset(mesh_path))
+        v.set_editor_property("grass_density", unreal.PerPlatformFloat(default=density))
+        v.set_editor_property("start_cull_distance", unreal.PerPlatformInt(default=cull[0]))
+        v.set_editor_property("end_cull_distance", unreal.PerPlatformInt(default=cull[1]))
+        v.set_editor_property("scaling", unreal.GrassScaling.UNIFORM)
+        v.set_editor_property("scale_x", unreal.FloatInterval(min=scale[0], max=scale[1]))
+        v.set_editor_property("random_rotation", True)
+        v.set_editor_property("align_to_surface", True)
+        v.set_editor_property("placement_jitter", 1.0)
+        v.set_editor_property("cast_dynamic_shadow", False)
+        return v
+
+    lgt.set_editor_property("grass_varieties", [
+        variety(f"{VEG}/grass_clump/grass_clump/StaticMeshes/grass_clump", 480.0, (2600, 4200), (0.55, 1.0)),
+        variety(f"{VEG}/weeds/weeds/StaticMeshes/weeds", 6.0, (3000, 4500), (0.6, 1.0)),
+    ])
+    assets.save_loaded_asset(lgt)
+    return lgt
+
+
 def build_material():
     if assets.does_asset_exist(MAT):
         # rebuilt in place: the landscape and the loaded levels hold references, so the asset must not be deleted
@@ -240,6 +278,36 @@ def build_material():
     else:
         unreal.log_warning("[valley] MPC_Atmosphere missing: no wetness")
 
+    # Landscape grass (LGT_Meadow, build_grass_types): on open ground only (not rock, forest floor or river mud), in patches, and
+    # kept out of the town block and the scanned grove, where it would come up through floors, streets and the scan's own ground.
+    lgt = build_grass_types()
+    if lgt:
+        keep = node(unreal.MaterialExpressionCustom, -2400)
+        keep.set_editor_property("code", """
+float2 p = WP.xy;
+float town = (p.x > 36000 && p.x < 48500 && p.y > -5500 && p.y < 5500) ? 0 : 1;
+float scan = (abs(p.x) < 1700 && abs(p.y) < 2700) ? 0 : 1;
+return town * scan;
+""")
+        keep.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", "WP")
+        keep.set_editor_property("inputs", [ci])
+        mel.connect_material_expressions(wp, "", keep, "WP")
+        open_a = op(unreal.MaterialExpressionMultiply,
+                    op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionSubtract, const(1.0), forest_a),
+                       op(unreal.MaterialExpressionSubtract, const(1.0), mud_a)),
+                    op(unreal.MaterialExpressionSubtract, const(1.0), rock_a))
+        patch = saturate(mad(n_fine, 1.3, 0.75))
+        g_w = op(unreal.MaterialExpressionMultiply, op(unreal.MaterialExpressionMultiply, open_a, patch), keep)
+        go = node(unreal.MaterialExpressionLandscapeGrassOutput, -300)
+        gi = unreal.GrassInput()
+        gi.set_editor_property("name", "Meadow")
+        gi.set_editor_property("grass_type", lgt)
+        go.set_editor_property("grass_types", [gi])
+        if not mel.connect_material_expressions(g_w, "", go, "Meadow"):
+            unreal.log_warning("[valley] could not connect the grass weight")
+
     P = unreal.MaterialProperty
     for src, prop in ((out["albedo"], P.MP_BASE_COLOR), (out["normal"], P.MP_NORMAL), (rough, P.MP_ROUGHNESS),
                       (ao, P.MP_AMBIENT_OCCLUSION)):
@@ -270,7 +338,7 @@ def build_material():
     mat.set_editor_property("used_with_static_lighting", False)
     mel.recompile_material(mat)
     assets.save_loaded_asset(mat)
-    unreal.log(f"[valley] material {MAT}: {mel.get_num_material_expressions(mat)} nodes")
+    unreal.log_warning(f"[valley] material {MAT}: {mel.get_num_material_expressions(mat)} nodes")
     return mat
 
 
@@ -384,7 +452,11 @@ def tick(_dt):
     state["frame"] += 1
     f = state["frame"]
     try:
-        if f == 5:
+        if f == 5 and os.environ.get("LDS_VALLEY_MATERIAL_ONLY"):
+            build_material()            # the ground material (and its grass types) only; the maps keep their landscapes
+            unreal.unregister_slate_post_tick_callback(handle)
+            unreal.SystemLibrary.quit_editor()
+        elif f == 5:
             state["ls"] = build_map(build_material())
         elif f == 300:
             place_start(state["ls"])
